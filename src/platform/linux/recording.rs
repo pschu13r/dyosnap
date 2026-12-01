@@ -61,11 +61,54 @@ static CLOSED_AT_SEQ: AtomicU64 = AtomicU64::new(0);
 /// Description → PulseAudio source name, filled by `list_devices`.
 static SOURCES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
-/// Where the restore token lives, so the person picks the screens only once. Up to v0.4.2
-/// one screen was shared (`screencast-token`); the new name makes the portal ask once more,
-/// now for all screens.
-fn token_path() -> Option<PathBuf> {
+/// Where the screen shares live, so the person picks the screens only once per desk. The portal's
+/// restore token holds the screens picked then; a screen added later is never in it. So there is
+/// one share per screen layout (see `displays::layout_key`): each line is the layout, a tab and
+/// the token. At another desk the portal asks once; back at the first one, its share is used
+/// again without a dialog.
+fn shares_path() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join("DyoSnap").join("screencast-shares"))
+}
+
+/// Up to v1.5.1 one share served every layout. It is taken over for the layout of the first
+/// capture after the update, so the update asks nothing.
+fn old_token_path() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("DyoSnap").join("screencast-token-screens"))
+}
+
+/// The saved shares: (layout, token).
+fn read_shares() -> Vec<(String, String)> {
+    let text = shares_path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    text.lines()
+        .filter_map(|l| l.split_once('\t'))
+        .map(|(layout, token)| (layout.to_string(), token.trim().to_string()))
+        .filter(|(_, t)| !t.is_empty())
+        .collect()
+}
+
+/// The share for this screen layout, if the screens were picked for it before.
+fn saved_token(layout: &str) -> Option<String> {
+    if let Some((_, t)) = read_shares().into_iter().find(|(l, _)| l == layout) {
+        return Some(t);
+    }
+    old_token_path().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
+}
+
+/// Keeps the share for this screen layout (the portal gives a new token each time).
+fn save_token(layout: &str, token: &str) {
+    let Some(path) = shares_path() else { return };
+    let mut shares = read_shares();
+    shares.retain(|(l, _)| l != layout);
+    shares.push((layout.to_string(), token.to_string()));
+    let text: String = shares.iter().map(|(l, t)| format!("{l}\t{t}\n")).collect();
+    if let Some(d) = path.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    if std::fs::write(&path, text).is_ok()
+        && let Some(old) = old_token_path()
+    {
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 /// Starts sharing the screens: asks the portal (a dialog the first time), then connects
@@ -73,7 +116,9 @@ fn token_path() -> Option<PathBuf> {
 fn start_cast(cursor: bool) -> Result<(), String> {
     end_screen_session();
     super::portal::register();
-    let token = token_path().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| t.trim().to_string());
+    let layout = super::layout_key();
+    let token = saved_token(&layout);
+    log::info!(target: "dyosnap", "screen share for {layout:?}: {}", if token.is_some() { "saved" } else { "asking" });
     let res: Result<_, ashpd::Error> = pollster::block_on(async {
         let proxy = Screencast::new().await?;
         let session = proxy.create_session(Default::default()).await?;
@@ -103,11 +148,8 @@ fn start_cast(cursor: bool) -> Result<(), String> {
         Ok(v) => v,
         Err(e) => return Err(format!("{e}")),
     };
-    if let (Some(t), Some(p)) = (streams.restore_token(), token_path()) {
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let _ = std::fs::write(p, t);
+    if let Some(t) = streams.restore_token() {
+        save_token(&layout, t);
     }
     if streams.streams().is_empty() {
         let _ = pollster::block_on(session.close());

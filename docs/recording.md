@@ -118,7 +118,9 @@ quality settings). Linux cannot record without ffmpeg.
 - **Wayland only, no X11.** X11 is de facto replaced: Ubuntu, Fedora and KDE use Wayland by
   default. Supporting X11 too would double the platform code for a shrinking share of desktops.
 - **Screen access goes through the ScreenCast portal.** Wayland lets no app read the screen.
-  The portal asks the person once; the restore token remembers the answer. DyoSnap asks
+  The portal asks the person once per screen layout; the restore token remembers the answer.
+  A token holds only the screens picked then, so DyoSnap keeps one per layout (screen names,
+  models, positions, sizes): a new desk asks once, a known one asks nothing. DyoSnap asks
   for all screens: GNOME gives one stream per screen, KDE one per screen or, with "full
   workspace", one stream of the whole desktop without a position. Each screen is cut out of
   the stream that shows it (`locate` in `recording.rs`).
