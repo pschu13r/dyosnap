@@ -257,6 +257,7 @@ impl DyoSnap {
                         None => {
                             if let Some(last) = pointer.take() {
                                 *move_to = screen_beyond(&bounds_list, si, last);
+                                log::info!(target: "dyosnap", "select: pointer left screen {si} at {last:?}, follow to {move_to:?}");
                                 ctx.request_repaint();
                             }
                         }

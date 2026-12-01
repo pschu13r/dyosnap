@@ -161,11 +161,6 @@ impl Select {
     }
 }
 
-/// Linux: how far from the edge of the window the pointer may last be seen and still count as
-/// left through it (points). The window covers its whole screen, so leaving it means going to
-/// another screen; but a fast mouse is seen last far from the edge (KDE sends no motion at the
-/// edge). Farther away it is something else, e.g. a desktop overview taking the pointer.
-const EDGE_TOL: f32 = 150.0;
 /// How far past the edge to look for the screen behind it (points).
 const EDGE_PROBE: f32 = 5.0;
 
@@ -173,9 +168,11 @@ const EDGE_PROBE: f32 = 5.0;
 type Probe = (f32, Pos2, fn(&Rect, &Rect) -> bool);
 
 /// Linux: the screen the pointer went to. It left the window of screen `from` at `last` (the last
-/// place it was seen), through the nearest edge that has a screen behind it. None if no such edge
-/// is near, or no screen lies that way. Screens that do not touch the edge are fine: the nearest
-/// one in that direction is taken.
+/// place it was seen). The window covers its whole screen, so the pointer is on another one now.
+/// It need not have crossed an edge: a fast mouse is seen last far from it (KDE), and in a virtual
+/// machine the pointer jumps from one screen's window to the other's (UTM). So the nearest edge
+/// with a screen behind it counts, however far. Screens that do not touch the edge are fine: the
+/// nearest one in that direction is taken. None only when no other screen lies anywhere.
 pub(in crate::app) fn screen_beyond(bounds: &[Rect], from: usize, last: Pos2) -> Option<usize> {
     let cur = *bounds.get(from)?;
     let mut probes: [Probe; 4] = [
@@ -185,7 +182,7 @@ pub(in crate::app) fn screen_beyond(bounds: &[Rect], from: usize, last: Pos2) ->
         (cur.max.y - last.y, pos2(last.x, cur.max.y + EDGE_PROBE), |b, c| b.min.y >= c.max.y - 1.0),
     ];
     probes.sort_by(|a, b| a.0.total_cmp(&b.0));
-    probes.iter().filter(|(dist, ..)| *dist <= EDGE_TOL).find_map(|(_, probe, lies_that_way)| {
+    probes.iter().find_map(|(_, probe, lies_that_way)| {
         bounds
             .iter()
             .enumerate()
@@ -321,16 +318,22 @@ mod tests {
         assert_eq!(screen_beyond(&b, 0, pos2(85.0, 25.0)), Some(1));
         // Nearer the top edge, but no screen lies there: the right edge counts.
         assert_eq!(screen_beyond(&b, 0, pos2(90.0, 2.0)), Some(1));
+        // A pointer that jumped (virtual machine): last seen anywhere, even at the far edge.
+        let wide = [Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 500.0)), Rect::from_min_size(pos2(1000.0, 0.0), vec2(1000.0, 500.0))];
+        assert_eq!(screen_beyond(&wide, 0, pos2(500.0, 250.0)), Some(1));
+        assert_eq!(screen_beyond(&wide, 0, pos2(0.5, 20.0)), Some(1));
+        // Three in a row: the one on the side of the nearer edge.
+        let three = [wide[0], wide[1], Rect::from_min_size(pos2(2000.0, 0.0), vec2(1000.0, 500.0))];
+        assert_eq!(screen_beyond(&three, 1, pos2(1100.0, 250.0)), Some(0));
+        assert_eq!(screen_beyond(&three, 1, pos2(1900.0, 250.0)), Some(2));
     }
 
     #[test]
     fn pointer_leaving_where_no_screen_is_goes_nowhere() {
         let b = two_screens();
-        let wide = [Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 500.0)), Rect::from_min_size(pos2(1000.0, 0.0), vec2(1000.0, 500.0))];
-        // Left edge of the first screen: nothing lies there.
-        assert_eq!(screen_beyond(&wide, 0, pos2(0.5, 20.0)), None);
-        // Far from the edge with the screen behind it.
-        assert_eq!(screen_beyond(&wide, 0, pos2(500.0, 250.0)), None);
+        // The same screen twice (mirrored): nothing lies beyond any edge.
+        let same = [b[0], b[0]];
+        assert_eq!(screen_beyond(&same, 0, pos2(99.0, 20.0)), None);
         assert_eq!(screen_beyond(&b, 5, pos2(0.0, 0.0)), None);
     }
 
