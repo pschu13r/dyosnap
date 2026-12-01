@@ -312,17 +312,13 @@ impl DyoSnap {
             for (i, d) in displays.iter().enumerate() {
                 match have.iter_mut().find(|s| s.as_ref().is_some_and(|s| same(s, d))).and_then(|s| s.take()) {
                     Some(s) => all.push(s),
-                    None => all.extend(self.sel_screens(decode_screens(platform::capture_screen(i)), i)),
+                    None => all.extend(self.sel_screens(decode_screens(platform::capture_screen(i)), &[i])),
                 }
             }
             all
         } else {
-            // Only the screen under the mouse, as a fresh area screenshot does.
-            let i = platform::mouse_position().map_or(0, |m| platform::display_index_at(&displays, m));
-            let Some(pos) = displays.get(i).and_then(|d| old.screens.iter().position(|s| same(s, d))) else {
-                return false;
-            };
-            vec![old.screens.swap_remove(pos)]
+            // All screens, as a fresh area screenshot has them.
+            std::mem::take(&mut old.screens)
         };
         if screens.is_empty() {
             return false;
@@ -361,12 +357,12 @@ impl DyoSnap {
     }
 
     /// The frozen pictures of a capture job as screens to choose an area on.
-    /// Picture `i` belongs to screen `first + i` of `displays()`.
-    fn sel_screens(&self, res: Vec<ColorImage>, first: usize) -> Vec<SelScreen> {
+    /// Picture `i` belongs to screen `indices[i]` of `displays()`.
+    fn sel_screens(&self, res: Vec<ColorImage>, indices: &[usize]) -> Vec<SelScreen> {
         let displays = platform::displays();
         let mut screens = Vec::new();
         for (i, img) in res.into_iter().enumerate() {
-            let d = displays.get(first + i).copied().unwrap_or(platform::Display {
+            let d = indices.get(i).and_then(|&k| displays.get(k)).copied().unwrap_or(platform::Display {
                 bounds: Rect::from_min_size(Pos2::ZERO, self.monitor),
                 scale: img.size[0] as f32 / self.monitor.x.max(1.0),
             });
@@ -385,6 +381,119 @@ impl DyoSnap {
             t.set_recording(on);
             t.set_menu(build_menu(on, &self.settings));
             t.set_title(if on { Some("00:00") } else { None });
+        }
+    }
+
+    /// A picture of one screen for the overlay that waits for it (`img` None: there is none, and
+    /// the screen is left out). The job ends with the last one.
+    fn screen_picture(&mut self, ctx: &egui::Context, bounds: Rect, img: Option<ColorImage>) {
+        if let Some(job) = &mut self.job {
+            job.waiting = job.waiting.saturating_sub(1);
+            if job.waiting == 0 {
+                self.job = None;
+            }
+        }
+        // Gone when the area was chosen before the other pictures were there.
+        let Some(sel) = self.select.as_mut() else { return };
+        let Some(i) = sel.screens.iter().position(|s| s.bounds == bounds) else { return };
+        match img {
+            Some(img) => sel.screens[i].img = Some(Arc::new(img)),
+            None => {
+                sel.screens.remove(i);
+                sel.shown = sel.shown.min(sel.screens.len().saturating_sub(1));
+            }
+        }
+        ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+        ctx.request_repaint();
+    }
+
+    /// The area was chosen before the pictures of the other screens were there: they are not
+    /// wanted any more. Without this the job would keep `busy()` and `choosing()` set.
+    pub(super) fn drop_late_pictures(&mut self) {
+        if let Some(job) = self.job.take_if(|j| j.pending) {
+            job.cancelled.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// The end of a capture job: a picture file, the frozen pictures, or the need to start again.
+    fn finish_job(&mut self, ctx: &egui::Context, res: JobOut) {
+        let Some(job) = &self.job else { return };
+        let (kind, for_record, job_action) = (job.kind, job.for_record, job.action);
+        let job_target = job.target.clone();
+        let select_shot = job.select_shot;
+        let (started, indices, pending) = (job.started, job.indices.clone(), job.pending);
+        let job_windows = job.windows.lock().map(|w| w.clone()).unwrap_or_default();
+        self.job = None;
+        if for_record || select_shot {
+            log::info!(target: "dyosnap", "select: job result received after {} ms", started.elapsed().as_millis());
+        }
+        let mut retried = false;
+        let (file, pictures) = match res {
+            JobOut::Retry => {
+                retried = true;
+                // The overlay goes away and the next picture waits for it to vanish (see
+                // `was_visible`), so it can not end up in the picture.
+                self.cancel_choosing(ctx, true);
+                self.start_capture_ex(ctx, job_action, kind, for_record, job_target.clone(), false);
+                (None, Vec::new())
+            }
+            JobOut::Files(files) => (files.first().cloned(), Vec::new()),
+            JobOut::Pictures(pictures) => (None, pictures),
+            // Handled one by one (see `screen_picture`).
+            JobOut::Picture(..) | JobOut::Missing(..) => return,
+        };
+        match (file, !pictures.is_empty(), for_record || select_shot) {
+            _ if retried => {}
+            (Some(p), _, false) => self.handle_capture(ctx, p, job_target),
+            (_, true, true) if select_shot => {
+                let screens = self.sel_screens(pictures, &indices);
+                let previous = if kind == CaptureKind::Previous { self.last_area } else { None };
+                // Without choosing: the previous area again, or the whole screen.
+                let instant = match kind {
+                    CaptureKind::FullScreen | CaptureKind::Timed(_) => Some((Instant::now(), None)),
+                    _ => previous.map(|r| (Instant::now(), Some(r))),
+                };
+                if screens.is_empty() {
+                    platform::end_screen_session();
+                    self.show_window(ctx);
+                    self.toast_no_screen();
+                } else {
+                    let mut sel = Select::new(job_action, screens, None, started);
+                    sel.shot = true;
+                    sel.target = job_target;
+                    sel.instant = instant;
+                    sel.windows = job_windows;
+                    self.select = Some(sel);
+                    ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+                }
+            }
+            (_, true, true) => {
+                let screens = self.sel_screens(pictures, &indices);
+                if screens.is_empty() {
+                    self.show_window(ctx);
+                    self.perm_prompt = !platform::screenshot_allowed();
+                    self.toast_no_screen();
+                } else {
+                    self.select = Some(Select::for_record(job_action, screens, started));
+                    ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+                }
+            }
+            (_, false, true) => {
+                // No picture: also close an overlay that waited for it.
+                if pending {
+                    self.cancel_choosing(ctx, false);
+                }
+                self.show_window(ctx);
+                self.perm_prompt = !platform::screenshot_allowed();
+                self.toast_no_screen();
+            }
+            (_, _, false) => {
+                let asks = matches!(kind, CaptureKind::Area | CaptureKind::Previous | CaptureKind::Window);
+                if !asks && !platform::screenshot_allowed() {
+                    self.perm_prompt = true;
+                    self.show_window(ctx);
+                }
+            }
         }
     }
 
@@ -454,96 +563,13 @@ impl DyoSnap {
             }
         }
 
-        if let Some(job) = &self.job && let Ok(res) = job.rx.try_recv() {
-            let (kind, for_record, job_action) = (job.kind, job.for_record, job.action);
-            let job_target = job.target.clone();
-            let select_shot = job.select_shot;
-            let (started, first_screen, pending) = (job.started, job.first_screen, job.pending);
-            let job_windows = job.windows.lock().map(|w| w.clone()).unwrap_or_default();
-            self.job = None;
-            if for_record || select_shot {
-                log::info!(target: "dyosnap", "select: job result received after {} ms", started.elapsed().as_millis());
-            }
-            let mut retried = false;
-            let (file, pictures) = match res {
-                JobOut::Retry => {
-                    retried = true;
-                    // The overlay goes away and the next picture waits for it to vanish (see
-                    // `was_visible`), so it can not end up in the picture.
-                    self.cancel_choosing(ctx, true);
-                    self.start_capture_ex(ctx, job_action, kind, for_record, job_target.clone(), false);
-                    (None, Vec::new())
-                }
-                JobOut::Files(files) => (files.first().cloned(), Vec::new()),
-                JobOut::Pictures(pictures) => (None, pictures),
-            };
-            match (file, !pictures.is_empty(), for_record || select_shot) {
-                _ if retried => {}
-                (Some(p), _, false) => self.handle_capture(ctx, p, job_target),
-                (_, true, true) if pending => {
-                    // The overlay is open: it gets the picture.
-                    let fits = self.select.as_ref().is_some_and(|s| s.screens.len() == pictures.len());
-                    if fits && let Some(sel) = self.select.as_mut() {
-                        for (scr, img) in sel.screens.iter_mut().zip(pictures) {
-                            scr.img = Some(Arc::new(img));
-                        }
-                        ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
-                        ctx.request_repaint();
-                    } else {
-                        self.cancel_choosing(ctx, false);
-                        self.show_window(ctx);
-                        self.toast_no_screen();
-                    }
-                }
-                (_, true, true) if select_shot => {
-                    let screens = self.sel_screens(pictures, first_screen);
-                    let previous = if kind == CaptureKind::Previous { self.last_area } else { None };
-                    // Without choosing: the previous area again, or the whole screen.
-                    let instant = match kind {
-                        CaptureKind::FullScreen | CaptureKind::Timed(_) => Some((Instant::now(), None)),
-                        _ => previous.map(|r| (Instant::now(), Some(r))),
-                    };
-                    if screens.is_empty() {
-                        platform::end_screen_session();
-                        self.show_window(ctx);
-                        self.toast_no_screen();
-                    } else {
-                        let mut sel = Select::new(job_action, screens, None, started);
-                        sel.shot = true;
-                        sel.target = job_target;
-                        sel.instant = instant;
-                        sel.windows = job_windows;
-                        self.select = Some(sel);
-                        ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
-                    }
-                }
-                (_, true, true) => {
-                    let screens = self.sel_screens(pictures, 0);
-                    if screens.is_empty() {
-                        self.show_window(ctx);
-                        self.perm_prompt = !platform::screenshot_allowed();
-                        self.toast_no_screen();
-                    } else {
-                        self.select = Some(Select::for_record(job_action, screens, started));
-                        ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
-                    }
-                }
-                (_, false, true) => {
-                    // No picture: also close an overlay that waited for it.
-                    if pending {
-                        self.cancel_choosing(ctx, false);
-                    }
-                    self.show_window(ctx);
-                    self.perm_prompt = !platform::screenshot_allowed();
-                    self.toast_no_screen();
-                }
-                (_, _, false) => {
-                    let asks = matches!(kind, CaptureKind::Area | CaptureKind::Previous | CaptureKind::Window);
-                    if !asks && !platform::screenshot_allowed() {
-                        self.perm_prompt = true;
-                        self.show_window(ctx);
-                    }
-                }
+        // The pictures of a macOS overlay come one by one (see `JobOut::Picture`); anything else
+        // ends the job.
+        while let Some(res) = self.job.as_ref().and_then(|j| j.rx.try_recv().ok()) {
+            match res {
+                JobOut::Picture(bounds, img) => self.screen_picture(ctx, bounds, Some(img)),
+                JobOut::Missing(bounds) => self.screen_picture(ctx, bounds, None),
+                res => self.finish_job(ctx, res),
             }
         }
 

@@ -14,6 +14,6 @@ pub use clipboard::*;
 pub use displays::*;
 pub use permissions::*;
 pub use recording::*;
-pub use sck::capture_images;
+pub use sck::capture_images_each;
 pub use system::*;
 pub use tray::*;

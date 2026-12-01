@@ -165,25 +165,36 @@ fn to_image(img: &CGImage) -> Result<ColorImage, String> {
 }
 
 /// Takes a silent picture of each of the screens `indices` (as in `displays()`), without the
-/// mouse pointer and without DyoSnap's own windows. All pictures are taken at the same time.
-pub fn capture_images(indices: &[usize]) -> Result<Vec<ColorImage>, String> {
-    capture(indices, true)
+/// mouse pointer and without DyoSnap's own windows. All pictures are started at the same time.
+/// `each(k, picture)` is called as soon as the picture of `indices[k]` is there, in order: the
+/// first screen's overlay can open without waiting for the others.
+pub fn capture_images_each(indices: &[usize], each: impl FnMut(usize, Result<ColorImage, String>)) {
+    capture_each(indices, true, each);
 }
 
-/// `capture_images`; `need_own`: fail if DyoSnap is not among the applications, as its windows
-/// could not be left out then (a test has no windows).
-fn capture(indices: &[usize], need_own: bool) -> Result<Vec<ColorImage>, String> {
+/// `capture_images_each`; `need_own`: fail if DyoSnap is not among the applications, as its
+/// windows could not be left out then (a test has no windows).
+fn capture_each(indices: &[usize], need_own: bool, mut each: impl FnMut(usize, Result<ColorImage, String>)) {
     let ids = super::display_ids();
-    let jobs = indices
+    let jobs: Vec<Result<Pending, String>> = indices
         .iter()
         .map(|&i| ids.get(i).copied().ok_or_else(|| format!("no screen {i}")).and_then(|id| start(id, need_own)))
-        .collect::<Result<Vec<_>, _>>()?;
-    jobs.into_iter()
-        .map(|rx| {
+        .collect();
+    for (k, job) in jobs.into_iter().enumerate() {
+        let picture = job.and_then(|rx| {
             let img = rx.recv_timeout(TIMEOUT).map_err(|_| "ScreenCaptureKit gave no picture".to_string())??.0;
             to_image(&img)
-        })
-        .collect()
+        });
+        each(k, picture);
+    }
+}
+
+/// All pictures at once, or the first error.
+#[cfg(test)]
+fn capture(indices: &[usize], need_own: bool) -> Result<Vec<ColorImage>, String> {
+    let mut all = Vec::new();
+    capture_each(indices, need_own, |_, p| all.push(p));
+    all.into_iter().collect()
 }
 
 #[cfg(test)]

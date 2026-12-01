@@ -107,12 +107,14 @@ struct Job {
     windows: Arc<Mutex<Vec<Rect>>>,
     /// When the capture was asked for, to log how long the overlay takes to show up.
     started: Instant,
-    /// The screen (index in `displays()`) the first picture belongs to: macOS takes a picture of
-    /// the screen under the mouse only, to choose a screenshot area on.
-    first_screen: usize,
+    /// The screens (indices in `displays()`) the pictures belong to, in the order they come.
+    indices: Vec<usize>,
     /// macOS: the selection overlay is open already and waits for the picture (see
     /// `start_capture_ex`); the picture goes into it instead of opening a new one.
     pending: bool,
+    /// While `pending`: how many pictures are still to come (one by one, see `JobOut::Picture`).
+    /// The job lives until they are all there.
+    waiting: usize,
 }
 
 struct Toast {

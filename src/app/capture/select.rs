@@ -74,7 +74,8 @@ pub(in crate::app) struct Select {
     pub(in crate::app) before_full: Option<Rect>,
     pub(in crate::app) drag: Option<SelDrag>,
     pub(in crate::app) settings_open: bool,
-    pub(in crate::app) focused: bool,
+    /// The top-left of the screen whose window got the key focus last: it follows the mouse.
+    pub(in crate::app) focus: Option<Pos2>,
     /// How often lost pictures and letters were sent again (see show_immediate).
     pub(in crate::app) resent: u32,
     /// Linux: the area is chosen and shown for a few seconds before the recording starts
@@ -92,6 +93,18 @@ pub(in crate::app) struct Select {
     pub(in crate::app) placed: bool,
     /// Linux: the screen whose picture the full-screen main window shows (index in `screens`).
     pub(in crate::app) shown: usize,
+    /// Linux: where the pointer was last seen in the window (global points), until it leaves.
+    /// Wayland tells nothing about the mouse outside our own window.
+    pub(in crate::app) pointer: Option<Pos2>,
+    /// Linux: the pointer left through an edge: the screen (index in `screens`) behind it.
+    /// `place_selection` moves the window there.
+    pub(in crate::app) move_to: Option<usize>,
+    /// Linux: the window was asked to move to this screen, and since when. `shown` changes
+    /// when the desktop says it is there.
+    pub(in crate::app) moving: Option<(usize, Instant)>,
+    /// Linux: when the window arrived on its new screen. The pointer comes in at the edge it
+    /// left through, so leaves are ignored for a moment (no ping-pong).
+    pub(in crate::app) moved_at: Option<Instant>,
     /// Linux: take the picture without choosing, as soon as the window has the focus (it
     /// needs the focus to set the clipboard on GNOME). The area, or the whole screen the
     /// window is on. The window shows the frozen picture undimmed, so it is not seen.
@@ -117,13 +130,17 @@ impl Select {
             before_full: None,
             drag: None,
             settings_open: false,
-            focused: false,
+            focus: None,
             resent: 0,
             countdown: None,
             shot: false,
             target: None,
             placed: false,
             shown: 0,
+            pointer: None,
+            move_to: None,
+            moving: None,
+            moved_at: None,
             instant: None,
             windows: Vec::new(),
             started,
@@ -142,6 +159,40 @@ impl Select {
         let rect = Rect::from_center_size(b.center(), b.size() * 0.75);
         Select::new(action, screens, Some(rect), started)
     }
+}
+
+/// Linux: how far from the edge of the window the pointer may last be seen and still count as
+/// left through it (points). The window covers its whole screen, so leaving it means going to
+/// another screen; but a fast mouse is seen last far from the edge (KDE sends no motion at the
+/// edge). Farther away it is something else, e.g. a desktop overview taking the pointer.
+const EDGE_TOL: f32 = 150.0;
+/// How far past the edge to look for the screen behind it (points).
+const EDGE_PROBE: f32 = 5.0;
+
+/// How far the pointer is from an edge, where to look beyond it, and whether a screen lies that way.
+type Probe = (f32, Pos2, fn(&Rect, &Rect) -> bool);
+
+/// Linux: the screen the pointer went to. It left the window of screen `from` at `last` (the last
+/// place it was seen), through the nearest edge that has a screen behind it. None if no such edge
+/// is near, or no screen lies that way. Screens that do not touch the edge are fine: the nearest
+/// one in that direction is taken.
+pub(in crate::app) fn screen_beyond(bounds: &[Rect], from: usize, last: Pos2) -> Option<usize> {
+    let cur = *bounds.get(from)?;
+    let mut probes: [Probe; 4] = [
+        (last.x - cur.min.x, pos2(cur.min.x - EDGE_PROBE, last.y), |b, c| b.max.x <= c.min.x + 1.0),
+        (cur.max.x - last.x, pos2(cur.max.x + EDGE_PROBE, last.y), |b, c| b.min.x >= c.max.x - 1.0),
+        (last.y - cur.min.y, pos2(last.x, cur.min.y - EDGE_PROBE), |b, c| b.max.y <= c.min.y + 1.0),
+        (cur.max.y - last.y, pos2(last.x, cur.max.y + EDGE_PROBE), |b, c| b.min.y >= c.max.y - 1.0),
+    ];
+    probes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    probes.iter().filter(|(dist, ..)| *dist <= EDGE_TOL).find_map(|(_, probe, lies_that_way)| {
+        bounds
+            .iter()
+            .enumerate()
+            .filter(|(i, b)| *i != from && lies_that_way(b, &cur))
+            .min_by(|a, b| a.1.distance_sq_to_pos(*probe).total_cmp(&b.1.distance_sq_to_pos(*probe)))
+            .map(|(i, _)| i)
+    })
 }
 
 /// Linux: how long the chosen area is shown before the recording starts.
@@ -250,6 +301,37 @@ mod tests {
         assert_eq!(g.rect_pixels(r), Some([20, 10, 200, 100]));
         let r = g.drag_rect(pos2(90.0, -5.0), pos2(101.0, 2.0));
         assert_eq!(g.rect_pixels(r), Some([0, 0, 3, 5]));
+    }
+
+    fn two_screens() -> Vec<Rect> {
+        vec![
+            Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 50.0)),
+            Rect::from_min_size(pos2(100.0, 10.0), vec2(100.0, 50.0)),
+        ]
+    }
+
+    #[test]
+    fn pointer_leaving_through_an_edge_goes_to_the_screen_behind_it() {
+        let b = two_screens();
+        assert_eq!(screen_beyond(&b, 0, pos2(99.0, 20.0)), Some(1));
+        assert_eq!(screen_beyond(&b, 1, pos2(101.0, 20.0)), Some(0));
+        // Where the screens do not touch (above the second one): the nearest one that way.
+        assert_eq!(screen_beyond(&b, 0, pos2(99.0, 5.0)), Some(1));
+        // A fast mouse, last seen some way off the edge (KDE).
+        assert_eq!(screen_beyond(&b, 0, pos2(85.0, 25.0)), Some(1));
+        // Nearer the top edge, but no screen lies there: the right edge counts.
+        assert_eq!(screen_beyond(&b, 0, pos2(90.0, 2.0)), Some(1));
+    }
+
+    #[test]
+    fn pointer_leaving_where_no_screen_is_goes_nowhere() {
+        let b = two_screens();
+        let wide = [Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 500.0)), Rect::from_min_size(pos2(1000.0, 0.0), vec2(1000.0, 500.0))];
+        // Left edge of the first screen: nothing lies there.
+        assert_eq!(screen_beyond(&wide, 0, pos2(0.5, 20.0)), None);
+        // Far from the edge with the screen behind it.
+        assert_eq!(screen_beyond(&wide, 0, pos2(500.0, 250.0)), None);
+        assert_eq!(screen_beyond(&b, 5, pos2(0.0, 0.0)), None);
     }
 
     #[test]

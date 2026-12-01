@@ -314,7 +314,7 @@ pub fn raise_window(title: &str) {
     }
 }
 
-/// Puts the windows with this title above the menu bar and the Dock, on every space and
+/// Puts the windows whose title starts with this above the menu bar and the Dock, on every space and
 /// over full-screen apps, and makes them cover their whole screen. The area overlay needs
 /// that: at the "floating" level the menu bar and the Dock stay on top of it, live and with
 /// the normal pointer. Only windows not raised yet are changed, so it can run every frame.
@@ -332,7 +332,7 @@ pub fn raise_overlay(title: &str) {
             let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
             let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
             let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
-            if s.is_null() || std::ffi::CStr::from_ptr(s).to_string_lossy() != title {
+            if s.is_null() || !std::ffi::CStr::from_ptr(s).to_string_lossy().starts_with(title) {
                 continue;
             }
             let level: isize = msg_send![&*w, level];
@@ -381,8 +381,9 @@ pub fn raise_recbar(title: &str) {
     }
 }
 
-/// Makes the windows with this title invisible (`false`) or visible (`true`): the area overlay
-/// opens before its picture is there and must show the live screen until then. Windows that
+/// Makes the windows with exactly this title invisible (`false`) or visible (`true`): the area
+/// overlay opens before its picture is there and must show the live screen until then. With
+/// several overlays, each has its own title, so one without a picture does not hide the others. Windows that
 /// are as asked already are left alone, so it can run every frame.
 pub fn set_overlay_visible(title: &str, visible: bool) {
     let alpha: f64 = if visible { 1.0 } else { 0.0 };

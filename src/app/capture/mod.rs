@@ -24,6 +24,11 @@ pub(super) enum JobOut {
     Files(Vec<PathBuf>),
     /// The frozen pictures to choose an area on, one per screen, ready to show.
     Pictures(Vec<ColorImage>),
+    /// macOS, ScreenCaptureKit: the picture of the screen with these bounds. They arrive one by
+    /// one, the screen under the mouse first, so its overlay does not wait for the others.
+    Picture(Rect, ColorImage),
+    /// macOS: no picture for the screen with these bounds. The capture goes on without it.
+    Missing(Rect),
     /// macOS: ScreenCaptureKit failed. The overlay that waited for the picture goes, and the
     /// capture runs again with `screencapture`.
     Retry,
@@ -47,16 +52,15 @@ pub(super) fn decode_screens(files: Vec<PathBuf>) -> Vec<ColorImage> {
     pictures
 }
 
-/// macOS: the pictures of the screens `indices` from ScreenCaptureKit, in this process.
+/// macOS: the pictures of the screens `indices` from ScreenCaptureKit, in this process. `each`
+/// gets each one as soon as it is there.
 #[cfg(target_os = "macos")]
-fn sck_pictures(indices: &[usize]) -> Result<Vec<ColorImage>, String> {
-    platform::capture_images(indices)
+fn sck_each(indices: &[usize], each: impl FnMut(usize, Result<ColorImage, String>)) {
+    platform::capture_images_each(indices, each);
 }
 
 #[cfg(not(target_os = "macos"))]
-fn sck_pictures(_indices: &[usize]) -> Result<Vec<ColorImage>, String> {
-    Err("not available".to_string())
-}
+fn sck_each(_indices: &[usize], _each: impl FnMut(usize, Result<ColorImage, String>)) {}
 
 /// Pixels per point of the screen under the mouse, where a capture just ended.
 /// Wayland gives no mouse position; there it is the first screen.
@@ -167,21 +171,23 @@ impl DyoSnap {
         // macOS: an area is chosen in the same overlay, so the crosshair and the loupe are
         // the same on both systems and the area is exact to the pixel. Window, full-screen and
         // timed captures, and "Previous" once an area is known, stay with `screencapture`.
-        // Only the screen under the mouse is taken: that is faster than all of them.
+        // Every screen is taken, so the overlay works on the one the mouse moves to as well.
         let mac_shot = cfg!(target_os = "macos")
             && !for_record
             && (kind == CaptureKind::Area || (kind == CaptureKind::Previous && !platform::last_area_known()));
         let select_shot = linux_shot || mac_shot;
         let displays = platform::displays();
-        let first_screen = if mac_shot {
-            platform::mouse_position().map_or(0, |m| platform::display_index_at(&displays, m))
-        } else {
-            0
-        };
         // macOS: the picture comes from ScreenCaptureKit, which leaves DyoSnap's own windows out
         // of it: no wait for them to vanish, and the overlay can open while the picture is taken.
         let sck = cfg!(target_os = "macos") && use_sck && (mac_shot || for_record) && !displays.is_empty();
-        let indices: Vec<usize> = if mac_shot { vec![first_screen] } else { (0..displays.len()).collect() };
+        // ScreenCaptureKit: the screen under the mouse first, as its overlay is the one seen first.
+        // `screencapture` writes the pictures in the order of `displays()`.
+        let indices: Vec<usize> = if sck {
+            let mouse = platform::mouse_position().map_or(0, |m| platform::display_index_at(&displays, m));
+            std::iter::once(mouse).chain((0..displays.len()).filter(|&i| i != mouse)).collect()
+        } else {
+            (0..displays.len()).collect()
+        };
         let screens: Vec<SelScreen> = match sck {
             true => indices
                 .iter()
@@ -190,6 +196,10 @@ impl DyoSnap {
                 .collect(),
             false => Vec::new(),
         };
+        let bounds: Vec<Rect> = screens.iter().map(|s| s.bounds).collect();
+        let waiting = screens.len();
+        let sck_indices = indices.clone();
+        let count = indices.len();
         let windows = Arc::new(Mutex::new(Vec::new()));
         let windows2 = windows.clone();
         if for_record {
@@ -232,16 +242,25 @@ impl DyoSnap {
             }
             if sck {
                 let t0 = Instant::now();
-                return match sck_pictures(&indices) {
-                    Ok(pictures) => {
-                        log::info!(target: "dyosnap", "select: ScreenCaptureKit picture(s) ready in {} ms", t0.elapsed().as_millis());
-                        send(JobOut::Pictures(pictures));
+                let mut retry = false;
+                sck_each(&sck_indices, |k, picture| match picture {
+                    _ if retry => {}
+                    Ok(img) => {
+                        log::info!(target: "dyosnap", "select: ScreenCaptureKit picture {k} ready in {} ms", t0.elapsed().as_millis());
+                        send(JobOut::Picture(bounds[k], img));
                     }
-                    Err(e) => {
+                    // Without the first picture there is no overlay to show: start again.
+                    Err(e) if k == 0 => {
                         log::warn!(target: "dyosnap", "select: ScreenCaptureKit failed ({e}); using screencapture");
+                        retry = true;
                         send(JobOut::Retry);
                     }
-                };
+                    Err(e) => {
+                        log::warn!(target: "dyosnap", "select: ScreenCaptureKit has no picture of screen {k} ({e}); leaving it out");
+                        send(JobOut::Missing(bounds[k]));
+                    }
+                });
+                return;
             }
             // Before the picture: DyoSnap's own window is not open yet.
             #[cfg(target_os = "linux")]
@@ -250,15 +269,11 @@ impl DyoSnap {
             }
             let _ = &windows2;
             let t0 = Instant::now();
-            let r = if mac_shot {
-                let files = platform::capture_screen(first_screen);
-                log::info!(target: "dyosnap", "select: screencapture took {} ms", t0.elapsed().as_millis());
-                JobOut::Pictures(decode_screens(files))
-            } else if for_record || select_shot {
+            let r = if for_record || select_shot {
                 // A frozen picture of every screen to choose the area on. Area screenshots
                 // leave the mouse pointer out, as on macOS; full-screen ones follow the setting.
                 let choosing = select_shot && matches!(kind, CaptureKind::Area | CaptureKind::Previous | CaptureKind::Window);
-                let files = platform::capture_all_screens(indices.len(), cursor && !choosing);
+                let files = platform::capture_all_screens(count, cursor && !choosing);
                 log::info!(target: "dyosnap", "select: screencapture took {} ms", t0.elapsed().as_millis());
                 JobOut::Pictures(decode_screens(files))
             } else {
@@ -282,7 +297,7 @@ impl DyoSnap {
             ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
             crate::wake(ctx);
         }
-        self.job = Some(Job { action, cancelled, rx, kind, for_record, select_shot, target, windows, started, first_screen, pending: sck });
+        self.job = Some(Job { action, cancelled, rx, kind, for_record, select_shot, target, windows, started, indices, pending: sck, waiting });
     }
 
     /// A new picture. `target`: an extra folder to save it into (and copy it), whatever

@@ -6,7 +6,7 @@ impl eframe::App for DyoSnap {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         #[cfg(target_os = "linux")]
         {
-            self.place_selection(_frame);
+            self.place_selection(ctx, _frame);
             if let Some(w) = _frame.winit_window() {
                 platform::attach_clipboard(w);
                 let focused = ctx.input(|i| i.viewport().focused) == Some(true);
@@ -183,6 +183,7 @@ impl eframe::App for DyoSnap {
             SelectOut::None => {}
             SelectOut::Shot(r) => {
                 let sel = self.select.take();
+                self.drop_late_pictures();
                 platform::end_screen_session();
                 let target = sel.as_ref().and_then(|s| s.target.clone());
                 // A full-screen capture is not an area to repeat with "Capture Previous Area".
@@ -257,10 +258,14 @@ impl eframe::App for DyoSnap {
                             return None;
                         }
                         let i = platform::display_index_at(&list, r.center());
-                        Some((i, list[i].bounds, list[i].scale))
+                        // The recorder counts screens as `displays()` does; the overlay may hold
+                        // them in another order (macOS: the screen under the mouse first).
+                        let screen = platform::displays().iter().position(|d| d.bounds.min == list[i].bounds.min).unwrap_or(i);
+                        Some((screen, list[i].bounds, list[i].scale))
                     })
                     .unwrap_or((0, Rect::from_min_size(Pos2::ZERO, self.monitor), self.native_ppp));
                 self.select = None;
+                self.drop_late_pictures();
                 self.start_recording(&ctx, r, screen, bounds, scale);
                 if selecting_in_root {
                     if self.recording.is_some() {
