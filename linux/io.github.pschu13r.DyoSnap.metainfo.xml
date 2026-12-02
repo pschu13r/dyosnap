@@ -54,6 +54,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.5.3" date="2026-12-02">
+      <description>
+        <p>Linux: a screen share from before 1.5.2 that misses screens asks again, and switching screens no longer flashes the old picture.</p>
+      </description>
+    </release>
     <release version="1.5.2" date="2026-12-01">
       <description>
         <p>The area to choose follows the mouse to another screen, for screenshots and recordings. Linux: a new desk or monitor asks for the screens once, a known one never again.</p>
