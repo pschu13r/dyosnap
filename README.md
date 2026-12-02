@@ -123,25 +123,9 @@ Plasma.
 
 ### Install (Linux)
 
-Download the package for your system from
-[Releases](https://github.com/pschu13r/dyosnap/releases) (`x86_64`/`amd64` for most PCs,
-`aarch64`/`arm64` for ARM):
-
-- **Ubuntu, Debian:** `dyosnap_<version>-1_<arch>.deb`, then
-  `sudo apt install ./dyosnap_<version>-1_<arch>.deb`. This also installs ffmpeg.
-- **Fedora, openSUSE:** `dyosnap-<version>-1.<arch>.rpm`, then
-  `sudo dnf install ./dyosnap-<version>-1.<arch>.rpm` (openSUSE: `sudo zypper install …`).
-  See the ffmpeg note below.
-- **Other distributions:** `DyoSnap-<version>-linux-<arch>.tar.gz`. Unpack it anywhere and
-  start `dyosnap`. On first start it adds itself to your app list
-  (`~/.local/share/applications`).
-
-Installing the .deb or .rpm also adds the DyoSnap repository (signed with its own key), so
-updates arrive with your normal system updates (`apt upgrade`, `dnf upgrade`). To opt out,
-delete `/etc/apt/sources.list.d/dyosnap.sources` (Ubuntu, Debian) or
-`/etc/yum.repos.d/dyosnap.repo` (Fedora).
-
-To add the repository without downloading the package first:
+**Ubuntu, Debian, Fedora:** add the DyoSnap repository (signed with its own key) and install
+from there. Updates then arrive with your normal system updates (`apt upgrade`,
+`dnf upgrade`).
 
 ```bash
 # Ubuntu, Debian
@@ -153,6 +137,35 @@ sudo apt update && sudo apt install dyosnap
 sudo dnf config-manager addrepo --from-repofile=https://dyosnap.github.io/dyosnap.repo
 sudo dnf install dyosnap
 ```
+
+To update DyoSnap only:
+
+```bash
+# Ubuntu, Debian
+sudo apt update && sudo apt install --only-upgrade dyosnap
+
+# Fedora
+sudo dnf upgrade dyosnap
+```
+
+On Fedora, see the ffmpeg note below.
+
+**Without the repository:** download the package for your system from
+[Releases](https://github.com/pschu13r/dyosnap/releases) (`x86_64`/`amd64` for most PCs,
+`aarch64`/`arm64` for ARM):
+
+- **Ubuntu, Debian:** `dyosnap_<version>-1_<arch>.deb`, then
+  `sudo apt install ./dyosnap_<version>-1_<arch>.deb`. This also installs ffmpeg.
+- **Fedora, openSUSE:** `dyosnap-<version>-1.<arch>.rpm`, then
+  `sudo dnf install ./dyosnap-<version>-1.<arch>.rpm` (openSUSE: `sudo zypper install …`).
+- **Other distributions:** `DyoSnap-<version>-linux-<arch>.tar.gz`. Unpack it anywhere and
+  start `dyosnap`. On first start it adds itself to your app list
+  (`~/.local/share/applications`).
+
+The .deb and .rpm add the repository too, so you get updates the same way. To opt out,
+delete `/etc/apt/sources.list.d/dyosnap.sources` (Ubuntu, Debian) or run
+`sudo dnf config-manager setopt dyosnap.enabled=0` (Fedora; a deleted repo file would come
+back with the next update).
 
 Switching from the tarball to the .deb or .rpm: start `dyosnap` once from a terminal. It
 removes the tarball's app list entry, which would otherwise keep starting the old version.
@@ -182,8 +195,9 @@ Wayland lets no app read the screen or catch keys on its own, so DyoSnap asks th
 through its portals. Your desktop asks you once for each:
 
 - **Screen sharing**: for screenshots and recordings. Choose all your screens (on KDE
-  the tiles, or **Share full Workspace**) and keep **Remember this selection**. The desktop
-  asks again when your screens change.
+  the tiles, or **Share full Workspace**) and keep **Remember this selection**. DyoSnap
+  remembers it per screen layout, so the desktop asks again only for a new one (another
+  monitor, another desk).
 - **Global shortcuts**: confirm the keys. To change them later, use your desktop's settings
   (GNOME: **Settings › Apps › DyoSnap**, KDE: **System Settings › Keyboard › Shortcuts**).
 
@@ -199,18 +213,15 @@ through its portals. Your desktop asks you once for each:
 Capture Area works as on macOS: the screen freezes, you drag a frame, and when you let go
 the picture is taken (and copied). No button, no Enter.
 
-- **Several screens:** the area is chosen on the screen the desktop opens DyoSnap on,
-  usually the one with the mouse. A frame can't reach across two screens. Capture
-  Fullscreen and Timed Capture take that whole screen.
+- **Several screens:** the selection opens on the screen with the mouse and follows the
+  mouse to the others. A frame can't reach across two screens. Capture Fullscreen and Timed
+  Capture take the screen with the mouse.
 - **Capture Window:** only KDE Plasma tells apps where windows are. Other desktops use their
   own picker. GNOME may ask once whether DyoSnap may take screenshots.
-- **Recording:** DyoSnap has no window while it records. Stop or pause it with the
-  shortcut, from the tray icon or, where there is one, from the control bar below the red
-  frame (timer, Pause, Stop, Cancel; orange while paused). The tray icon shows a red dot
-  with a ring that fills once a minute (orange while paused). The exact time is in the tray
-  menu's tooltip.
-- **Mouse clicks:** Wayland tells no app about clicks in other windows, so "Capture mouse
-  clicks" is macOS only.
+- **Recording:** stop or pause it with the shortcut, the tray icon or, on KDE, the control
+  bar below the red frame. The tray icon shows a red dot with a ring that fills once a
+  minute, orange while paused. Its tooltip shows the exact time.
+- **Mouse clicks:** Wayland tells no app about clicks in other windows.
 
 ### Build from source
 
@@ -223,8 +234,9 @@ cargo run                      # run from source
 ./scripts/bundle-linux.sh      # build the .tar.gz, .deb and .rpm in dist/
 ```
 
-`bundle-linux.sh` also needs `cargo install --locked cargo-deb cargo-generate-rpm` and
-`dpkg-dev`.
+`bundle-linux.sh` also needs `dpkg-dev` and
+`cargo install --locked cargo-deb cargo-generate-rpm` plus cargo-about (see
+[Build (macOS)](#build-macos)).
 
 The GitHub workflow `.github/workflows/linux.yml` builds the packages for x86_64 and arm64.
 

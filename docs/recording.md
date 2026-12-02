@@ -136,9 +136,10 @@ quality settings). Linux cannot record without ffmpeg.
   nor reliably put a new one in front, and it tells no app where the mouse is. The window
   goes full screen where the compositor opens it (usually the screen with the mouse) and
   shows that screen's picture. Only if that screen was not shared, DyoSnap moves it to a
-  shared one. A frame can't reach across screens on Linux. For the same
-  reason there is no control bar while recording: the tray and the shortcuts control it.
-  Where no red frame can be drawn (GNOME), a 3 s countdown shows the area first.
+  shared one. The window covers its whole screen, so a pointer that leaves it is on another
+  screen: the window moves to the screen behind the nearest edge and shows that screen's
+  picture (a recording gets a fresh 75% frame there). A frame can't reach across screens
+  on Linux. Where no red frame can be drawn (GNOME), a 3 s countdown shows the area first.
 - **Area screenshots use the same selection.** The screen's frozen picture, without
   the mouse pointer; the picture is taken when the mouse is let go, as with
   `screencapture -i` on macOS. The desktop's own pickers ask for an extra click (GNOME) or

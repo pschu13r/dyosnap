@@ -1,4 +1,5 @@
-# DyoSnap dnf repository (added by the dyosnap package). Delete this file to stop updates.
+# DyoSnap dnf repository (added by the dyosnap package). To stop updates, set enabled=0;
+# a deleted file comes back with the next package update.
 [dyosnap]
 name=DyoSnap
 baseurl=https://dyosnap.github.io/rpm
