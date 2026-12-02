@@ -120,7 +120,9 @@ quality settings). Linux cannot record without ffmpeg.
 - **Screen access goes through the ScreenCast portal.** Wayland lets no app read the screen.
   The portal asks the person once per screen layout; the restore token remembers the answer.
   A token holds only the screens picked then, so DyoSnap keeps one per layout (screen names,
-  models, positions, sizes): a new desk asks once, a known one asks nothing. DyoSnap asks
+  models, positions, sizes): a new desk asks once, a known one asks nothing. The single
+  token of v1.5.1 and older is taken over for the first layout after the update, but only
+  if it covers all screens; otherwise the portal asks once. DyoSnap asks
   for all screens: GNOME gives one stream per screen, KDE one per screen or, with "full
   workspace", one stream of the whole desktop without a position. Each screen is cut out of
   the stream that shows it (`locate` in `recording.rs`).
@@ -138,7 +140,9 @@ quality settings). Linux cannot record without ffmpeg.
   shows that screen's picture. Only if that screen was not shared, DyoSnap moves it to a
   shared one. The window covers its whole screen, so a pointer that leaves it is on another
   screen: the window moves to the screen behind the nearest edge and shows that screen's
-  picture (a recording gets a fresh 75% frame there). A frame can't reach across screens
+  picture (a recording gets a fresh 75% frame there). Before it moves, it paints one plain
+  gray frame: the compositor shows a window's last frame on the new screen until the next
+  one, and that would be the old screen's picture. A frame can't reach across screens
   on Linux. Where no red frame can be drawn (GNOME), a 3 s countdown shows the area first.
 - **Area screenshots use the same selection.** The screen's frozen picture, without
   the mouse pointer; the picture is taken when the mouse is let go, as with
