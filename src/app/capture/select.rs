@@ -99,6 +99,9 @@ pub(in crate::app) struct Select {
     /// Linux: the pointer left through an edge: the screen (index in `screens`) behind it.
     /// `place_selection` moves the window there.
     pub(in crate::app) move_to: Option<usize>,
+    /// Linux: the window is to move to this screen, but first one neutral frame is painted, so
+    /// the old picture is not left on the new screen. The next frame moves it (see `moving`).
+    pub(in crate::app) move_pending: Option<usize>,
     /// Linux: the window was asked to move to this screen, and since when. `shown` changes
     /// when the desktop says it is there.
     pub(in crate::app) moving: Option<(usize, Instant)>,
@@ -139,6 +142,7 @@ impl Select {
             shown: 0,
             pointer: None,
             move_to: None,
+            move_pending: None,
             moving: None,
             moved_at: None,
             instant: None,

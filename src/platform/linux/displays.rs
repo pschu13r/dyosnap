@@ -85,6 +85,11 @@ pub fn layout_key() -> String {
     parts.join("; ").replace(['\t', '\n'], " ")
 }
 
+/// How many screens `layout_key` is built from.
+pub fn output_count() -> usize {
+    outputs().len()
+}
+
 /// One screen as the compositor tells it.
 struct Output {
     display: Display,

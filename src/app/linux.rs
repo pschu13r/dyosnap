@@ -195,15 +195,26 @@ impl DyoSnap {
             ctx.request_repaint();
             return;
         }
+        // The neutral frame was painted since the move was planned: move now.
+        if let Some(j) = sel.move_pending.take() {
+            if Self::move_window(win, sel.screens[j].bounds.min) {
+                sel.moving = Some((j, Instant::now()));
+                ctx.request_repaint_after(Duration::from_millis(50));
+            } else {
+                // The old picture comes back.
+                ctx.request_repaint();
+            }
+            return;
+        }
         let Some(j) = sel.move_to.take() else { return };
         // A drag, a countdown or a picture that is taken at once belongs to this screen.
         if j == sel.shown || j >= sel.screens.len() || sel.drag.is_some() || sel.countdown.is_some() || sel.instant.is_some() {
             return;
         }
-        if Self::move_window(win, sel.screens[j].bounds.min) {
-            sel.moving = Some((j, Instant::now()));
-            ctx.request_repaint_after(Duration::from_millis(50));
-        }
+        // Do not move yet: the next frame paints a neutral fill first (see `select_overlay`), so
+        // the new screen does not flash the old picture.
+        sel.move_pending = Some(j);
+        ctx.request_repaint();
     }
 }
 

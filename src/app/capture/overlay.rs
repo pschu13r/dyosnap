@@ -127,7 +127,7 @@ impl DyoSnap {
         let settings = &mut self.settings;
         let devices = &self.devices;
         let has_ff = self.ffmpeg.is_some();
-        let Select { screens, rect, before_full, drag, settings_open, focus, countdown, shot, shown, instant, placed, windows, started, logged, painted, pointer, move_to, moving, moved_at, .. } = sel;
+        let Select { screens, rect, before_full, drag, settings_open, focus, countdown, shot, shown, instant, placed, windows, started, logged, painted, pointer, move_to, move_pending, moving, moved_at, .. } = sel;
         let (instant, placed) = (*instant, *placed);
         let windows: &[Rect] = windows;
         let shown = *shown;
@@ -208,6 +208,16 @@ impl DyoSnap {
                         return SelectOut::Cancel;
                     }
                     ctx.request_repaint_after(Duration::from_millis(16));
+                    return SelectOut::None;
+                }
+                // Linux: while the window gets ready to move and while it moves, only a neutral fill
+                // is painted. The new screen would otherwise show the old picture for a moment.
+                // Only Esc works.
+                if cfg!(target_os = "linux") && (move_pending.is_some() || moving.is_some()) {
+                    ui.painter_at(ui.max_rect()).rect_filled(ui.max_rect(), 0.0, Color32::from_gray(30));
+                    if ctx.input(|i| i.key_pressed(Key::Escape) || i.viewport().close_requested()) {
+                        return SelectOut::Cancel;
+                    }
                     return SelectOut::None;
                 }
                 if let (None, Some(img)) = (&scr.tex, &scr.img) {
