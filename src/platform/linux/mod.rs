@@ -10,6 +10,7 @@ mod activate;
 mod capture;
 mod clipboard;
 mod displays;
+pub mod gnome_ext;
 mod instance;
 mod portal;
 mod rec_frame;

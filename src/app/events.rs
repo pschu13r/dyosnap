@@ -555,11 +555,21 @@ impl DyoSnap {
                 && matches!(id.as_str(), platform::TRAY_OFFLINE | platform::TRAY_LOST | platform::TRAY_ONLINE)
             {
                 self.no_tray = id != platform::TRAY_ONLINE;
+                if id == platform::TRAY_ONLINE {
+                    self.ext = None;
+                } else if id == platform::TRAY_OFFLINE {
+                    self.detect_ext(ctx);
+                }
                 if id == platform::TRAY_OFFLINE {
                     // No icon from the start: the app is out of reach, so show the window and
                     // the hint. A host that only went away may come back: no window for that.
                     self.visible = true;
                 }
+                continue;
+            }
+            #[cfg(target_os = "linux")]
+            if let AppEvent::Ext(e) = ev {
+                self.ext_event(e);
                 continue;
             }
             let action = match ev {
@@ -572,6 +582,8 @@ impl DyoSnap {
                 }
                 AppEvent::Hotkey(id) => action_from_id(&id, self.settings.delay_secs),
                 AppEvent::Dialog(..) | AppEvent::Permission(_) => None,
+                #[cfg(target_os = "linux")]
+                AppEvent::Ext(_) => None,
             };
             if let Some(a) = action {
                 // During a recording the record shortcut finishes it.

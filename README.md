@@ -185,9 +185,11 @@ DyoSnap also needs:
 - **xdg-desktop-portal** with a backend for your desktop, and **PipeWire**. Most Wayland
   desktops have both. Global shortcuts need GNOME 48+ or KDE Plasma 6.
 - **On GNOME:** the AppIndicator extension for the tray icon (Ubuntu has it). The rpm
-  installs it on Fedora; turn on "AppIndicator and KStatusNotifierItem Support" in Extensions,
-  then log in again. The icon appears without restarting DyoSnap. Without a tray icon
-  DyoSnap shows its window with a hint on every start.
+  installs it on Fedora. Without a tray icon DyoSnap shows its window with a hint, and the
+  hint offers to turn the extension on ("Turn on"). If GNOME has not loaded it yet, DyoSnap
+  adds it to the extensions GNOME loads and offers to log out. You can also turn on
+  "AppIndicator and KStatusNotifierItem Support" in Extensions yourself. The icon appears
+  without restarting DyoSnap.
 - **Version:** `dyosnap --version` (or `-V`) prints the installed version.
 
 ### First start

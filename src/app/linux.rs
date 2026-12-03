@@ -2,7 +2,184 @@
 
 use super::*;
 
+use crate::platform::gnome_ext::{self, Case};
+
+/// What the hint on the home view shows for a GNOME without the tray extension.
+pub(super) struct ExtHint {
+    pub case: Case,
+    /// A click is being handled on a thread.
+    pub busy: bool,
+    pub error: Option<String>,
+}
+
+/// Which step a thread did, and how it went.
+pub(super) enum ExtEvent {
+    Detected(Option<Case>),
+    Enabled(Result<(), String>),
+    LoginSet(Result<(), String>),
+    LoggedOut(Result<(), String>),
+}
+
+/// A click on the hint.
+pub(super) enum ExtClick {
+    TurnOn,
+    LogOut,
+    Later,
+    Copy(String),
+}
+
 impl DyoSnap {
+    /// Linux: asks GNOME why there is no tray host. Runs on a thread: D-Bus blocks.
+    pub(super) fn detect_ext(&mut self, ctx: &egui::Context) {
+        if !gnome_ext::is_gnome() {
+            return;
+        }
+        self.ext_thread(ctx, || ExtEvent::Detected(gnome_ext::detect()));
+    }
+
+    fn ext_thread(&self, ctx: &egui::Context, work: impl FnOnce() -> ExtEvent + Send + 'static) {
+        let (tx, ctx) = (self._tx.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(AppEvent::Ext(work()));
+            crate::wake(&ctx);
+        });
+    }
+
+    /// Linux: the person clicked a button of the hint.
+    pub(super) fn ext_click(&mut self, ctx: &egui::Context, click: ExtClick) {
+        let Some(hint) = &mut self.ext else { return };
+        match (click, hint.case.clone()) {
+            (ExtClick::TurnOn, Case::Off(uuid)) => {
+                hint.busy = true;
+                hint.error = None;
+                self.ext_thread(ctx, move || ExtEvent::Enabled(gnome_ext::enable(&uuid)));
+            }
+            (ExtClick::TurnOn, Case::LoginNeeded(uuid)) => {
+                hint.busy = true;
+                hint.error = None;
+                self.ext_thread(ctx, move || ExtEvent::LoginSet(gnome_ext::enable_at_login(&uuid)));
+            }
+            (ExtClick::LogOut, Case::LogOut) => {
+                hint.busy = true;
+                hint.error = None;
+                self.ext_thread(ctx, || ExtEvent::LoggedOut(gnome_ext::logout()));
+            }
+            (ExtClick::Later, Case::LogOut) => hint.case = Case::LoginLater,
+            (ExtClick::Copy(cmd), _) => {
+                platform::copy_text(&cmd);
+                self.toast("Copied the command", None);
+            }
+            _ => {}
+        }
+    }
+
+    /// Linux: the hint on the home view for a desktop without a tray host. Returns the
+    /// button that was clicked.
+    pub(super) fn tray_hint(&self, ui: &mut Ui) -> Option<ExtClick> {
+        const NAME: &str = "\"AppIndicator and KStatusNotifierItem Support\"";
+        let text = |ui: &mut Ui, t: &str| {
+            ui.label(egui::RichText::new(t).small().color(theme::DIM_TEXT));
+        };
+        let mut click = None;
+        let Some(hint) = &self.ext else {
+            text(
+                ui,
+                "No tray icon: your desktop shows none. On GNOME, install and turn on the extension \
+                 \"AppIndicator and KStatusNotifierItem Support\". The icon then appears \
+                 by itself. A new install may need a new login first. \
+                 Your shortcuts work without it.",
+            );
+            return None;
+        };
+        let note = "Your shortcuts work without the icon.";
+        match &hint.case {
+            Case::Off(_) => {
+                text(ui, &format!("The tray icon needs the GNOME extension {NAME}. It is installed but turned off."));
+                if ui.add_enabled(!hint.busy, egui::Button::new("Turn on")).clicked() {
+                    click = Some(ExtClick::TurnOn);
+                }
+            }
+            Case::LoginNeeded(_) => {
+                text(
+                    ui,
+                    &format!(
+                        "The tray icon needs the GNOME extension {NAME}. It is installed, but GNOME loads \
+                         it only after a new login."
+                    ),
+                );
+                if ui.add_enabled(!hint.busy, egui::Button::new("Turn on")).clicked() {
+                    click = Some(ExtClick::TurnOn);
+                }
+            }
+            Case::LogOut | Case::LoginLater => {
+                let later = hint.case == Case::LoginLater;
+                text(
+                    ui,
+                    if later {
+                        "The extension is turned on. The tray icon appears after your next login."
+                    } else {
+                        "The extension is turned on. Log in again to load it."
+                    },
+                );
+                if !later {
+                    ui.horizontal(|ui| {
+                        if ui.add_enabled(!hint.busy, egui::Button::new("Log out now")).clicked() {
+                            click = Some(ExtClick::LogOut);
+                        }
+                        if ui.link("Later").clicked() {
+                            click = Some(ExtClick::Later);
+                        }
+                    });
+                }
+            }
+            Case::Broken => text(
+                ui,
+                &format!(
+                    "The GNOME extension {NAME} is installed, but GNOME reports an error or the extension \
+                     does not support this GNOME version. {note}"
+                ),
+            ),
+            Case::Missing => {
+                text(ui, &format!("The tray icon needs the GNOME extension {NAME}. It is not installed."));
+                match gnome_ext::install_hint() {
+                    Some(cmd) => {
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(cmd).monospace().small().color(theme::TEXT));
+                            if ui.button("Copy").clicked() {
+                                click = Some(ExtClick::Copy(cmd.into()));
+                            }
+                        });
+                    }
+                    None => text(ui, "Install it with your package manager."),
+                }
+            }
+        }
+        if let Some(e) = &hint.error {
+            ui.label(egui::RichText::new(e).small().color(Color32::from_rgb(230, 110, 110)));
+        }
+        click
+    }
+
+    /// Linux: a thread of the hint is done.
+    pub(super) fn ext_event(&mut self, ev: ExtEvent) {
+        if let ExtEvent::Detected(case) = ev {
+            self.ext = case.map(|case| ExtHint { case, busy: false, error: None });
+            return;
+        }
+        let Some(hint) = &mut self.ext else { return };
+        hint.busy = false;
+        match ev {
+            // The icon follows by itself (`tray-online` clears the hint).
+            ExtEvent::Enabled(Ok(())) | ExtEvent::LoggedOut(Ok(())) => hint.busy = true,
+            ExtEvent::LoginSet(Ok(())) => hint.case = Case::LogOut,
+            ExtEvent::Enabled(Err(e)) | ExtEvent::LoginSet(Err(e)) | ExtEvent::LoggedOut(Err(e)) => {
+                log::warn!(target: "dyosnap", "tray: GNOME extension step failed: {e}");
+                hint.error = Some(e);
+            }
+            ExtEvent::Detected(_) => {}
+        }
+    }
+
     /// Linux: there is no tray host (see `no_tray`).
     #[cfg(target_os = "linux")]
     pub fn no_tray(&self) -> bool {

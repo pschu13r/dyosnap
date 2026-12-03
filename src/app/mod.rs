@@ -77,6 +77,9 @@ enum AppEvent {
     Menu(String),
     Hotkey(String),
     Dialog(DialogKind, Option<PathBuf>),
+    /// Linux: what the GNOME extension check found, or how a click on the hint went.
+    #[cfg(target_os = "linux")]
+    Ext(linux::ExtEvent),
 }
 
 /// File dialogs. They open as a sheet without blocking; a blocking dialog would make
@@ -165,6 +168,9 @@ pub struct DyoSnap {
     /// Linux: the desktop has no tray host right now, so the main window shows a hint.
     #[cfg(target_os = "linux")]
     no_tray: bool,
+    /// Linux: why GNOME has no tray host and what the hint offers (see `platform::gnome_ext`).
+    #[cfg(target_os = "linux")]
+    ext: Option<linux::ExtHint>,
     test_prefs_done: bool,
     /// Last editor version put on the clipboard, and when the next copy is due.
     clip_version: u64,
@@ -244,6 +250,8 @@ impl DyoSnap {
             background,
             #[cfg(target_os = "linux")]
             no_tray: false,
+            #[cfg(target_os = "linux")]
+            ext: None,
             test_prefs_done: false,
             clip_version: 0,
             clip_due: None,

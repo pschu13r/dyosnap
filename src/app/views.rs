@@ -492,6 +492,8 @@ impl DyoSnap {
 
     pub(super) fn home(&mut self, ui: &mut Ui) -> Option<Action> {
         let mut action = None;
+        #[cfg(target_os = "linux")]
+        let mut ext_click = None;
         let rect = ui.max_rect();
         if let Some(ch) = &self.checker {
             ui.painter().image(
@@ -510,7 +512,7 @@ impl DyoSnap {
         let hint = self.no_tray;
         #[cfg(not(target_os = "linux"))]
         let hint = false;
-        let card_h = if hint { 500.0 } else { 430.0 };
+        let card_h = if hint { 560.0 } else { 430.0 };
         let card = Rect::from_center_size(rect.center(), vec2(card_w, (rect.height() - 40.0).min(card_h)));
         ui.scope_builder(egui::UiBuilder::new().max_rect(card), |ui| {
             Frame::new()
@@ -555,17 +557,9 @@ impl DyoSnap {
                         ui.end_row();
                     });
                     ui.add_space(14.0);
+                    #[cfg(target_os = "linux")]
                     if hint {
-                        ui.label(
-                            egui::RichText::new(
-                                "No tray icon: your desktop shows none. On GNOME, install and turn on the extension \
-                                 \"AppIndicator and KStatusNotifierItem Support\". The icon then appears \
-                                 by itself. A new install may need a new login first. \
-                                 Your shortcuts work without it.",
-                            )
-                            .small()
-                            .color(DIM_TEXT),
-                        );
+                        ext_click = self.tray_hint(ui);
                         ui.add_space(10.0);
                     }
                     ui.horizontal(|ui| {
@@ -592,6 +586,11 @@ impl DyoSnap {
                     }
                 });
         });
+        #[cfg(target_os = "linux")]
+        if let Some(c) = ext_click {
+            let ctx = ui.ctx().clone();
+            self.ext_click(&ctx, c);
+        }
         action
     }
 
