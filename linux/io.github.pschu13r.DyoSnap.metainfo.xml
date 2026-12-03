@@ -54,6 +54,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.5.4" date="2026-12-03">
+      <description>
+        <p>When choosing an area on several screens, only the screen with the mouse is gray. Linux: every screen gets its own window, so nothing moves or animates when the mouse changes screens.</p>
+      </description>
+    </release>
     <release version="1.5.3" date="2026-12-02">
       <description>
         <p>Linux: a screen share from before 1.5.2 that misses screens asks again, and switching screens no longer flashes the old picture.</p>
