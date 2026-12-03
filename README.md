@@ -184,9 +184,10 @@ DyoSnap also needs:
   - openSUSE: the ffmpeg from [Packman](https://en.opensuse.org/Additional_package_repositories#Packman)
 - **xdg-desktop-portal** with a backend for your desktop, and **PipeWire**. Most Wayland
   desktops have both. Global shortcuts need GNOME 48+ or KDE Plasma 6.
-- **On GNOME:** the AppIndicator extension for the tray icon (Ubuntu has it; on Fedora install
-  "AppIndicator and KStatusNotifierItem Support"). Without a tray icon DyoSnap shows its
-  window with a hint on every start.
+- **On GNOME:** the AppIndicator extension for the tray icon (Ubuntu has it). The rpm
+  installs it on Fedora; turn on "AppIndicator and KStatusNotifierItem Support" in Extensions,
+  then log in again. The icon appears without restarting DyoSnap. Without a tray icon
+  DyoSnap shows its window with a hint on every start.
 - **Version:** `dyosnap --version` (or `-V`) prints the installed version.
 
 ### First start

@@ -549,6 +549,19 @@ impl DyoSnap {
                 self.show_window(ctx);
                 continue;
             }
+            // Linux: the tray host went away or came (see `Sni::watcher_offline`).
+            #[cfg(target_os = "linux")]
+            if let AppEvent::Menu(id) = &ev
+                && matches!(id.as_str(), platform::TRAY_OFFLINE | platform::TRAY_LOST | platform::TRAY_ONLINE)
+            {
+                self.no_tray = id != platform::TRAY_ONLINE;
+                if id == platform::TRAY_OFFLINE {
+                    // No icon from the start: the app is out of reach, so show the window and
+                    // the hint. A host that only went away may come back: no window for that.
+                    self.visible = true;
+                }
+                continue;
+            }
             let action = match ev {
                 AppEvent::Menu(id) => action_from_id(&id, self.settings.delay_secs),
                 // The desktop's shortcuts changed (Linux): show the keys it has now.

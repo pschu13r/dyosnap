@@ -558,8 +558,9 @@ impl DyoSnap {
                     if hint {
                         ui.label(
                             egui::RichText::new(
-                                "No tray icon: your desktop shows none. On GNOME, install the extension \
-                                 \"AppIndicator and KStatusNotifierItem Support\", then restart DyoSnap. \
+                                "No tray icon: your desktop shows none. On GNOME, install and turn on the extension \
+                                 \"AppIndicator and KStatusNotifierItem Support\". The icon then appears \
+                                 by itself. A new install may need a new login first. \
                                  Your shortcuts work without it.",
                             )
                             .small()

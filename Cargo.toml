@@ -108,3 +108,7 @@ assets = [
 [package.metadata.generate-rpm.requires]
 # A file, so that Fedora's ffmpeg-free and RPM Fusion's ffmpeg both count.
 "/usr/bin/ffmpeg" = "*"
+
+[package.metadata.generate-rpm.recommends]
+# The tray icon needs this on GNOME. A rich dependency, so dnf installs it on GNOME only.
+"(gnome-shell-extension-appindicator if gnome-shell)" = "*"

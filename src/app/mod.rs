@@ -162,7 +162,7 @@ pub struct DyoSnap {
     toast: Option<Toast>,
     prefs: crate::prefs::Prefs,
     background: bool,
-    /// Linux: the desktop has no tray host, so the main window stays and shows a hint.
+    /// Linux: the desktop has no tray host right now, so the main window shows a hint.
     #[cfg(target_os = "linux")]
     no_tray: bool,
     test_prefs_done: bool,
@@ -293,8 +293,10 @@ impl DyoSnap {
             #[cfg(target_os = "linux")]
             platform::serve_instance(sink.clone());
             app.tray = platform::Tray::new(build_menu(false, &app.settings), sink);
-            // No tray host (GNOME without the AppIndicator extension): the app would be
-            // out of reach when it starts hidden, so keep the window and hint there.
+            // No tray host (GNOME without the AppIndicator extension) is reported by the
+            // tray as an event (see `Sni::watcher_offline`), at start and when it goes away.
+            // Only a failed D-Bus connection gives no tray at all: the app would be out of
+            // reach when it starts hidden, so keep the window and hint there.
             #[cfg(target_os = "linux")]
             if app.tray.is_none() {
                 app.no_tray = true;

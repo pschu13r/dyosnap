@@ -141,7 +141,28 @@ impl ksni::Tray for Sni {
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         build(&self.menu)
     }
+    // Called when the tray host (org.kde.StatusNotifierWatcher) is not there, also at
+    // start (see `assume_sni_available`). ksni keeps waiting and registers the icon itself
+    // when the host appears.
+    fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+        log::info!(target: "dyosnap", "tray host offline: {reason:?}");
+        // `No`: a host that was there went away. That can be for a moment (the shell
+        // restarts, the extension is reloaded), so the window does not pop up for it.
+        let id = if matches!(reason, ksni::OfflineReason::No) { TRAY_LOST } else { TRAY_OFFLINE };
+        (self.sink)(id.into());
+        true
+    }
+    fn watcher_online(&self) {
+        log::info!(target: "dyosnap", "tray host online");
+        (self.sink)(TRAY_ONLINE.into());
+    }
 }
+
+/// Sent to the app's sink: there is no tray host (at start, the icon is out of reach), a host
+/// that was there went away, and a host has appeared (ksni then shows the icon).
+pub const TRAY_OFFLINE: &str = "tray-offline";
+pub const TRAY_LOST: &str = "tray-lost";
+pub const TRAY_ONLINE: &str = "tray-online";
 
 fn build(entries: &[MenuEntry]) -> Vec<ksni::MenuItem<Sni>> {
     use ksni::menu::{StandardItem, SubMenu};
@@ -215,7 +236,9 @@ pub struct Tray(Handle<Sni>);
 impl Tray {
     pub fn new(menu: Vec<MenuEntry>, sink: Sink) -> Option<Self> {
         let sni = Sni { menu, recording: false, progress: (0, false), title: None, sink, icon_dir: write_icons() };
-        match sni.spawn() {
+        // Without a tray host the spawn would fail. With this, ksni waits for one instead and
+        // tells `watcher_offline`/`watcher_online`. Other D-Bus errors still fail.
+        match sni.assume_sni_available(true).spawn() {
             Ok(h) => Some(Self(h)),
             Err(e) => {
                 log::warn!(target: "dyosnap", "tray: {e}");
