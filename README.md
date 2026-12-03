@@ -213,9 +213,9 @@ through its portals. Your desktop asks you once for each:
 Capture Area works as on macOS: the screen freezes, you drag a frame, and when you let go
 the picture is taken (and copied). No button, no Enter.
 
-- **Several screens:** the selection opens on the screen with the mouse and follows the
-  mouse to the others. A frame can't reach across two screens. Capture Fullscreen and Timed
-  Capture take the screen with the mouse.
+- **Several screens:** every screen freezes in its own window. Only the screen with the
+  mouse is gray, and the gray follows the mouse. A frame can't reach across two screens.
+  Capture Fullscreen and Timed Capture take the screen with the mouse.
 - **Capture Window:** only KDE Plasma tells apps where windows are. Other desktops use their
   own picker. GNOME may ask once whether DyoSnap may take screenshots.
 - **Recording:** stop or pause it with the shortcut, the tray icon or, on KDE, the control

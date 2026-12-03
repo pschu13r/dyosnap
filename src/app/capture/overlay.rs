@@ -7,13 +7,18 @@ use super::*;
 /// still waits for its picture can be hidden without touching the others.
 const OVERLAY_TITLE: &str = "Select area to record";
 
-/// Linux: how long after the window moved to another screen the pointer leaving it is ignored.
-const MOVE_PAUSE: Duration = Duration::from_millis(300);
-
 /// Linux: the chosen area with a red frame and a countdown, before the recording starts.
-/// Esc cancels; when the time is up the area is recorded.
-fn countdown_overlay(ui: &mut Ui, painter: &egui::Painter, full: Rect, lr: Rect, t0: Instant, r: Rect) -> SelectOut {
+/// Esc cancels; when the time is up the area is recorded. `main`: this is the screen with the
+/// area. Only that one is gray, counts down and ends it; the others keep their picture as it is.
+fn countdown_overlay(ui: &mut Ui, painter: &egui::Painter, full: Rect, lr: Rect, t0: Instant, r: Rect, main: bool) -> SelectOut {
     let ctx = ui.ctx().clone();
+    ctx.set_cursor_icon(egui::CursorIcon::Default);
+    if ctx.input(|i| i.key_pressed(Key::Escape) || i.viewport().close_requested()) {
+        return SelectOut::Cancel;
+    }
+    if !main {
+        return SelectOut::None;
+    }
     let dim = Color32::from_black_alpha(120);
     for d in [
         Rect::from_min_max(full.min, pos2(full.max.x, lr.min.y)),
@@ -39,10 +44,6 @@ fn countdown_overlay(ui: &mut Ui, painter: &egui::Painter, full: Rect, lr: Rect,
     let hr = Rect::from_center_size(pos2(c.x, c.y + 56.0 + 24.0), galley.size() + vec2(16.0, 8.0));
     painter.rect_filled(hr, 6.0, Color32::from_black_alpha(170));
     painter.galley(hr.min + vec2(8.0, 4.0), galley, Color32::WHITE);
-    ctx.set_cursor_icon(egui::CursorIcon::Default);
-    if ctx.input(|i| i.key_pressed(Key::Escape) || i.viewport().close_requested()) {
-        return SelectOut::Cancel;
-    }
     // Wake up when the number changes.
     let next = Duration::from_secs(elapsed.as_secs() + 1).saturating_sub(elapsed);
     ctx.request_repaint_after(next);
@@ -120,14 +121,16 @@ fn draw_loupe(painter: &egui::Painter, full: Rect, origin: Pos2, tex: &TextureHa
 }
 
 impl DyoSnap {
-    /// `root`: on Linux the record area is chosen in the main window itself (full screen):
-    /// Wayland can neither place windows nor reliably put a new one in front.
+    /// `root`: on Linux the main window is the window of one screen (full screen, where the
+    /// compositor opened it); every other screen gets one more full-screen window on its monitor.
+    /// Wayland can neither place windows nor reliably put a new one in front, but a window made
+    /// full screen on a monitor lands there. No window moves: the gray follows the pointer.
     pub(in crate::app) fn select_overlay(&mut self, ctx: &egui::Context, mut root: Option<&mut Ui>) -> SelectOut {
         let Some(sel) = &mut self.select else { return SelectOut::None };
         let settings = &mut self.settings;
         let devices = &self.devices;
         let has_ff = self.ffmpeg.is_some();
-        let Select { screens, rect, before_full, drag, settings_open, focus, countdown, shot, shown, instant, placed, windows, started, logged, painted, pointer, move_to, move_pending, moving, moved_at, .. } = sel;
+        let Select { screens, rect, before_full, drag, settings_open, focus, countdown, shot, shown, instant, placed, windows, started, logged, painted, monitor_idx, extra_opened, hover_screen, touched, .. } = sel;
         let (instant, placed) = (*instant, *placed);
         let windows: &[Rect] = windows;
         let shown = *shown;
@@ -138,22 +141,28 @@ impl DyoSnap {
         // The screen that holds `p`, for the pixels of a point.
         let grid_at = |p: Pos2| grids[bounds_list.iter().position(|b| b.contains(p)).unwrap_or(0)];
         let started = *started;
-        // The screen that holds the middle of the area gets the Record button.
-        let main_i = rect
-            .map(|r| {
-                let c = r.center();
-                bounds_list.iter().position(|b| b.contains(c)).unwrap_or_else(|| {
-                    (0..bounds_list.len())
-                        .min_by(|a, b| {
-                            bounds_list[*a].distance_sq_to_pos(c).total_cmp(&bounds_list[*b].distance_sq_to_pos(c))
-                        })
-                        .unwrap_or(0)
-                })
+        // The screen that holds `c`, or the nearest one.
+        let screen_at = |c: Pos2| {
+            bounds_list.iter().position(|b| b.contains(c)).unwrap_or_else(|| {
+                (0..bounds_list.len())
+                    .min_by(|a, b| bounds_list[*a].distance_sq_to_pos(c).total_cmp(&bounds_list[*b].distance_sq_to_pos(c)))
+                    .unwrap_or(0)
             })
-            .unwrap_or(0);
-        // Where the mouse really is (macOS; Wayland does not tell).
+        };
+        // The screen that holds the middle of the area gets the Record button.
+        let main_i = rect.map(|r| screen_at(r.center())).unwrap_or(0);
+        // Where an area can go: across all screens on macOS. On Linux a recording captures one
+        // monitor, so the area stays on the screen it is on.
+        let limit = |p: Pos2| match cfg!(target_os = "linux") {
+            true => bounds_list[screen_at(p)],
+            false => all,
+        };
+        // Where the mouse really is (macOS). Wayland does not tell: there the window that last
+        // got a real pointer event says it (`hover_screen`).
         let real_mouse = platform::mouse_position();
-        let mouse_i = real_mouse.and_then(|m| bounds_list.iter().position(|b| b.contains(m))).unwrap_or(shown);
+        let mouse_i = real_mouse
+            .and_then(|m| bounds_list.iter().position(|b| b.contains(m)))
+            .unwrap_or_else(|| hover_screen.unwrap_or(shown).min(bounds_list.len().saturating_sub(1)));
         // macOS: while dragging, follow the mouse itself, not the events of the window where
         // the drag began. That window can stop getting them once the mouse is on another
         // screen, and the window on that screen has to be drawn again as well.
@@ -179,22 +188,43 @@ impl DyoSnap {
                 .with_app_id(crate::platform::APP_ID)
                 .with_title(title.clone())
                 .with_decorations(false)
-                .with_position(scr.bounds.min)
-                .with_inner_size(scr.bounds.size())
                 .with_window_level(WindowLevel::AlwaysOnTop)
                 .with_resizable(false)
                 .with_taskbar(false)
                 .with_has_shadow(false);
-            let body = |ui: &mut Ui, _: egui::ViewportClass| {
+            // macOS: placed on the screen. Linux: full screen; Wayland takes no position.
+            let builder = match root.is_some() {
+                false => builder.with_position(scr.bounds.min).with_inner_size(scr.bounds.size()),
+                true => builder.with_fullscreen(true),
+            };
+            let body = |ui: &mut Ui, _class: egui::ViewportClass| {
                 let ctx = ui.ctx().clone();
+                // Linux: the screen of the window that gets pointer events has the pointer. Only real
+                // events count: on GNOME the other window keeps its old position as `hover_pos`.
+                #[cfg(target_os = "linux")]
+                if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. })))
+                    && *hover_screen != Some(si)
+                {
+                    log::info!(target: "dyosnap", "select: pointer on screen {si} (was {hover_screen:?})");
+                    let first = hover_screen.is_none();
+                    *hover_screen = Some(si);
+                    // As on macOS, the area starts on the screen with the pointer. The main window
+                    // may have opened on another one (KDE), so the first pointer event decides.
+                    // After that the frame stays where it is.
+                    if first && !shot_mode && !*touched && before_full.is_none() && countdown.is_none() {
+                        *rect = Some(Rect::from_center_size(scr.bounds.center(), scr.bounds.size() * 0.75));
+                    }
+                    // The gray moves; the other windows are drawn with this one.
+                    ctx.request_repaint_of(ViewportId::ROOT);
+                }
                 // macOS: above the menu bar and the Dock, which stay on top of a floating window.
                 platform::raise_overlay(OVERLAY_TITLE);
                 if !*logged {
                     *logged = true;
                     log::info!(target: "dyosnap", "select: overlay shown after {} ms", started.elapsed().as_millis());
                 }
-                // The window under the mouse has the key focus: Enter and Esc go to it, and Enter
-                // takes the screen of that window. Not during a drag: it belongs to its window.
+                // The window under the mouse has the key focus: Enter and Esc go to it. Not during
+                // a drag: it belongs to its window.
                 if si == mouse_i && drag.is_none() && *focus != Some(scr.bounds.min) {
                     *focus = Some(scr.bounds.min);
                     ctx.send_viewport_cmd(ViewportCommand::Focus);
@@ -208,16 +238,6 @@ impl DyoSnap {
                         return SelectOut::Cancel;
                     }
                     ctx.request_repaint_after(Duration::from_millis(16));
-                    return SelectOut::None;
-                }
-                // Linux: while the window gets ready to move and while it moves, only a neutral fill
-                // is painted. The new screen would otherwise show the old picture for a moment.
-                // Only Esc works.
-                if cfg!(target_os = "linux") && (move_pending.is_some() || moving.is_some()) {
-                    ui.painter_at(ui.max_rect()).rect_filled(ui.max_rect(), 0.0, Color32::from_gray(30));
-                    if ctx.input(|i| i.key_pressed(Key::Escape) || i.viewport().close_requested()) {
-                        return SelectOut::Cancel;
-                    }
                     return SelectOut::None;
                 }
                 if let (None, Some(img)) = (&scr.tex, &scr.img) {
@@ -253,25 +273,7 @@ impl DyoSnap {
                 }
                 let to_local = |r: Rect| r.translate(-offset);
                 if let (Some(t0), Some(r)) = (*countdown, *rect) {
-                    return countdown_overlay(ui, &painter, full, to_local(r), t0, r);
-                }
-                // Linux: Wayland tells nothing about the mouse outside our window. When it leaves
-                // through an edge, the window follows it to the screen behind (`place_selection`).
-                // Not while the window is on its way, nor right after: the pointer comes in at
-                // the edge it left through.
-                if cfg!(target_os = "linux") && bounds_list.len() > 1 {
-                    let settling = moving.is_some() || moved_at.is_some_and(|t| t.elapsed() < MOVE_PAUSE);
-                    match ctx.input(|i| i.pointer.hover_pos()) {
-                        Some(p) if drag.is_none() && !settling => *pointer = Some(p + offset),
-                        Some(_) => *pointer = None,
-                        None => {
-                            if let Some(last) = pointer.take() {
-                                *move_to = screen_beyond(&bounds_list, si, last);
-                                log::info!(target: "dyosnap", "select: pointer left screen {si} at {last:?}, follow to {move_to:?}");
-                                ctx.request_repaint();
-                            }
-                        }
-                    }
+                    return countdown_overlay(ui, &painter, full, to_local(r), t0, r, si == main_i);
                 }
                 let resp = ui.interact(full, Id::new(("sel_bg", si)), Sense::click_and_drag());
                 let pointer = global.or_else(|| resp.interact_pointer_pos().map(|p| p + offset));
@@ -279,6 +281,7 @@ impl DyoSnap {
                 if resp.drag_started() {
                     let p = ui.input(|i| i.pointer.press_origin()).unwrap_or_default() + offset;
                     *settings_open = false;
+                    *touched = true;
                     *drag = Some(match *rect {
                         // A screenshot area is drawn in one go.
                         _ if shot_mode => SelDrag::New(p),
@@ -303,12 +306,12 @@ impl DyoSnap {
                     *rect = Some(match d {
                         // A screenshot area is whole pixels of the screen where it began.
                         SelDrag::New(s) if shot_mode => grid_at(s).drag_rect(s, p),
-                        SelDrag::New(s) => Rect::from_two_pos(s, p).intersect(all),
+                        SelDrag::New(s) => Rect::from_two_pos(s, p).intersect(limit(s)),
                         SelDrag::Move(s, r) => {
-                            // The area can move across all screens.
+                            let area = limit(r.center());
                             let mut nr = r.translate(p - s);
-                            let dx = (all.min.x - nr.min.x).max(0.0) + (all.max.x - nr.max.x).min(0.0);
-                            let dy = (all.min.y - nr.min.y).max(0.0) + (all.max.y - nr.max.y).min(0.0);
+                            let dx = (area.min.x - nr.min.x).max(0.0) + (area.max.x - nr.max.x).min(0.0);
+                            let dy = (area.min.y - nr.min.y).max(0.0) + (area.max.y - nr.max.y).min(0.0);
                             nr = nr.translate(vec2(dx, dy));
                             nr
                         }
@@ -318,7 +321,7 @@ impl DyoSnap {
                             if e & 2 != 0 { nr.max.x = p.x.max(nr.min.x + 20.0); }
                             if e & 4 != 0 { nr.min.y = p.y.min(nr.max.y - 20.0); }
                             if e & 8 != 0 { nr.max.y = p.y.max(nr.min.y + 20.0); }
-                            nr.intersect(all)
+                            nr.intersect(limit(r.center()))
                         }
                     });
                     // The other screens show the area too.
@@ -480,7 +483,7 @@ impl DyoSnap {
                     if gear_resp.clicked() {
                         *settings_open = !*settings_open;
                     }
-                    // Linux: one screen at a time; the window follows the mouse (see place_selection).
+                    // Linux: the area stays on its screen.
                     let hint = if cfg!(target_os = "linux") {
                         "Drag to move or resize"
                     } else {
@@ -510,9 +513,13 @@ impl DyoSnap {
                     false => local_mouse,
                 }
                 .filter(|p| scr.bounds.contains(*p))
-                // A window the mouse just left does not always hear of it (macOS): its last
-                // position stays, and so would the crosshair and the loupe. The real mouse decides.
-                .filter(|_| drag.is_some() || real_mouse.is_none_or(|m| scr.bounds.contains(m)));
+                // A window the mouse just left does not always hear of it (macOS, GNOME): its last
+                // position stays, and so would the crosshair and the loupe. The real mouse decides,
+                // and where there is none (Linux) the screen with the pointer.
+                .filter(|_| {
+                    drag.is_some()
+                        || real_mouse.map_or(!cfg!(target_os = "linux") || si == mouse_i, |m| scr.bounds.contains(m))
+                });
                 let grid = grids[si];
                 let cross = mouse.filter(|&m| match (shot_mode, *rect) {
                     (true, _) => windows.is_empty(),
@@ -553,9 +560,10 @@ impl DyoSnap {
                 } else if let Some(r) = shot_taken {
                     out = SelectOut::Shot(r);
                 } else if enter && shot_mode {
-                    out = SelectOut::Shot(scr.bounds);
+                    // The screen with the pointer, not that of the window with the key focus.
+                    out = SelectOut::Shot(bounds_list[mouse_i]);
                 } else if enter {
-                    out = SelectOut::Record(rect.unwrap_or(scr.bounds));
+                    out = SelectOut::Record(rect.unwrap_or(bounds_list[mouse_i]));
                 }
                 out
             };
@@ -564,7 +572,17 @@ impl DyoSnap {
                     let mut body = body;
                     body(ui, egui::ViewportClass::Root)
                 }
-                Some(_) => SelectOut::None,
+                // Linux: one more full-screen window on the monitor of this screen, once the
+                // main window is placed. Not for an instant shot: it needs no choosing.
+                Some(_) => match (placed && instant.is_none(), monitor_idx.get(si).copied().flatten()) {
+                    (true, Some(idx)) => {
+                        if extra_opened.get_mut(si).is_some_and(|o| !std::mem::replace(o, true)) {
+                            log::info!(target: "dyosnap", "select: extra window on screen {si} (monitor {idx})");
+                        }
+                        crate::show_immediate(ctx, vp_id, builder.with_monitor(idx), body)
+                    }
+                    _ => SelectOut::None,
+                },
                 None => crate::show_immediate(ctx, vp_id, builder, body),
             };
             if !matches!(res, SelectOut::None) {

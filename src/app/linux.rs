@@ -116,29 +116,40 @@ impl DyoSnap {
         ctx.set_glyph_rasterizers(Vec::new());
     }
 
-    /// Linux: the area is chosen in the main window, full screen. The compositor opens it
+    /// Linux: the area is chosen in the main window, full screen, plus one more full-screen
+    /// window per other screen (see `select_overlay`). The compositor opens the main window
     /// where the mouse or focus is; Wayland tells no app where the mouse is, but the window
     /// learns its screen. Show that screen's frozen picture there. If that screen was not
-    /// shared, move the window to the first shared one. Once per selection.
-    /// After that the window follows the mouse: when it left through an edge (see
-    /// `Select::move_to`), the window goes to the screen behind it.
+    /// shared, move the window to the first shared one. Once per selection. After that no
+    /// window moves: the screen with the pointer is the one that is gray.
     #[cfg(target_os = "linux")]
-    pub(super) fn place_selection(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+    pub(super) fn place_selection(&mut self, frame: &eframe::Frame) {
         let Some(sel) = &mut self.select else { return };
         let Some(win) = frame.winit_window() else { return };
         if sel.placed {
-            Self::follow_mouse(ctx, sel, win);
             return;
         }
         // Until the window is on a screen, the compositor has not chosen one yet.
         let Some(current) = win.current_monitor() else { return };
         sel.placed = true;
+        // The winit monitor of every screen, for the extra windows (see `select_overlay`).
+        let monitors: Vec<_> = win.available_monitors().collect();
+        sel.monitor_idx = sel
+            .screens
+            .iter()
+            .map(|s| {
+                monitors.iter().position(|m| {
+                    m.name().and_then(|n| platform::output_bounds(&n)).is_some_and(|b| b.min == s.bounds.min)
+                })
+            })
+            .collect();
         let here = current.name().and_then(|n| platform::output_bounds(&n));
         if let Some(i) = here.and_then(|b| sel.screens.iter().position(|s| s.bounds.min == b.min)) {
             log::info!(target: "dyosnap", "selection on {:?} (screen {i})", current.name());
             sel.shown = i;
-            if !sel.shot {
-                // The record area starts on this screen too.
+            if !sel.shot && !sel.touched && sel.hover_screen.is_none() {
+                // The record area starts on this screen too (until a pointer event says
+                // that the pointer is on another one).
                 let b = sel.screens[i].bounds;
                 sel.rect = Some(Rect::from_center_size(b.center(), b.size() * 0.75));
             }
@@ -150,71 +161,17 @@ impl DyoSnap {
 
     /// Linux: puts the full-screen window on the screen whose top-left is `at`. KWin keeps a
     /// window that is already full screen where it is: leave full screen first, then ask for
-    /// it on the other screen. Returns whether the window was asked to move.
+    /// it on the other screen. Only used once, when the window opened on a screen that was
+    /// not shared.
     #[cfg(target_os = "linux")]
-    fn move_window(win: &winit::window::Window, at: Pos2) -> bool {
-        let Some(target) = platform::output_name_at(at) else { return false };
+    fn move_window(win: &winit::window::Window, at: Pos2) {
+        let Some(target) = platform::output_name_at(at) else { return };
         let Some(m) = win.available_monitors().find(|m| m.name().as_deref() == Some(target.as_str())) else {
-            return false;
+            return;
         };
         log::info!(target: "dyosnap", "selection moves to {target}");
         win.set_fullscreen(None);
         win.set_fullscreen(Some(winit::window::Fullscreen::Borderless(Some(m))));
-        true
-    }
-
-    /// Linux: the window goes where the mouse went. `sel.shown` changes only when the desktop
-    /// says the window is on the new screen, so a screen never shows another one's picture.
-    #[cfg(target_os = "linux")]
-    fn follow_mouse(ctx: &egui::Context, sel: &mut Select, win: &winit::window::Window) {
-        if let Some((j, since)) = sel.moving {
-            let there = win
-                .current_monitor()
-                .and_then(|m| m.name())
-                .and_then(|n| platform::output_bounds(&n))
-                .is_some_and(|b| b.min == sel.screens[j].bounds.min);
-            if there {
-                log::info!(target: "dyosnap", "selection arrived on screen {j}");
-                sel.shown = j;
-                if !sel.shot {
-                    // A fresh frame on the new screen, as on the first one.
-                    let b = sel.screens[j].bounds;
-                    sel.rect = Some(Rect::from_center_size(b.center(), b.size() * 0.75));
-                    sel.before_full = None;
-                    sel.settings_open = false;
-                }
-            } else if since.elapsed() < Duration::from_secs(2) {
-                // Nothing wakes the window while it is moving: look again soon.
-                ctx.request_repaint_after(Duration::from_millis(50));
-                return;
-            } else {
-                log::warn!(target: "dyosnap", "selection did not arrive on screen {j}");
-            }
-            sel.moving = None;
-            sel.moved_at = Some(Instant::now());
-            ctx.request_repaint();
-            return;
-        }
-        // The neutral frame was painted since the move was planned: move now.
-        if let Some(j) = sel.move_pending.take() {
-            if Self::move_window(win, sel.screens[j].bounds.min) {
-                sel.moving = Some((j, Instant::now()));
-                ctx.request_repaint_after(Duration::from_millis(50));
-            } else {
-                // The old picture comes back.
-                ctx.request_repaint();
-            }
-            return;
-        }
-        let Some(j) = sel.move_to.take() else { return };
-        // A drag, a countdown or a picture that is taken at once belongs to this screen.
-        if j == sel.shown || j >= sel.screens.len() || sel.drag.is_some() || sel.countdown.is_some() || sel.instant.is_some() {
-            return;
-        }
-        // Do not move yet: the next frame paints a neutral fill first (see `select_overlay`), so
-        // the new screen does not flash the old picture.
-        sel.move_pending = Some(j);
-        ctx.request_repaint();
     }
 }
 

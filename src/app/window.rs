@@ -92,12 +92,13 @@ impl DyoSnap {
 
     pub(super) fn hide_window(&mut self, ctx: &egui::Context) {
         ctx.send_viewport_cmd(ViewportCommand::Visible(false));
-        // Wayland can't hide a window: close it. main.rs keeps the app running and opens
-        // the window again when it is needed (see `wants_window`), in the size it had.
+        // Wayland can't hide a window: it is closed. `logic` does that in the next frame
+        // (see there). main.rs keeps the app running and opens the window again when it is
+        // needed (see `wants_window`), in the size it had.
         #[cfg(target_os = "linux")]
         if self.visible {
-            ctx.send_viewport_cmd(ViewportCommand::Close);
             self.settings.save();
+            ctx.request_repaint();
         }
         self.visible = false;
     }

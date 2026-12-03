@@ -400,6 +400,10 @@ impl DyoSnap {
             Some(img) => sel.screens[i].img = Some(Arc::new(img)),
             None => {
                 sel.screens.remove(i);
+                // The per-screen lists follow the screens.
+                sel.monitor_idx.remove(i);
+                sel.extra_opened.remove(i);
+                sel.hover_screen = None;
                 sel.shown = sel.shown.min(sel.screens.len().saturating_sub(1));
             }
         }

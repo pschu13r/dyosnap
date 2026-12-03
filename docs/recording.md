@@ -134,16 +134,19 @@ quality settings). Linux cannot record without ffmpeg.
   person picks them once, and the recording starts at once. When the recording starts,
   the streams that don't show its screen stop (`keep_only_screen`): each running stream
   costs a copy of every frame.
-- **The area is chosen in the full-screen main window.** Wayland can neither place windows
-  nor reliably put a new one in front, and it tells no app where the mouse is. The window
-  goes full screen where the compositor opens it (usually the screen with the mouse) and
-  shows that screen's picture. Only if that screen was not shared, DyoSnap moves it to a
-  shared one. The window covers its whole screen, so a pointer that leaves it is on another
-  screen: the window moves to the screen behind the nearest edge and shows that screen's
-  picture (a recording gets a fresh 75% frame there). Before it moves, it paints one plain
-  gray frame: the compositor shows a window's last frame on the new screen until the next
-  one, and that would be the old screen's picture. A frame can't reach across screens
-  on Linux. Where no red frame can be drawn (GNOME), a 3 s countdown shows the area first.
+- **The area is chosen in full-screen windows, one per screen.** Wayland can neither place
+  windows nor reliably put a new one in front, and it tells no app where the mouse is. The
+  main window goes full screen where the compositor opens it (usually the screen with the
+  mouse) and shows that screen's picture. Only if that screen was not shared, DyoSnap
+  moves it to a shared one. Every other screen gets one more window, made full screen on
+  that monitor, with its own frozen picture. No window moves, so there is no animation and
+  no gray frame in between. Only the screen with the pointer is gray, as on macOS; the
+  window under the pointer is the one that gets pointer events, so that is how DyoSnap
+  knows. A recording starts with a 75% frame on the screen where the pointer first shows
+  up, until the frame is touched. A frame can't reach across screens on Linux: a recording
+  captures one monitor, so a frame stays on its screen, and a new frame on another screen
+  replaces it. Where no red frame can be drawn (GNOME), a 3 s countdown shows the area
+  first; only the screen with the area is gray then.
 - **Area screenshots use the same selection.** The screen's frozen picture, without
   the mouse pointer; the picture is taken when the mouse is let go, as with
   `screencapture -i` on macOS. The desktop's own pickers ask for an extra click (GNOME) or

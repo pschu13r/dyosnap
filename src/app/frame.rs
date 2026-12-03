@@ -6,7 +6,7 @@ impl eframe::App for DyoSnap {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         #[cfg(target_os = "linux")]
         {
-            self.place_selection(ctx, _frame);
+            self.place_selection(_frame);
             if let Some(w) = _frame.winit_window() {
                 platform::attach_clipboard(w);
                 let focused = ctx.input(|i| i.viewport().focused) == Some(true);
@@ -87,6 +87,17 @@ impl eframe::App for DyoSnap {
                 v.stop();
             }
             self.hide_window(ctx);
+        }
+
+        // Linux: nothing wants the window any more (see `hide_window`): close it. Not in the
+        // frame that ended a selection, but in the next one: the extra windows of the selection
+        // are dropped at the end of that frame. If the main window is dropped in the same pass
+        // of winit's event loop in which one of them is removed, eframe quits the loop before
+        // winit has removed the main window, and it stays on the screen as it was. Which
+        // window winit handles first is random.
+        #[cfg(target_os = "linux")]
+        if !self.visible && self.select.is_none() && !self.root_prefs {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
         }
 
         if let Some(t) = &self.toast {
