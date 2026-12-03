@@ -54,6 +54,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.5.6" date="2026-12-03">
+      <description>
+        <p>Linux: when the GNOME tray extension is installed but off, the hint offers to turn it on.</p>
+      </description>
+    </release>
     <release version="1.5.5" date="2026-12-03">
       <description>
         <p>Linux: the tray icon appears as soon as the desktop offers a tray, without restarting DyoSnap. On Fedora GNOME the package brings the AppIndicator extension along.</p>
