@@ -77,8 +77,10 @@ impl DyoSnap {
     /// button that was clicked.
     pub(super) fn tray_hint(&self, ui: &mut Ui) -> Option<ExtClick> {
         const NAME: &str = "\"AppIndicator and KStatusNotifierItem Support\"";
+        // Red: without the icon the app is hard to reach, so the hint must not be missed.
+        let red = Color32::from_rgb(230, 110, 110);
         let text = |ui: &mut Ui, t: &str| {
-            ui.label(egui::RichText::new(t).small().color(theme::DIM_TEXT));
+            ui.label(egui::RichText::new(t).small().color(red));
         };
         let mut click = None;
         let Some(hint) = &self.ext else {
@@ -94,7 +96,10 @@ impl DyoSnap {
         let note = "Your shortcuts work without the icon.";
         match &hint.case {
             Case::Off(_) => {
-                text(ui, &format!("The tray icon needs the GNOME extension {NAME}. It is installed but turned off."));
+                text(
+                    ui,
+                    &format!("The tray icon needs the GNOME extension {NAME}. It is installed. Turn it on to see the tray icon."),
+                );
                 if ui.add_enabled(!hint.busy, egui::Button::new("Turn on")).clicked() {
                     click = Some(ExtClick::TurnOn);
                 }
@@ -103,8 +108,8 @@ impl DyoSnap {
                 text(
                     ui,
                     &format!(
-                        "The tray icon needs the GNOME extension {NAME}. It is installed, but GNOME loads \
-                         it only after a new login."
+                        "The tray icon needs the GNOME extension {NAME}. It is installed. Turn it on and \
+                         log in again to see the tray icon."
                     ),
                 );
                 if ui.add_enabled(!hint.busy, egui::Button::new("Turn on")).clicked() {
@@ -155,7 +160,7 @@ impl DyoSnap {
             }
         }
         if let Some(e) = &hint.error {
-            ui.label(egui::RichText::new(e).small().color(Color32::from_rgb(230, 110, 110)));
+            ui.label(egui::RichText::new(e).small().color(red));
         }
         click
     }
