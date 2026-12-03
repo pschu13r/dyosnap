@@ -371,18 +371,23 @@ impl DyoSnap {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
                 }
 
-                // Dim everything outside the area.
+                // Dim everything outside the area, but only on the screen with the mouse or the
+                // area. The other screens show their picture as it is (macOS: one window each).
                 let dim = Color32::from_black_alpha(120);
+                let gray = match hovered_window.or(*rect) {
+                    Some(r) => r.intersect(scr.bounds).is_positive() || (drag.is_none() && si == mouse_i),
+                    None => si == mouse_i,
+                };
                 let mut out = SelectOut::None;
                 match hovered_window.or(*rect) {
                     Some(r) => {
                         let lr = to_local(r);
-                        for d in [
+                        for d in gray.then_some([
                             Rect::from_min_max(full.min, pos2(full.max.x, lr.min.y)),
                             Rect::from_min_max(pos2(full.min.x, lr.max.y), full.max),
                             Rect::from_min_max(pos2(full.min.x, lr.min.y), pos2(lr.min.x, lr.max.y)),
                             Rect::from_min_max(pos2(lr.max.x, lr.min.y), pos2(full.max.x, lr.max.y)),
-                        ] {
+                        ]).into_iter().flatten() {
                             let d = d.intersect(full);
                             if d.is_positive() {
                                 painter.rect_filled(d, 0.0, dim);
@@ -435,7 +440,9 @@ impl DyoSnap {
                         }
                     }
                     None => {
-                        painter.rect_filled(full, 0.0, dim);
+                        if gray {
+                            painter.rect_filled(full, 0.0, dim);
+                        }
                         if si == mouse_i {
                             let msg = if shot_mode && !windows.is_empty() {
                                 "Click a window   ·   Drag for an area   ·   Esc: cancel"
