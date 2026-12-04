@@ -689,7 +689,7 @@ impl Prefs {
                 if m.mac_cmd || m.command || m.alt || m.ctrl || is_fkey {
                     // On Linux `command` is Ctrl; `cmd` stands for it, so `ctrl` stays off.
                     let ctrl = m.ctrl && cfg!(target_os = "macos");
-                    let hk = Hotkey { cmd: m.mac_cmd || m.command, alt: m.alt, ctrl, shift: m.shift, code };
+                    let hk = Hotkey { cmd: m.mac_cmd || m.command, alt: m.alt, ctrl, shift: m.shift, super_key: false, code };
                     // One shortcut, one action: across the actions of every tab.
                     let others: Vec<String> = screenshot_actions(s)
                         .into_iter()

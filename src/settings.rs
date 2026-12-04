@@ -41,12 +41,20 @@ pub struct Hotkey {
     pub alt: bool,
     pub ctrl: bool,
     pub shift: bool,
+    /// The Super (Windows) key. Linux only; ignored on macOS.
+    #[serde(default)]
+    pub super_key: bool,
     pub code: String,
 }
 
 impl Hotkey {
     pub fn new(cmd: bool, alt: bool, code: &str) -> Self {
-        Self { cmd, alt, ctrl: false, shift: false, code: code.into() }
+        Self { cmd, alt, ctrl: false, shift: false, super_key: false, code: code.into() }
+    }
+
+    /// Super+Shift+key, the Linux defaults.
+    fn super_shift(code: &str) -> Self {
+        Self { shift: true, super_key: true, ..Self::new(false, false, code) }
     }
 
     /// Shown like the original: "⌘+⌥+6". On Linux: "Ctrl+Alt+6".
@@ -71,9 +79,12 @@ impl Hotkey {
         parts.join("+")
     }
 
-    /// Linux style: "Ctrl+Alt+Shift+6" (`cmd` is Ctrl there).
+    /// Linux style: "Super+Shift+C", "Ctrl+Alt+Shift+6" (`cmd` is Ctrl there).
     fn linux_text(&self) -> String {
         let mut s = String::new();
+        if self.super_key {
+            s.push_str("Super+");
+        }
         if self.cmd || self.ctrl {
             s.push_str("Ctrl+");
         }
@@ -193,18 +204,32 @@ pub fn keys_text(shift: bool, key: &str) -> String {
 }
 
 pub fn default_hotkey(id: &str) -> Option<Hotkey> {
-    // On Linux Ctrl+digit belongs to other apps (browser tabs), so all defaults add Alt.
-    let linux = cfg!(target_os = "linux");
+    // Linux: tested on GNOME 50 and KDE Plasma 6.6 through the GlobalShortcuts portal.
+    // Shift+digit never fires on KDE. Super+digit and Super+Ctrl+digit belong to GNOME/KDE,
+    // Super+Shift+digit to the Ubuntu dock. On KDE, Meta+Shift+S and +R belong to Spectacle
+    // and +A to Activities; a conflicting request ends up unbound. Super+Shift+letter fired
+    // on both desktops and can be pressed with one hand.
+    // These are only suggestions. The desktop's settings list every action and the person
+    // can assign or change them there.
+    if cfg!(target_os = "linux") {
+        let code = match id {
+            "area" => "KeyC",
+            "previous" => "KeyG",
+            "window" => "KeyW",
+            "full" => "KeyF",
+            "timed" => "KeyT",
+            "record" => "KeyV",
+            "latest" => "KeyE",
+            _ => return None,
+        };
+        return Some(Hotkey::super_shift(code));
+    }
     match id {
-        "area" => Some(Hotkey::new(true, linux, "Digit4")),
-        // Linux: these are only suggestions. The desktop's settings list every action and
-        // the person can assign or change them there.
-        "previous" if linux => Some(Hotkey { shift: true, ..Hotkey::new(true, true, "Digit4") }),
+        "area" => Some(Hotkey::new(true, false, "Digit4")),
         "full" => Some(Hotkey::new(true, true, "Digit6")),
-        "timed" => Some(Hotkey::new(true, linux, "Digit2")),
-        "window" if linux => Some(Hotkey::new(true, true, "Digit5")),
+        "timed" => Some(Hotkey::new(true, false, "Digit2")),
         "latest" => Some(Hotkey::new(true, true, "Digit0")),
-        "record" => Some(Hotkey::new(true, linux, "Digit3")),
+        "record" => Some(Hotkey::new(true, false, "Digit3")),
         _ => None,
     }
 }
@@ -563,6 +588,19 @@ pub fn sanitize(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_text_shows_super_first() {
+        assert_eq!(Hotkey::super_shift("KeyC").linux_text(), "Super+Shift+C");
+        assert_eq!(Hotkey { ctrl: true, ..Hotkey::new(false, true, "Digit4") }.linux_text(), "Ctrl+Alt+4");
+        assert_eq!(Hotkey { shift: true, ..Hotkey::new(true, true, "Digit4") }.linux_text(), "Ctrl+Alt+Shift+4");
+    }
+
+    #[test]
+    fn old_settings_load_without_super_key() {
+        let k: Hotkey = serde_json::from_str(r#"{"cmd":true,"alt":true,"ctrl":false,"shift":false,"code":"Digit5"}"#).unwrap();
+        assert!(!k.super_key);
+    }
 
     fn hk(code: &str) -> Option<Hotkey> {
         Some(Hotkey::new(true, true, code))
