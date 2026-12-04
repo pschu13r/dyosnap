@@ -201,6 +201,9 @@ fn build(entries: &[MenuEntry]) -> Vec<ksni::MenuItem<Sni>> {
 /// Shortcut as the dbusmenu spec writes it: ["Control", "Alt", "5"].
 fn shortcut_parts(k: &Hotkey) -> Vec<String> {
     let mut v = Vec::new();
+    if k.super_key {
+        v.push("Super".into());
+    }
     if k.cmd || k.ctrl {
         v.push("Control".into());
     }
@@ -360,28 +363,45 @@ impl Shared {
     }
 }
 
-/// GNOME describes keys like "Press <Control><Alt>4"; show "Ctrl+Alt+4" like the rest of the app.
+/// The portal describes keys as "Press <Shift><Super>c" (GNOME) or "Meta+Shift+C" (KDE).
+/// Show them like the rest of the app: "Super+Shift+C", "Ctrl+Alt+4".
 fn tidy_trigger(s: &str) -> String {
     let s = s.trim().strip_prefix("Press ").unwrap_or(s.trim());
-    if !s.contains('<') {
-        return s.to_string();
+    if s.is_empty() {
+        return String::new();
+    }
+    // Split into parts: "<A><B>k" or "A+B+k".
+    let mut parts: Vec<String> = Vec::new();
+    let mut rest = s;
+    if s.contains('<') {
+        while let Some(start) = rest.find('<') {
+            let Some(end) = rest[start..].find('>') else { break };
+            parts.push(rest[start + 1..start + end].to_string());
+            rest = &rest[start + end + 1..];
+        }
+        parts.push(rest.trim().to_string());
+    } else {
+        parts = s.split('+').map(|p| p.trim().to_string()).collect();
+    }
+    let (mut sup, mut ctrl, mut alt, mut shift) = (false, false, false, false);
+    let mut key = String::new();
+    for p in parts {
+        match p.as_str() {
+            "Control" | "Primary" | "Ctrl" => ctrl = true,
+            "Alt" => alt = true,
+            "Shift" => shift = true,
+            "Super" | "Meta" => sup = true,
+            "" => {}
+            other => key = if other.chars().count() == 1 { other.to_uppercase() } else { other.to_string() },
+        }
     }
     let mut out = String::new();
-    let mut rest = s;
-    while let Some(start) = rest.find('<') {
-        let Some(end) = rest[start..].find('>') else { break };
-        let m = &rest[start + 1..start + end];
-        out.push_str(match m {
-            "Control" | "Primary" | "Ctrl" => "Ctrl+",
-            "Alt" => "Alt+",
-            "Shift" => "Shift+",
-            "Super" | "Meta" => "Super+",
-            other => other,
-        });
-        rest = &rest[start + end + 1..];
+    for (on, name) in [(sup, "Super+"), (ctrl, "Ctrl+"), (alt, "Alt+"), (shift, "Shift+")] {
+        if on {
+            out.push_str(name);
+        }
     }
-    let key = rest.trim();
-    out + &if key.chars().count() == 1 { key.to_uppercase() } else { key.to_string() }
+    out + &key
 }
 
 async fn run(rx: std::sync::mpsc::Receiver<Cmd>, shared: Shared) {
@@ -468,9 +488,12 @@ async fn run(rx: std::sync::mpsc::Receiver<Cmd>, shared: Shared) {
     }
 }
 
-/// The key in the XDG shortcut format: "CTRL+ALT+5".
+/// The key in the XDG shortcut format: "CTRL+ALT+5", "LOGO+SHIFT+c".
 fn trigger(k: &Hotkey) -> String {
     let mut s = String::new();
+    if k.super_key {
+        s.push_str("LOGO+");
+    }
     if k.cmd || k.ctrl {
         s.push_str("CTRL+");
     }
@@ -523,7 +546,10 @@ mod tests {
     #[test]
     fn tidies_gnome_triggers() {
         assert_eq!(super::tidy_trigger("Press <Control><Alt>4"), "Ctrl+Alt+4");
-        assert_eq!(super::tidy_trigger("<Shift><Super>s"), "Shift+Super+S");
+        assert_eq!(super::tidy_trigger("<Shift><Super>s"), "Super+Shift+S");
+        assert_eq!(super::tidy_trigger("Press <Shift><Super>c"), "Super+Shift+C");
+        assert_eq!(super::tidy_trigger("Meta+Shift+C"), "Super+Shift+C");
+        assert_eq!(super::tidy_trigger("Ctrl+Alt+Shift+4"), "Ctrl+Alt+Shift+4");
         assert_eq!(super::tidy_trigger("Ctrl+Alt+6"), "Ctrl+Alt+6");
         assert_eq!(super::tidy_trigger(""), "");
     }
