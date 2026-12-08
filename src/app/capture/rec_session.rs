@@ -3,6 +3,26 @@
 use super::*;
 use crate::recbar;
 
+/// A recording that starts only once the selection windows are really off the screen.
+/// ffmpeg's avfoundation input cannot leave our own windows out, and macOS needs a moment
+/// after a window is removed before the compositor stops showing it.
+#[cfg(not(target_os = "linux"))]
+pub(in crate::app) struct PendingRec {
+    pub rect: Rect,
+    pub screen: usize,
+    pub bounds: Rect,
+    pub scale: f32,
+    pub since: Instant,
+    pub frames: u32,
+}
+
+#[cfg(not(target_os = "linux"))]
+impl PendingRec {
+    /// Frames painted after the windows were dropped, and the least time to wait.
+    const FRAMES: u32 = 2;
+    const DELAY: Duration = Duration::from_millis(120);
+}
+
 pub(in crate::app) struct RecState {
     pub(in crate::app) rec: Recorder,
     pub(in crate::app) rect: Rect,
@@ -39,6 +59,20 @@ impl RecState {
 }
 
 impl DyoSnap {
+    /// macOS: start a recording that was held back (see `PendingRec`). Runs every frame.
+    #[cfg(not(target_os = "linux"))]
+    pub(in crate::app) fn poll_pending_rec(&mut self, ctx: &egui::Context) {
+        let Some(p) = &mut self.pending_rec else { return };
+        p.frames += 1;
+        let left = PendingRec::DELAY.saturating_sub(p.since.elapsed());
+        if p.frames < PendingRec::FRAMES || !left.is_zero() {
+            ctx.request_repaint_after(left.max(Duration::from_millis(16)));
+            return;
+        }
+        let Some(p) = self.pending_rec.take() else { return };
+        self.start_recording(ctx, p.rect, p.screen, p.bounds, p.scale);
+    }
+
     pub(in crate::app) fn finish_recording(&mut self, ctx: &egui::Context) {
         let Some(r) = self.recording.take() else { return };
         self.set_tray_recording(false);
