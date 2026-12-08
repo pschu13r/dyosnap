@@ -179,6 +179,7 @@ pub struct DyoSnap {
     test_dialog_done: bool,
     test_select_since: Option<Instant>,
     /// macOS: a recording that waits for the selection windows to be gone from the screen.
+    #[cfg(not(target_os = "linux"))]
     pending_rec: Option<capture::PendingRec>,
     egui_ctx: egui::Context,
     shot: Option<Screenshot>,
@@ -260,6 +261,7 @@ impl DyoSnap {
             clip_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             test_dialog_done: false,
             test_select_since: None,
+            #[cfg(not(target_os = "linux"))]
             pending_rec: None,
             egui_ctx: ctx.clone(),
             shot: screenshot.map(|path| Screenshot { path, frames: 0, sent: false }),
