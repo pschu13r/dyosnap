@@ -74,7 +74,7 @@ sequenceDiagram
     opt Linux
         Rec->>Portal: Close the screen session
     end
-    App->>U: Video trimmer: preview, trim, save as MP4 or GIF
+    App->>U: Video trimmer: preview, trim, save as MP4, MOV or GIF
 ```
 
 Without ffmpeg, macOS records with its own `screencapture -v` (no pause, no frame rate or

@@ -54,6 +54,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.6.0" date="2026-12-08">
+      <description>
+        <p>Video preferences show the recording frame rate and quality; GIFs get a quality setting; one-handed default shortcuts (Super+Shift+letter).</p>
+      </description>
+    </release>
     <release version="1.5.6" date="2026-12-03">
       <description>
         <p>Linux: when the GNOME tray extension is installed but off, the hint offers to turn it on.</p>
