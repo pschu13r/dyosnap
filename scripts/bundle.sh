@@ -65,7 +65,7 @@ done
 
 # Sign by the certificate's SHA-1, so the name may not stand for two certificates.
 # The signature pins this exact certificate: macOS keeps the screen-recording
-# permission only while builds use the same one (see README.md, Signing).
+# permission only while builds use the same one (see CONTRIBUTING.md, Signing).
 HASHES=$(security find-identity -p codesigning | grep -F "\"$SIGN_ID\"" | awk '{print $2}' | sort -u)
 if [ "$(printf '%s' "$HASHES" | grep -c .)" -gt 1 ]; then
     echo "More than one certificate \"$SIGN_ID\" in the keychain. Delete the old one:"
@@ -76,7 +76,7 @@ elif [ -n "$HASHES" ]; then
     CERT=$(security find-certificate -a -Z -p -c "$SIGN_ID" \
         | awk -v h="$ID" '/^SHA-1 hash:/ {keep = ($3 == h); next} keep')
     if ! printf '%s\n' "$CERT" | openssl x509 -noout -checkend 0 > /dev/null; then
-        echo "The certificate \"$SIGN_ID\" has expired. See README.md, Signing."; exit 1
+        echo "The certificate \"$SIGN_ID\" has expired. See CONTRIBUTING.md, Signing."; exit 1
     elif ! printf '%s\n' "$CERT" | openssl x509 -noout -checkend $((90 * 86400)) > /dev/null; then
         echo "    WARNING: the certificate expires on $(printf '%s\n' "$CERT" | openssl x509 -noout -enddate | cut -d= -f2)."
         echo "    A new one makes every user grant the screen-recording permission again."

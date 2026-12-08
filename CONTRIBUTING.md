@@ -28,8 +28,7 @@ These will not be merged:
 ## Pull requests
 
 1. Fork the repo and create a branch from `main`.
-2. Build and run it as described in the [README](README.md#build-macos). On Linux, see
-   [Linux](README.md#linux).
+2. Build and run it as described in [Build from source](#build-from-source).
 3. Keep the change focused: one fix or feature per pull request.
 4. Run `scripts/check.sh` (clippy, tests, notices) and try your change in the running app.
    To run it before every push, turn on the hook once: `git config core.hooksPath .githooks`.
@@ -48,7 +47,62 @@ These will not be merged:
 - Do not commit build output (`target/`, `dist/`, `build/`).
 - Check the dependencies (licenses, known security issues, sources) with `cargo deny check`.
 
+## Build from source
+
+### macOS
+
+Needs Rust (https://rustup.rs) and the Xcode command line tools. `bundle.sh` also needs
+cargo-about: `cargo install --locked --features cli cargo-about`.
+
+```bash
+./scripts/build-ffmpeg.sh  # once: build the ffmpeg that ships with the app (a few minutes)
+cargo run                  # run from source
+./scripts/bundle.sh        # build dist/DyoSnap.app and dist/DyoSnap-<version>.zip
+```
+
+Video recording, trimming and GIF export use ffmpeg. `scripts/build-ffmpeg.sh` downloads the
+official source, checks its signature and builds an LGPL-only ffmpeg (no x264) that encodes
+with Apple's hardware encoder. `bundle.sh` puts it into the app. When run from source,
+DyoSnap uses this build, or else an ffmpeg from Homebrew.
+
+### Linux
+
+Ubuntu/Debian package names:
+
+```bash
+sudo apt install build-essential pkg-config clang libclang-dev libpipewire-0.3-dev \
+  libspa-0.2-dev libwayland-dev libxkbcommon-dev libdbus-1-dev ffmpeg
+cargo run                      # run from source
+./scripts/bundle-linux.sh      # build the .tar.gz, .deb and .rpm in dist/
+```
+
+`bundle-linux.sh` also needs `dpkg-dev` and
+`cargo install --locked cargo-deb cargo-generate-rpm` plus cargo-about (see
+[macOS](#macos)).
+
+The GitHub workflow `.github/workflows/linux.yml` builds the packages for x86_64 and arm64.
+
+## Architecture
+
+DyoSnap is one Rust app with one UI on both systems: egui/eframe, drawn with OpenGL.
+Only `src/platform/` has its own code for macOS and for Linux (tray, shortcuts, screenshots,
+clipboard, recording). Video work runs in an ffmpeg child process.
+
+![DyoSnap component diagram (C4 level 3)](docs/architecture.svg)
+
+`scripts/architecture-diagram.py` draws this diagram. Update it when the module layout changes.
+
+[docs/recording.md](docs/recording.md) shows step by step how a recording runs on macOS
+and on Linux, and why it works that way.
+
 ## Signing (macOS)
+
+Releases by Philipp Schuler are signed with a self-signed certificate:
+
+    DyoSnap, SHA-1 9ed20208d1169d7e53a6053ee6361a894720f1bd
+
+To check a copy, run `codesign -d -r- DyoSnap.app`. It shows the SHA-1 as
+`certificate leaf = H"…"`.
 
 `scripts/bundle.sh` signs the app with a certificate called **DyoSnap** if it is in
 your keychain. Without it the app is signed ad hoc. That works too, but macOS then treats
@@ -80,6 +134,15 @@ manager. To restore it on another Mac, double-click the file.
 
 DyoSnap is under the [MIT License](LICENSE). By sending a pull request, you agree that
 your contribution is published under the same license.
+
+The app ships ffmpeg (LGPL 2.1+) and the code of many Rust crates. Their licenses, the
+ffmpeg source and its build options are listed in
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). `scripts/notices.sh` writes that file from
+`Cargo.lock` and the ffmpeg build; `bundle.sh` runs it and copies it, `LICENSE` and the ffmpeg
+build script into `DyoSnap.app/Contents/Resources/`.
+
+On Linux, ffmpeg is not shipped. `scripts/bundle-linux.sh` writes the crate licenses for the
+Linux build into the package as `THIRD_PARTY_NOTICES.txt`.
 
 ## No promises
 

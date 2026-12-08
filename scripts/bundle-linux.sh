@@ -8,7 +8,7 @@
 #
 # Needs Rust, cargo-about (cargo install --locked --features cli cargo-about), cargo-deb,
 # cargo-generate-rpm (cargo install --locked cargo-deb cargo-generate-rpm), dpkg-dev and the
-# development files of PipeWire, Wayland, xkbcommon and D-Bus plus clang (see README).
+# development files of PipeWire, Wayland, xkbcommon and D-Bus plus clang (see CONTRIBUTING.md, Build from source).
 # ffmpeg is not bundled: DyoSnap uses the system's.
 set -euo pipefail
 cd "$(dirname "$0")/.."

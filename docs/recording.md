@@ -5,7 +5,7 @@ the recorder and ffmpeg as the encoder. They differ in how DyoSnap gets at the s
 on macOS ffmpeg reads it itself, on Linux (Wayland) DyoSnap gets it from the desktop and
 hands it to ffmpeg.
 
-See [README: Architecture](../README.md#architecture) for the component diagram.
+See [CONTRIBUTING: Architecture](../CONTRIBUTING.md#architecture) for the component diagram.
 
 ```mermaid
 sequenceDiagram
