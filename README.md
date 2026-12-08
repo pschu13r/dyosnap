@@ -6,7 +6,7 @@ Nothing is uploaded: captures are saved locally and copied to the clipboard.
 **[Download the latest release](https://github.com/pschu13r/dyosnap/releases/latest)**
 for macOS (Apple Silicon) and Linux (Wayland, x86_64 and arm64).
 
-<img width="1920" height="1080" alt="dyosnap-kde-hero" src="https://github.com/user-attachments/assets/b1a18dcf-77cf-403a-b507-ac0898b826a7" />
+<img width="960" alt="DyoSnap demo: take a screenshot, add an arrow and paste it into a GitHub issue, then record the screen and paste the video" src="docs/hero.gif" />
 
 ## Features
 

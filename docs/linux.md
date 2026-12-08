@@ -87,7 +87,7 @@ through its portals. Your desktop asks you once for each:
 |                      | macOS                          | KDE Plasma                     | GNOME                                |
 |----------------------|--------------------------------|--------------------------------|--------------------------------------|
 | Capture Window       | Click the highlighted window   | Click the highlighted window   | The desktop's own picker             |
-| Start a recording    | Starts right away              | Starts right away              | A 3 s countdown shows the area first |
+| Start a recording    | Click Record, starts at once   | Click Record, starts at once   | Click Record, then a 3 s countdown   |
 | While recording      | Red frame and control bar      | Red frame and control bar      | Tray icon only                       |
 | Capture mouse clicks | Yes                            | No                             | No                                   |
 
