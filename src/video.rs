@@ -290,9 +290,11 @@ impl VideoView {
         match o.format {
             VideoFormat::Gif => {
                 let scale = o.gif_scale.clamp(0.1, 1.0);
+                let (colors, dither) = o.gif_palette.palette();
+                // Never more frames than the recording has.
+                let fps = o.gif_fps.min(o.fps).clamp(1, 30);
                 let filter = format!(
-                    "fps={},scale=trunc(iw*{scale:.3}/2)*2:-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a",
-                    o.gif_fps.clamp(1, 30)
+                    "fps={fps},scale=trunc(iw*{scale:.3}/2)*2:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors={colors}:stats_mode=diff[p];[b][p]paletteuse={dither}"
                 );
                 cmd.args(["-an", "-filter_complex", &filter, "-loop", "0"]);
             }
@@ -302,7 +304,7 @@ impl VideoView {
                     cmd.args(["-c", "copy"]);
                 } else {
                     cmd.args(crate::platform::video_encoder_args(
-                        crate::settings::Quality::High.video_q(),
+                        o.quality.video_q(),
                         o.size[0],
                         o.size[1],
                         o.fps,
@@ -329,6 +331,8 @@ pub struct ExportOptions {
     pub trim: Option<(f32, f32)>,
     pub format: VideoFormat,
     pub gif_fps: u32,
+    /// Colors of the GIF.
+    pub gif_palette: crate::settings::GifQuality,
     /// Size of the GIF relative to the recording (0.1–1.0).
     pub gif_scale: f32,
     /// The recording is already in the wanted format.
@@ -337,6 +341,8 @@ pub struct ExportOptions {
     pub size: [u32; 2],
     /// Frame rate of the video.
     pub fps: u32,
+    /// Picture quality when the video is encoded again (a trimmed MP4 or MOV).
+    pub quality: crate::settings::Quality,
 }
 
 impl Drop for VideoView {

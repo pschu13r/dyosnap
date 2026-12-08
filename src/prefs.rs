@@ -3,8 +3,8 @@
 
 use crate::icons::{self, Icon};
 use crate::settings::{
-    AfterCapture, ClipFormat, HOTKEY_ACTIONS, Hotkey, ImageFormat, MAX_EXTRA_DIRS, Settings, VIDEO_HOTKEY_ACTIONS,
-    VideoFormat, dir_name, folder_action, short_label,
+    AfterCapture, ClipFormat, GifQuality, HOTKEY_ACTIONS, Hotkey, ImageFormat, MAX_EXTRA_DIRS, Quality, Settings,
+    VIDEO_HOTKEY_ACTIONS, VideoFormat, dir_name, folder_action, short_label,
 };
 use egui::{
     Align, Align2, Color32, FontId, Key, Layout, Rect, Sense, Stroke, Ui, Vec2, ViewportBuilder, ViewportCommand,
@@ -23,6 +23,8 @@ const WIN_W: f32 = 426.0;
 const LABEL_W: f32 = 140.0;
 const KEY_LABEL_W: f32 = 140.0;
 const ROW_H: f32 = 24.0;
+/// Height one settings row takes in the body: the row and the gap below it (`item_spacing.y`).
+const ROW_STEP: f32 = ROW_H + 5.0;
 /// Every dropdown, slider and text field has this width, so their right edges line up.
 const CTRL_W: f32 = 236.0;
 const HEADER_H: f32 = 66.0;
@@ -56,12 +58,19 @@ impl Tab {
             Tab::About => Icon::Info,
         }
     }
-    fn size(self) -> Vec2 {
+    /// The height a tab gets when it opens, before it is fitted to its contents.
+    fn size(self, s: &Settings) -> Vec2 {
         match self {
             Tab::General => vec2(WIN_W, 420.0),
             Tab::Screenshots => vec2(WIN_W, 640.0),
-            // One more line when the encoder note shows (Linux without x264).
-            Tab::Video => vec2(WIN_W, if crate::platform::encoder_note().is_some() { 424.0 } else { 400.0 }),
+            // 349 with the four rows of an MP4 (frame rate, quality, format, autosave). A row
+            // more for the encoder note (Linux without x264), three for the GIF settings.
+            // The test `video_tab_opens_at_its_fitted_height` checks these numbers.
+            Tab::Video => {
+                let rows = usize::from(crate::platform::encoder_note().is_some())
+                    + if s.video_format == VideoFormat::Gif { 3 } else { 0 };
+                vec2(WIN_W, 349.0 + rows as f32 * ROW_STEP)
+            }
             Tab::About => vec2(WIN_W, 400.0),
         }
     }
@@ -158,7 +167,7 @@ impl Prefs {
             ctx.request_repaint_after(std::time::Duration::from_millis(16));
             return out;
         }
-        let size = self.tab.size();
+        let size = self.tab.size(s);
         let mut builder = ViewportBuilder::default()
             .with_app_id(crate::platform::APP_ID)
             .with_title(format!("DyoSnap | {}", self.tab.name()))
@@ -172,7 +181,7 @@ impl Prefs {
             // Check pictures draw the settings inside the main window. Give them the
             // size the real window gets.
             // The frame's own title bar takes `embed_extra` of that height.
-            let h = if self.content_h > 0.0 { self.content_h } else { 420.0 };
+            let h = if self.content_h > 0.0 { self.content_h } else { size.y };
             let fixed = vec2(size.x, h + self.embed_extra);
             builder = builder.with_min_inner_size(fixed).with_max_inner_size(fixed);
         }
@@ -189,8 +198,8 @@ impl Prefs {
     /// Linux: the size and title of a window that only shows Preferences: the width of the
     /// tab and the last fitted height.
     #[cfg(target_os = "linux")]
-    pub fn window_size(&self) -> Vec2 {
-        vec2(self.tab.size().x, if self.content_h > 0.0 { self.content_h } else { 420.0 })
+    pub fn window_size(&self, s: &Settings) -> Vec2 {
+        vec2(self.tab.size(s).x, if self.content_h > 0.0 { self.content_h } else { self.tab.size(s).y })
     }
 
     #[cfg(target_os = "linux")]
@@ -224,7 +233,7 @@ impl Prefs {
     /// window's (Preferences-only mode). Returns true when it should close.
     pub fn draw(&mut self, ui: &mut Ui, s: &mut Settings, out: &mut PrefsOut) -> bool {
         let mut close = false;
-        let size = self.tab.size();
+        let size = self.tab.size(s);
         let ctx = ui.ctx().clone();
         // Keep the window in front for a moment: when it was opened from the menu-bar
         // menu, macOS hands the focus back to the app that was in front when the menu
@@ -266,7 +275,7 @@ impl Prefs {
         }
         let full = ui.max_rect();
         if ctx.embed_viewports() {
-            let h = if self.content_h > 0.0 { self.content_h } else { 420.0 };
+            let h = if self.content_h > 0.0 { self.content_h } else { size.y };
             let extra = h + self.embed_extra - full.height();
             if (extra - self.embed_extra).abs() > 0.5 {
                 self.embed_extra = extra;
@@ -607,10 +616,17 @@ impl Prefs {
     // ------------------------------------------------------------ Video
 
     fn video(&mut self, ui: &mut Ui, s: &mut Settings, out: &mut PrefsOut) {
-        row(ui, "Video File Format:", |ui| {
-            egui::ComboBox::from_id_salt("vid_fmt").width(CTRL_W).selected_text(s.video_format.label()).show_ui(ui, |ui| {
-                for f in [VideoFormat::Mp4, VideoFormat::Mov, VideoFormat::Gif] {
-                    out.changed |= ui.selectable_value(&mut s.video_format, f, f.label()).changed();
+        row(ui, "Recording Frame Rate:", |ui| {
+            egui::ComboBox::from_id_salt("vid_fps").width(CTRL_W).selected_text(format!("{} fps", s.fps)).show_ui(ui, |ui| {
+                for f in [10, 15, 24, 30, 60] {
+                    out.changed |= ui.selectable_value(&mut s.fps, f, format!("{f} fps")).changed();
+                }
+            });
+        });
+        row(ui, "Recording Quality:", |ui| {
+            egui::ComboBox::from_id_salt("vid_quality").width(CTRL_W).selected_text(s.quality.short_label()).show_ui(ui, |ui| {
+                for q in [Quality::High, Quality::Medium, Quality::Low] {
+                    out.changed |= ui.selectable_value(&mut s.quality, q, q.short_label()).changed();
                 }
             });
         });
@@ -619,14 +635,37 @@ impl Prefs {
                 ui.label(egui::RichText::new(note).small().color(DIM));
             });
         }
-        row(ui, &format!("GIF FPS: {}", s.gif_fps), |ui| {
-            ui.spacing_mut().slider_width = CTRL_W;
-            out.changed |= ui.add(egui::Slider::new(&mut s.gif_fps, 1..=30).show_value(false)).changed();
+        row(ui, "Save As:", |ui| {
+            egui::ComboBox::from_id_salt("vid_fmt").width(CTRL_W).selected_text(s.video_format.label()).show_ui(ui, |ui| {
+                for f in [VideoFormat::Mp4, VideoFormat::Mov, VideoFormat::Gif] {
+                    out.changed |= ui.selectable_value(&mut s.video_format, f, f.label()).changed();
+                }
+            });
         });
-        row(ui, &format!("GIF Quality: {}%", s.gif_quality), |ui| {
-            ui.spacing_mut().slider_width = CTRL_W;
-            out.changed |= ui.add(egui::Slider::new(&mut s.gif_quality, 10..=100).show_value(false)).changed();
-        });
+        if s.video_format == VideoFormat::Gif {
+            // A GIF has no more frames per second than the recording. The stored value stays
+            // as it is, so raising the recording rate again brings it back.
+            let max = s.fps.clamp(1, 30);
+            let mut gif_fps = s.effective_gif_fps();
+            row(ui, &format!("GIF Frame Rate: {gif_fps}"), |ui| {
+                ui.spacing_mut().slider_width = CTRL_W;
+                if ui.add(egui::Slider::new(&mut gif_fps, 1..=max).show_value(false)).changed() {
+                    s.gif_fps = gif_fps;
+                    out.changed = true;
+                }
+            });
+            row(ui, "GIF Quality:", |ui| {
+                egui::ComboBox::from_id_salt("gif_palette").width(CTRL_W).selected_text(s.gif_palette.label()).show_ui(ui, |ui| {
+                    for q in [GifQuality::High, GifQuality::Medium, GifQuality::Low] {
+                        out.changed |= ui.selectable_value(&mut s.gif_palette, q, q.label()).changed();
+                    }
+                });
+            });
+            row(ui, &format!("GIF Size: {}%", s.gif_size), |ui| {
+                ui.spacing_mut().slider_width = CTRL_W;
+                out.changed |= ui.add(egui::Slider::new(&mut s.gif_size, 10..=100).show_value(false)).changed();
+            });
+        }
         row(ui, "", |ui| {
             out.changed |= ui.checkbox(&mut s.autosave_movies, "Autosave to \"Movies\" folder").changed();
         });
@@ -898,4 +937,37 @@ pub fn key_to_code(k: Key) -> Option<String> {
         }
         .to_string(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Draws the Video tab once and returns the height it fits to.
+    fn fitted_video_h(format: VideoFormat) -> f32 {
+        let ctx = egui::Context::default();
+        let mut s = Settings { video_format: format, ..Settings::default() };
+        let mut p = Prefs { open: true, tab: Tab::Video, ..Prefs::default() };
+        let mut out = PrefsOut::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(WIN_W, 900.0))),
+            ..Default::default()
+        };
+        let full = ctx.run_ui(input, |ui| {
+            p.draw(ui, &mut s, &mut out);
+        });
+        full.drop_without_applying_deltas();
+        p.content_h
+    }
+
+    /// The window opens at the height the contents fit to, so it does not jump.
+    #[test]
+    fn video_tab_opens_at_its_fitted_height() {
+        for f in [VideoFormat::Mp4, VideoFormat::Mov, VideoFormat::Gif] {
+            let s = Settings { video_format: f, ..Settings::default() };
+            let fitted = fitted_video_h(f);
+            let initial = Tab::Video.size(&s).y;
+            assert!((fitted - initial).abs() <= 1.0, "{f:?}: opens at {initial}, fits to {fitted}");
+        }
+    }
 }

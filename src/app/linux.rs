@@ -213,7 +213,7 @@ impl DyoSnap {
         if self.root_prefs {
             // There is no main window whose focus there is to wait for.
             self.prefs.skip_wait();
-            Some((self.prefs.window_size(), self.prefs.window_title()))
+            Some((self.prefs.window_size(&self.settings), self.prefs.window_title()))
         } else {
             None
         }
