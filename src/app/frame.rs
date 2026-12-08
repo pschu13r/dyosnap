@@ -42,6 +42,8 @@ impl eframe::App for DyoSnap {
             self.visible = true;
         }
 
+        #[cfg(not(target_os = "linux"))]
+        self.poll_pending_rec(ctx);
         self.resend_lost_uploads(ctx);
         self.handle_events(ctx);
         self.reset_cursor_after_capture(ctx);
@@ -277,6 +279,14 @@ impl eframe::App for DyoSnap {
                     .unwrap_or((0, Rect::from_min_size(Pos2::ZERO, self.monitor), self.native_ppp));
                 self.select = None;
                 self.drop_late_pictures();
+                // macOS: the selection windows are dropped at the end of this frame. The recorder
+                // starts a few frames later, when they are off the screen (`poll_pending_rec`).
+                #[cfg(not(target_os = "linux"))]
+                {
+                    self.pending_rec = Some(capture::PendingRec { rect: r, screen, bounds, scale, since: Instant::now(), frames: 0 });
+                    ctx.request_repaint();
+                }
+                #[cfg(target_os = "linux")]
                 self.start_recording(&ctx, r, screen, bounds, scale);
                 if selecting_in_root {
                     if self.recording.is_some() {

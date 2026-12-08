@@ -276,9 +276,17 @@ pub enum Quality {
 impl Quality {
     pub fn label(self) -> &'static str {
         match self {
-            Quality::Low => "Low recording quality",
+            Quality::Low => "Low recording quality (half size)",
             Quality::Medium => "Medium recording quality",
             Quality::High => "High recording quality",
+        }
+    }
+    /// The short name for the Preferences dropdown.
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Quality::Low => "Low (half size)",
+            Quality::Medium => "Medium",
+            Quality::High => "High",
         }
     }
     /// Video quality from 1 (smallest file) to 100 (best picture).
@@ -287,6 +295,37 @@ impl Quality {
             Quality::Low => 35,
             Quality::Medium => 50,
             Quality::High => 60,
+        }
+    }
+}
+
+/// How good the colors of a GIF are. Better colors make a bigger file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GifQuality {
+    Low,
+    Medium,
+    High,
+}
+
+impl GifQuality {
+    pub fn label(self) -> &'static str {
+        match self {
+            GifQuality::Low => "Low",
+            GifQuality::Medium => "Medium",
+            GifQuality::High => "High",
+        }
+    }
+    /// The ffmpeg palette settings of each step, in one place: the most colors the palette
+    /// gets, and the `paletteuse` dither option.
+    pub fn palette(self) -> (u32, &'static str) {
+        match self {
+            // Measured on a UI click path, a scrolled page and a camera shot (2026-12-07):
+            // High is the old export. Medium has no dither: same look on screen content,
+            // 6 to 54% smaller, only gradients show steps. Low is 32 to 61% smaller with
+            // a faint grid and slightly shifted tints.
+            GifQuality::High => (256, "dither=sierra2_4a"),
+            GifQuality::Medium => (256, "dither=none"),
+            GifQuality::Low => (64, "dither=bayer:bayer_scale=4"),
         }
     }
 }
@@ -320,8 +359,13 @@ pub struct Settings {
     pub autosave: bool,
     pub shrink_retina: bool,
     pub video_format: VideoFormat,
+    /// Frames per second of a GIF. The recording's own rate is the upper limit.
     pub gif_fps: u32,
-    pub gif_quality: u32,
+    /// Size of a GIF in percent of the recording. Older files call it "gif_quality".
+    #[serde(alias = "gif_quality")]
+    pub gif_size: u32,
+    /// Colors of a GIF.
+    pub gif_palette: GifQuality,
     pub autosave_movies: bool,
     pub copy_path: bool,
     pub copy_image: bool,
@@ -368,7 +412,8 @@ impl Default for Settings {
             shrink_retina: false,
             video_format: VideoFormat::Mp4,
             gif_fps: 10,
-            gif_quality: 100,
+            gif_size: 100,
+            gif_palette: GifQuality::High,
             autosave_movies: false,
             copy_path: false,
             copy_image: true,
@@ -388,6 +433,11 @@ fn settings_path() -> Option<PathBuf> {
 }
 
 impl Settings {
+    /// The GIF frame rate in use: the chosen one, but never above the recording's rate.
+    pub fn effective_gif_fps(&self) -> u32 {
+        self.gif_fps.min(self.fps).clamp(1, 30)
+    }
+
     pub fn load() -> Self {
         let mut s: Self = settings_path()
             .and_then(|p| std::fs::read_to_string(p).ok())
@@ -678,6 +728,14 @@ mod tests {
         s.add_extra_dir("/x/Clients".into());
         assert_eq!(s.action_description("folder1"), "Capture area to Clients");
         assert_eq!(s.action_description("area"), "Capture area");
+    }
+
+    #[test]
+    fn old_gif_quality_is_the_gif_size() {
+        let s: Settings = serde_json::from_str(r#"{"gif_quality": 60, "gif_fps": 12}"#).unwrap();
+        assert_eq!(s.gif_size, 60);
+        assert_eq!(s.gif_fps, 12);
+        assert_eq!(s.gif_palette, GifQuality::High);
     }
 
     #[test]

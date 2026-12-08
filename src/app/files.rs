@@ -356,11 +356,14 @@ impl DyoSnap {
         let opts = crate::video::ExportOptions {
             trim: if v.is_trimmed() { Some(v.trim) } else { None },
             format: if v.ffmpeg.is_some() { fmt } else { crate::settings::VideoFormat::Mp4 },
-            gif_fps: self.settings.gif_fps,
-            gif_scale: self.settings.gif_quality as f32 / 100.0,
+            // Never above the video's own rate, when it is known.
+            gif_fps: v.fps.map_or(self.settings.effective_gif_fps(), |f| self.settings.effective_gif_fps().min(f.round().max(1.0) as u32)),
+            gif_palette: self.settings.gif_palette,
+            gif_scale: self.settings.gif_size as f32 / 100.0,
             same_format: ext == src_ext,
             size: if v.size[0] > 0 { v.size } else { [1920, 1080] },
             fps: v.fps.map_or(30, |f| f.round().max(1.0) as u32),
+            quality: self.settings.quality,
         };
         let (path, ff) = (v.path.clone(), v.ffmpeg.clone());
         let (tx, rx) = channel();
