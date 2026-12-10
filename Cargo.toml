@@ -9,7 +9,7 @@ repository = "https://github.com/pschu13r/dyosnap"
 authors = ["Philipp Schuler <76153816+pschu13r@users.noreply.github.com>"]
 
 [dependencies]
-eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts"] }
 egui = "0.37"
 log = "0.4"
 epaint_default_fonts = "0.37"
