@@ -36,6 +36,7 @@ mod capture;
 mod events;
 mod files;
 mod frame;
+mod last_edit;
 #[cfg(target_os = "linux")]
 mod linux;
 mod theme;

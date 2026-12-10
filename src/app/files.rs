@@ -267,7 +267,8 @@ impl DyoSnap {
                 self.toast(format!("Saved to {}", short_path(&dest)), Some(dest.clone()));
                 // Like the original: saving finishes the picture and closes the editor.
                 if close {
-                    self.ed = None;
+                    let ctx = self.egui_ctx.clone();
+                    self.close_document(&ctx);
                     self.close_after_save = true;
                     platform::notify("Saved", &short_path(&dest));
                 }
@@ -291,7 +292,8 @@ impl DyoSnap {
         if img.save(&tmp).is_ok() && self.copy_file_to_clipboard(&tmp, saved.as_deref()) {
             self.toast("Copied to clipboard", saved);
             // Like Save: copying finishes the picture, it goes on in another app.
-            self.ed = None;
+            let ctx = self.egui_ctx.clone();
+            self.close_document(&ctx);
             self.close_after_save = true;
         } else {
             self.toast("Could not copy the picture", None);
@@ -379,6 +381,24 @@ impl DyoSnap {
         self.copy_after_save = then_copy;
         // Only this video closes: the person may have opened something else meanwhile.
         self.close_video_after_save = close.then(|| v.path.clone());
+    }
+
+    /// Closes the picture editor and the video: commits typed text, keeps the picture and its
+    /// shapes for "Open Latest Image" (written in the background) and frees the picture.
+    pub(super) fn close_document(&mut self, ctx: &egui::Context) {
+        if let Some(v) = &mut self.video {
+            v.stop();
+        }
+        if let Some(mut ed) = self.ed.take() {
+            ed.commit_text();
+            last_edit::save(&ed);
+        }
+        self.video = None;
+        self.recent_dirty = true;
+        self.tray_menu_dirty = true;
+        // The window may be hidden: still run a frame, so the freed texture leaves the graphics card.
+        ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+        ctx.request_repaint();
     }
 
     /// Closes the video editor and puts the window away, as ⌘W does.
