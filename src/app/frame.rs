@@ -139,6 +139,9 @@ impl eframe::App for DyoSnap {
         if self.prefs_only_frame(ui) {
             return;
         }
+        // Take ⌘W before anything is drawn: on Linux COMMAND is Ctrl, and an active text box
+        // would see Ctrl+W first and delete the last word before the editor closes.
+        let close_key = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
         if self.checker.is_none() {
             let a = Color32::from_gray(44);
             let b = Color32::from_gray(52);
@@ -377,7 +380,7 @@ impl eframe::App for DyoSnap {
         self.permission_prompt(&ctx);
 
         // ⌘W closes the picture editor (or video) and puts the window away, like ⌘W in other Mac apps.
-        if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W)) {
+        if close_key {
             self.close_document(&ctx);
             self.close_after_save = true;
         }
