@@ -155,7 +155,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends apt-utils rpm createrepo-c gnupg
+          sudo apt-get install -y --no-install-recommends apt-utils rpm createrepo-c gnupg appstream librsvg2-bin
 
       - name: Import the signing key
         run: |
