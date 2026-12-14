@@ -113,7 +113,6 @@ pub fn editor_label(app: &str) -> String {
 /// DyoSnap's own copy in ~/.local/share goes; otherwise that copy is kept pointing at
 /// this binary.
 pub fn prepare() {
-    migrate_old_app_id();
     refresh_login_item();
     std::thread::spawn(|| {
         super::recording::h264_encoder();
@@ -146,25 +145,6 @@ pub fn prepare() {
     if !icon.is_file() {
         let _ = std::fs::create_dir_all(icon.parent().unwrap_or(Path::new(".")));
         let _ = std::fs::write(&icon, include_bytes!("../../../linux/io.github.pschu13r.DyoSnap.png"));
-    }
-}
-
-/// Earlier versions used the app ids in `OLD_APP_IDS` (up to v0.4.2, and LightSnap).
-/// Removes the .desktop file and icon written under each and moves "Launch at login" to
-/// the new id. The portals ask once more for what they allowed the old ids.
-fn migrate_old_app_id() {
-    for old in super::OLD_APP_IDS {
-        if let Some(data) = dirs::data_dir() {
-            let _ = std::fs::remove_file(data.join("applications").join(format!("{old}.desktop")));
-            let _ = std::fs::remove_file(data.join("icons/hicolor/256x256/apps").join(format!("{old}.png")));
-        }
-        if let Some(config) = dirs::config_dir() {
-            let autostart = config.join("autostart").join(format!("{old}.desktop"));
-            if autostart.is_file() {
-                let _ = std::fs::remove_file(&autostart);
-                set_login_item(true);
-            }
-        }
     }
 }
 

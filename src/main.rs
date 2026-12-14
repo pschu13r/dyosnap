@@ -23,9 +23,6 @@ fn main() -> eframe::Result<()> {
         println!("DyoSnap {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    // First: it moves LightSnap's folders, which the logs and settings below would
-    // otherwise create anew.
-    platform::migrate_old_folders();
     install_crash_log();
     install_warning_log();
     platform::prepare();

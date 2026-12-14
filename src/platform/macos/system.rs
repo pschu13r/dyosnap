@@ -227,23 +227,9 @@ pub fn editor_label(app: &str) -> String {
     Path::new(app).file_stem().and_then(|s| s.to_str()).unwrap_or(app).to_string()
 }
 
-/// Runs once at start. The app bundle tells the system about DyoSnap. Only a LaunchAgent
-/// from an earlier version (v0.4.2 and older, or LightSnap run as a bare binary) is moved
-/// to the new label. A login item set up through SMAppService can't be carried over: it
-/// belongs to the old bundle id (delete LightSnap.app, its Login Items entry goes with it),
-/// so "Launch at login" has to be switched on again once.
+/// Runs once at start. The app bundle tells the system about DyoSnap.
 pub fn prepare() {
     listen_for_opened_files();
-    let Some(agents) = dirs::home_dir().map(|h| h.join("Library/LaunchAgents")) else {
-        return;
-    };
-    for label in OLD_AGENT_LABELS {
-        let old = agents.join(format!("{label}.plist"));
-        if old.is_file() {
-            let _ = std::fs::remove_file(&old);
-            set_login_item(true);
-        }
-    }
 }
 
 /// Sets up the app's event loop: a menu-bar app without a Dock icon. With `quiet`
@@ -468,7 +454,6 @@ pub fn set_login_item(on: bool) {
 }
 
 const AGENT_LABEL: &str = "io.github.pschu13r.dyosnap.login";
-const OLD_AGENT_LABELS: &[&str] = &["io.github.badger12345.lightsnap.login", "io.github.pschu13r.lightsnap.login"];
 
 fn agent_path() -> Option<PathBuf> {
     dirs::home_dir().map(|h| h.join("Library/LaunchAgents").join(format!("{AGENT_LABEL}.plist")))
