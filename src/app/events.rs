@@ -197,7 +197,13 @@ impl DyoSnap {
                 self.open_clipboard(ctx);
             }
             Action::OpenLatest => {
-                // The last screenshot taken, even if it was never saved.
+                // The picture just edited, with its shapes; else the last screenshot taken,
+                // even if it was never saved.
+                if let Some(ed) = last_edit::load(self.native_ppp) {
+                    self.set_editor(ctx, ed);
+                    self.show_window(ctx);
+                    return;
+                }
                 let latest = latest_capture_path().filter(|p| p.is_file()).and_then(|p| image::open(&p).ok());
                 if let Some(img) = latest {
                     let name = latest_capture_path()

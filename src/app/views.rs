@@ -345,10 +345,7 @@ impl DyoSnap {
         }
         if self.ed.is_some() || self.video.is_some() {
             if ui.add(egui::Button::new("Close").shortcut_text(crate::settings::keys_text(false, "W"))).clicked() {
-                self.ed = None;
-                self.video = None;
-                self.recent_dirty = true;
-                self.tray_menu_dirty = true;
+                self.close_document(ui.ctx());
             }
             ui.separator();
         }

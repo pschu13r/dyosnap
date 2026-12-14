@@ -91,6 +91,8 @@ pub struct Editor {
     pub view_zoom: f32,
     /// How far the picture was moved while zoomed in, in screen points.
     pub pan: Vec2,
+    /// Set while the base picture is still the one in `latest-capture.png` (see `app/last_edit.rs`).
+    latest_base: Option<std::sync::Weak<image::RgbaImage>>,
 }
 
 const MAX_UNDO: usize = 40;
@@ -124,7 +126,22 @@ impl Editor {
             version: 0,
             view_zoom: 1.0,
             pan: Vec2::ZERO,
+            latest_base: None,
         }
+    }
+
+    /// Notes that the base picture is the file kept for "Open Latest Image".
+    pub fn mark_latest_base(&mut self) {
+        self.latest_base = Some(Arc::downgrade(&self.doc.base));
+    }
+
+    pub fn forget_latest_base(&mut self) {
+        self.latest_base = None;
+    }
+
+    /// Whether the base picture is still exactly that file (no crop or resize since).
+    pub fn base_is_latest(&self) -> bool {
+        self.latest_base.as_ref().and_then(std::sync::Weak::upgrade).is_some_and(|b| Arc::ptr_eq(&b, &self.doc.base))
     }
 
     /// Back to "fit in window".

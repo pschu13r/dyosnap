@@ -85,9 +85,7 @@ impl eframe::App for DyoSnap {
         if ctx.input(|i| i.viewport().close_requested()) && can_hide && !prefs_root {
             #[cfg(not(target_os = "linux"))]
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            if let Some(v) = &mut self.video {
-                v.stop();
-            }
+            self.close_document(ctx);
             self.hide_window(ctx);
         }
 
@@ -380,15 +378,7 @@ impl eframe::App for DyoSnap {
 
         // ⌘W closes the picture editor (or video) and puts the window away, like ⌘W in other Mac apps.
         if ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W)) {
-            if let Some(v) = &mut self.video {
-                v.stop();
-            }
-            if let Some(e) = &mut self.ed {
-                e.commit_text();
-            }
-            self.ed = None;
-            self.video = None;
-            self.recent_dirty = true;
+            self.close_document(&ctx);
             self.close_after_save = true;
         }
         self.editor_shortcuts(&ctx);

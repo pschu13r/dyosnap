@@ -7,7 +7,7 @@ use image::RgbaImage;
 use std::sync::Arc;
 use tiny_skia::{BlendMode, FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Style {
     pub color: Color32,
     /// Line width in image pixels.
@@ -20,7 +20,7 @@ impl Style {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Shape {
     Arrow { a: Pos2, b: Pos2, style: Style },
     Line { a: Pos2, b: Pos2, style: Style },

@@ -320,8 +320,13 @@ impl DyoSnap {
             if let Some(d) = latest.parent() {
                 let _ = std::fs::create_dir_all(d);
             }
+            last_edit::forget();
             if std::fs::copy(&path, &latest).is_ok() {
                 let _ = std::fs::write(latest.with_extension("txt"), &name);
+            }
+            // An editor still open from an earlier capture no longer holds the latest file.
+            if let Some(ed) = &mut self.ed {
+                ed.forget_latest_base();
             }
         }
         // "Autosave screenshots" (and the save-and-copy mode) put the capture in the folder right away.
@@ -363,6 +368,7 @@ impl DyoSnap {
                 match image::open(&path) {
                     Ok(img) => {
                         let mut ed = Editor::new(img.to_rgba8(), name.clone(), ppp);
+                        ed.mark_latest_base();
                         if let Some(p) = &saved {
                             ed.saved = Some(p.clone());
                             ed.saved_name = name;
