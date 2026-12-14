@@ -7,25 +7,30 @@
   <project_license>MIT</project_license>
 
   <name>DyoSnap</name>
-  <summary>Screenshots and screen recordings, saved locally</summary>
+  <summary>Screenshots and small videos, straight to the clipboard</summary>
   <developer id="io.github.pschu13r">
     <name>Philipp Schuler</name>
   </developer>
 
   <description>
     <p>
-      A light screenshot and screen-recording app for Wayland desktops (GNOME, KDE Plasma).
-      Every capture is saved on your computer and copied to the clipboard, so you can paste it right away.
+      DyoSnap saves you clicks. Every screenshot and recording goes to the clipboard right away,
+      and every edit in the editor updates it. Paste it into a chat, an issue or an email, with no extra copy step.
     </p>
     <p>
-      Annotate screenshots in the built-in editor. Every change updates the clipboard.
-      Videos stay crisp and small. No account, no cloud upload.
+      Videos stay small and sharp. You choose the frame rate and quality, text stays readable,
+      and the files are small enough to send right away. No need to shrink them afterwards.
+    </p>
+    <p>
+      Everything stays on your computer. DyoSnap makes no network connections:
+      no account, no cloud, no ads, no subscription. Free and open source.
     </p>
     <ul>
-      <li>Capture an area, a window or the whole screen</li>
-      <li>Record the screen as a video</li>
-      <li>Edit and annotate in the built-in editor</li>
-      <li>Everything is saved locally and copied to the clipboard</li>
+      <li>Capture an area, a window or the whole screen, or record a video</li>
+      <li>Pick an area to the pixel with a crosshair and a loupe</li>
+      <li>Annotate with arrows, boxes, text, highlights, numbered steps and blur</li>
+      <li>Extra save folders, each with its own shortcut</li>
+      <li>For GNOME and KDE Plasma on Wayland</li>
     </ul>
   </description>
 
@@ -34,16 +39,20 @@
 
   <screenshots>
     <screenshot type="default">
-      <image type="source" width="1200" height="750">https://raw.githubusercontent.com/pschu13r/dyosnap/main/docs/screenshots/editor.png</image>
-      <caption>Annotate a screenshot in the editor</caption>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/pschu13r/dyosnap/main/docs/screenshots/store-1-actions.png</image>
+      <caption>3 actions to paste a screenshot, 6 to paste a recording</caption>
     </screenshot>
     <screenshot>
-      <image type="source" width="1200" height="750">https://raw.githubusercontent.com/pschu13r/dyosnap/main/docs/screenshots/home.png</image>
-      <caption>Capture an area, a window or the whole screen, or record a video</caption>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/pschu13r/dyosnap/main/docs/screenshots/store-2-clipboard.png</image>
+      <caption>Every edit is already in your clipboard</caption>
     </screenshot>
     <screenshot>
-      <image type="source" width="426" height="692">https://raw.githubusercontent.com/pschu13r/dyosnap/main/docs/screenshots/preferences.png</image>
-      <caption>Preferences</caption>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/pschu13r/dyosnap/main/docs/screenshots/store-3-small-videos.png</image>
+      <caption>Small, sharp videos, ready to send</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source" width="1600" height="1000">https://raw.githubusercontent.com/pschu13r/dyosnap/main/docs/screenshots/store-4-pixel-exact.png</image>
+      <caption>Pick an area to the pixel</caption>
     </screenshot>
   </screenshots>
 

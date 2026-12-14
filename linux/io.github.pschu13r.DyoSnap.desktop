@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=DyoSnap
-Comment=Screenshots and screen recordings, saved locally
+Comment=Screenshots and small videos, straight to the clipboard
 Exec=dyosnap %f
 Icon=io.github.pschu13r.DyoSnap
 Categories=Utility;
