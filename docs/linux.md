@@ -7,7 +7,8 @@ Plasma. For the quick install, see the [README](../README.md#linux).
 
 **Ubuntu, Debian, Fedora:** add the DyoSnap repository (signed with its own key) and install
 from there. Updates then arrive with your normal system updates (`apt upgrade`,
-`dnf upgrade`). The commands are in the [README](../README.md#linux).
+`dnf upgrade`). The commands are in the [README](../README.md#linux). With the repository
+added, GNOME Software and KDE Discover also find DyoSnap by search and under Graphics.
 
 To update DyoSnap only:
 
