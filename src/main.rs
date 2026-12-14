@@ -81,10 +81,6 @@ fn main() -> eframe::Result<()> {
         if quiet {
             // Open without taking focus so a check never gets in the way.
             viewport = viewport.with_active(false);
-            #[cfg(target_os = "windows")]
-            {
-                viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnBottom);
-            }
         }
         let mut options = eframe::NativeOptions {
             viewport,
