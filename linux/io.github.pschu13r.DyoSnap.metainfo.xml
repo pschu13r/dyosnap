@@ -63,6 +63,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.6.1" date="2026-12-14">
+      <description>
+        <p>The editor frees its memory on every close and Open Latest Image brings back the last edit with editable shapes; Ctrl+W closes the editor on Linux; GNOME Software and KDE Discover list DyoSnap from the package repo.</p>
+      </description>
+    </release>
     <release version="1.6.0" date="2026-12-08">
       <description>
         <p>Video preferences show the recording frame rate and quality; GIFs get a quality setting; one-handed default shortcuts (Super+Shift+letter).</p>
