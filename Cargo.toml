@@ -4,7 +4,7 @@ version = "1.6.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "Screenshots and screen recordings, saved locally"
+description = "Screenshots and small videos, straight to the clipboard"
 repository = "https://github.com/pschu13r/dyosnap"
 authors = ["Philipp Schuler <76153816+pschu13r@users.noreply.github.com>"]
 
@@ -91,7 +91,7 @@ assets = [
 ]
 
 [package.metadata.generate-rpm]
-summary = "Screenshots and screen recordings, saved locally"
+summary = "Screenshots and small videos, straight to the clipboard"
 assets = [
     { source = "target/release/dyosnap", dest = "/usr/bin/dyosnap", mode = "755" },
     { source = "linux/io.github.pschu13r.DyoSnap.desktop", dest = "/usr/share/applications/io.github.pschu13r.DyoSnap.desktop", mode = "644" },
