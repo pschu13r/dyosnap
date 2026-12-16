@@ -42,13 +42,17 @@ impl Tool {
     }
 }
 
-pub fn annot_font(px: f32) -> FontId {
-    FontId::new(px, FontFamily::Name("annot".into()))
+/// The egui font for annotation text of `px` image pixels (already scaled to the screen).
+/// The factor makes egui's em-based size match the size the final picture is drawn with.
+pub fn annot_font(font: &FontVec, px: f32) -> FontId {
+    FontId::new(px * doc::egui_size_factor(font), FontFamily::Name("annot".into()))
 }
 
 enum Drag {
     New { start: Pos2, cur: Pos2, pts: Vec<Pos2> },
     Move { idx: usize, last: Pos2, before: Doc, moved: bool },
+    /// Dragging one handle of the selected shape; `off` is where the press was relative to the handle.
+    Resize { idx: usize, handle: usize, off: Vec2, before: Doc, moved: bool },
     Crop { start: Pos2 },
 }
 
@@ -370,9 +374,26 @@ impl Editor {
             (0..doc.shapes.len()).rev().find(|&i| doc.shapes[i].hit(p, tol, font))
         };
 
+        // Handles of the selected shape (only arrows, lines, rectangles and ovals have them).
+        let handle_tol = 9.0 / zoom;
+        let handle_hit = |p: Pos2, sel: Option<usize>, doc: &Doc| -> Option<(usize, usize)> {
+            let i = sel?;
+            doc.shapes.get(i)?.handle_at(p, handle_tol).map(|h| (i, h))
+        };
+        let can_resize = self.text.is_none() && tool != Tool::Crop;
+        let handle_cursor = |doc: &Doc, i: usize, h: usize| -> CursorIcon {
+            let pts = doc.shapes[i].handle_points();
+            let (p, q) = if pts.len() == 2 { (pts[h], pts[1 - h]) } else { (pts[h], pts[(h + 2) % 4]) };
+            if (p.x - q.x) * (p.y - q.y) >= 0.0 { CursorIcon::ResizeNwSe } else { CursorIcon::ResizeNeSw }
+        };
+
         // Cursor
         if let Some(h) = hover_img {
-            if self.drag.is_none() && tool != Tool::Crop && hit(h, &self.doc).is_some() {
+            if let Some(Drag::Resize { idx, handle, .. }) = &self.drag {
+                ui.ctx().set_cursor_icon(handle_cursor(&self.doc, *idx, *handle));
+            } else if self.drag.is_none() && can_resize && let Some((i, hd)) = handle_hit(h, self.selected, &self.doc) {
+                ui.ctx().set_cursor_icon(handle_cursor(&self.doc, i, hd));
+            } else if self.drag.is_none() && tool != Tool::Crop && hit(h, &self.doc).is_some() {
                 ui.ctx().set_cursor_icon(CursorIcon::Grab);
             } else if matches!(self.drag, Some(Drag::Move { .. })) {
                 ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
@@ -390,6 +411,11 @@ impl Editor {
             if tool == Tool::Crop {
                 self.crop = None;
                 self.drag = Some(Drag::Crop { start });
+            } else if let Some((i, handle)) = handle_hit(start, self.selected, &self.doc) {
+                let off = self.doc.shapes[i].handle_points()[handle] - start;
+                self.skip = Some(i);
+                self.tex_dirty = true;
+                self.drag = Some(Drag::Resize { idx: i, handle, off, before: self.doc.clone(), moved: false });
             } else if let Some(i) = hit(start, &self.doc) {
                 self.selected = Some(i);
                 self.skip = Some(i);
@@ -423,6 +449,15 @@ impl Editor {
                         }
                         *last = p;
                         *moved = true;
+                    }
+                }
+                Some(Drag::Resize { idx, handle, off, moved, .. }) => {
+                    if let Some(s) = self.doc.shapes.get_mut(*idx) {
+                        let n = s.with_handle_moved(*handle, p + *off, shift);
+                        if n != *s {
+                            *s = n;
+                            *moved = true;
+                        }
                     }
                 }
                 Some(Drag::Crop { start }) => {
@@ -468,7 +503,7 @@ impl Editor {
                         self.add_shape(s);
                     }
                 }
-                Some(Drag::Move { before, moved, .. }) => {
+                Some(Drag::Move { before, moved, .. } | Drag::Resize { before, moved, .. }) => {
                     if moved {
                         self.push_undo(before);
                     }
@@ -546,15 +581,27 @@ impl Editor {
                 paint_preview(&painter, &s, &to_screen, zoom, font);
             }
         }
-        if let Some(Drag::Move { idx, .. }) = &self.drag && let Some(s) = self.doc.shapes.get(*idx) {
+        if let Some(Drag::Move { idx, .. } | Drag::Resize { idx, .. }) = &self.drag && let Some(s) = self.doc.shapes.get(*idx) {
             paint_preview(&painter, s, &to_screen, zoom, font);
         }
 
         // Selection outline
         if let Some(i) = self.selected && self.text.is_none() && let Some(s) = self.doc.shapes.get(i) {
             let b = s.bounds(font);
-            let r = Rect::from_min_max(to_screen(b.min), to_screen(b.max)).expand(4.0);
-            dashed_rect(&painter, r, Color32::from_rgb(90, 140, 255));
+            let r = Rect::from_min_max(to_screen(b.min), to_screen(b.max));
+            if matches!(s, Shape::Blur { .. }) {
+                // Flush with the blurred area, no extra outline.
+                if !matches!(self.drag, Some(Drag::Move { .. } | Drag::Resize { .. })) {
+                    marquee_rect(&painter, r);
+                }
+            } else {
+                dashed_rect(&painter, r.expand(4.0), Color32::from_rgb(90, 140, 255));
+            }
+            for h in s.handle_points() {
+                let hr = Rect::from_center_size(to_screen(h), Vec2::splat(8.0));
+                painter.rect_filled(hr, 1.0, Color32::WHITE);
+                painter.rect_stroke(hr, 1.0, Stroke::new(1.5, Color32::from_rgb(90, 140, 255)), StrokeKind::Inside);
+            }
         }
 
         // Crop overlay
@@ -629,10 +676,11 @@ impl Editor {
         let edit_rect = Rect::from_min_size(tl, size);
         dashed_rect(&painter, edit_rect.expand(3.0), Color32::from_rgb(90, 140, 255));
 
-        let enter = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter));
+        // `consume_key` ignores Shift, so leave Shift+Enter alone: the text box turns it into a new line.
+        let enter = ui.input_mut(|i| !i.modifiers.shift && i.consume_key(egui::Modifiers::NONE, Key::Enter));
         let esc = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
         let edit = egui::TextEdit::multiline(&mut t.text)
-            .font(annot_font(px * zoom))
+            .font(annot_font(font, px * zoom))
             .text_color(text_color)
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
@@ -653,6 +701,13 @@ impl Editor {
 pub fn dashed_rect(p: &egui::Painter, r: Rect, color: Color32) {
     let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
     p.extend(egui::Shape::dashed_line(&pts, Stroke::new(1.2, color), 5.0, 4.0));
+}
+
+/// One dashed frame whose dashes alternate black and white, visible on light and dark pictures.
+fn marquee_rect(p: &egui::Painter, r: Rect) {
+    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+    p.extend(egui::Shape::dashed_line(&pts, Stroke::new(1.5, Color32::from_black_alpha(220)), 5.0, 5.0));
+    p.extend(egui::Shape::dashed_line_with_offset(&pts, Stroke::new(1.5, Color32::WHITE), &[5.0], &[5.0], 5.0));
 }
 
 fn paint_arrow(p: &egui::Painter, a: Pos2, b: Pos2, style: &Style, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32) {
@@ -681,17 +736,17 @@ fn paint_preview(p: &egui::Painter, s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2,
             p.add(egui::Shape::line(pts.iter().map(|q| to_screen(*q)).collect(), stroke(style)));
         }
         Shape::Text { pos, text, style } => {
-            p.text(to_screen(*pos), egui::Align2::LEFT_TOP, text, annot_font(style.font_px() * zoom), style.color);
+            p.text(to_screen(*pos), egui::Align2::LEFT_TOP, text, annot_font(font, style.font_px() * zoom), style.color);
         }
         Shape::Callout { tip, pos, text, style } => {
             paint_arrow(p, *pos, *tip, style, to_screen, zoom);
             let r = doc::callout_text_rect(font, *pos, *tip, text, style);
-            p.text(to_screen(r.min), egui::Align2::LEFT_TOP, text, annot_font(style.font_px() * zoom), style.color);
+            p.text(to_screen(r.min), egui::Align2::LEFT_TOP, text, annot_font(font, style.font_px() * zoom), style.color);
         }
         Shape::Blur { a, b } => {
             let r = Rect::from_two_pos(to_screen(*a), to_screen(*b));
-            p.rect_filled(r, 0.0, Color32::from_white_alpha(40));
-            dashed_rect(p, r, Color32::WHITE);
+            p.rect_filled(r, 0.0, Color32::from_white_alpha(30));
+            marquee_rect(p, r);
         }
         Shape::Step { pos, n, style } => {
             let r = doc::step_radius(style) * zoom;
@@ -700,7 +755,7 @@ fn paint_preview(p: &egui::Painter, s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2,
             let text = n.to_string();
             let px = doc::step_font_px(style);
             let origin = doc::step_text_origin(font, px, *pos, &text);
-            p.text(to_screen(origin), egui::Align2::LEFT_TOP, text, annot_font(px * zoom), doc::step_text_color(style.color));
+            p.text(to_screen(origin), egui::Align2::LEFT_TOP, text, annot_font(font, px * zoom), doc::step_text_color(style.color));
         }
         Shape::Highlight { pts, style } => {
             // egui cannot multiply colours. Plain see-through colour comes close while

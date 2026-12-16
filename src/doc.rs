@@ -102,6 +102,59 @@ impl Shape {
         }
     }
 
+    /// Points that can be dragged to resize the shape: both ends of an arrow or line,
+    /// or the corners of a rectangle, oval or blur area (top-left, top-right, bottom-right,
+    /// bottom-left). Empty for every other shape, which can only be moved.
+    pub fn handle_points(&self) -> Vec<Pos2> {
+        match self {
+            Shape::Arrow { a, b, .. } | Shape::Line { a, b, .. } => vec![*a, *b],
+            Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } | Shape::Blur { a, b } => {
+                let r = rect_of(*a, *b);
+                vec![r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The handle closest to `p` within `tol`, if any.
+    pub fn handle_at(&self, p: Pos2, tol: f32) -> Option<usize> {
+        self.handle_points()
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (i, h.distance(p)))
+            .filter(|(_, d)| *d <= tol)
+            .min_by(|x, y| x.1.total_cmp(&y.1))
+            .map(|(i, _)| i)
+    }
+
+    /// A copy with handle `h` moved to `p`. A rectangle or oval keeps the opposite
+    /// corner fixed, and with `square` the result is a square or circle.
+    pub fn with_handle_moved(&self, h: usize, p: Pos2, square: bool) -> Shape {
+        let mut s = self.clone();
+        let pts = self.handle_points();
+        match &mut s {
+            Shape::Arrow { a, b, .. } | Shape::Line { a, b, .. } => match h {
+                0 => *a = p,
+                1 => *b = p,
+                _ => {}
+            },
+            Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } | Shape::Blur { a, b } if h < 4 => {
+                let fixed = pts[(h + 2) % 4];
+                let mut p = p;
+                if square {
+                    let d = p - fixed;
+                    let m = d.x.abs().max(d.y.abs());
+                    let sign = |v: f32| if v < 0.0 { -1.0 } else { 1.0 };
+                    p = fixed + vec2(m * sign(d.x), m * sign(d.y));
+                }
+                *a = fixed;
+                *b = p;
+            }
+            _ => {}
+        }
+        s
+    }
+
     /// Whether the point (in image pixels) touches this shape.
     pub fn hit(&self, p: Pos2, tol: f32, font: &FontVec) -> bool {
         match self {
@@ -270,6 +323,18 @@ impl Doc {
 }
 
 // ---------------------------------------------------------------- text
+
+/// How much bigger egui must draw this font so that a size of `px` matches the final
+/// picture. ab_glyph treats a size as the height from descender to ascender, egui
+/// treats it as the em size (`units_per_em`), which is smaller for most fonts.
+pub fn egui_size_factor(font: &FontVec) -> f32 {
+    let h = font.height_unscaled();
+    match font.units_per_em() {
+        Some(u) if u > 0.0 && h > 0.0 => u / h,
+        _ => 1.0,
+    }
+}
+
 
 pub fn measure_text(font: &FontVec, px: f32, text: &str) -> Vec2 {
     let sf = font.as_scaled(PxScale::from(px));
@@ -717,5 +782,43 @@ mod tests {
             // The ellipse top is slightly curved at x=100, so allow a bit more.
             assert!((ellipse_top - width).abs() < width * 0.15 + 0.3, "ellipse: {ellipse_top} px at width {width}");
         }
+    }
+
+    #[test]
+    fn resize_handles() {
+        let st = Style { color: Color32::RED, width: 4.0 };
+        let r = Shape::Rect { a: pos2(10.0, 10.0), b: pos2(50.0, 30.0), style: st };
+        assert_eq!(r.handle_points()[2], pos2(50.0, 30.0));
+        assert_eq!(r.handle_at(pos2(11.0, 9.0), 3.0), Some(0));
+        assert_eq!(r.handle_at(pos2(30.0, 20.0), 3.0), None);
+        // Dragging the top-left corner keeps the bottom-right one fixed.
+        let Shape::Rect { a, b, .. } = r.with_handle_moved(0, pos2(0.0, 0.0), false) else { panic!() };
+        assert_eq!(rect_of(a, b), Rect::from_min_max(pos2(0.0, 0.0), pos2(50.0, 30.0)));
+        // Square keeps the longer side and the drag direction.
+        let Shape::Ellipse { a, b, .. } =
+            (Shape::Ellipse { a: pos2(10.0, 10.0), b: pos2(50.0, 30.0), style: st }).with_handle_moved(2, pos2(70.0, 20.0), true)
+        else { panic!() };
+        assert_eq!(rect_of(a, b), Rect::from_min_max(pos2(10.0, 10.0), pos2(70.0, 70.0)));
+        // Dragging past the fixed corner flips the rectangle.
+        let Shape::Rect { a, b, .. } = r.with_handle_moved(2, pos2(0.0, 0.0), false) else { panic!() };
+        assert_eq!(rect_of(a, b), Rect::from_min_max(pos2(0.0, 0.0), pos2(10.0, 10.0)));
+        let l = Shape::Arrow { a: pos2(0.0, 0.0), b: pos2(10.0, 0.0), style: st };
+        let Shape::Arrow { a, b, .. } = l.with_handle_moved(1, pos2(5.0, 5.0), true) else { panic!() };
+        assert_eq!((a, b), (pos2(0.0, 0.0), pos2(5.0, 5.0)));
+        let bl = Shape::Blur { a: pos2(10.0, 10.0), b: pos2(50.0, 30.0) };
+        assert_eq!(bl.handle_points()[2], pos2(50.0, 30.0));
+        assert_eq!(bl.handle_at(pos2(11.0, 9.0), 3.0), Some(0));
+        let Shape::Blur { a, b } = bl.with_handle_moved(0, pos2(60.0, 50.0), false) else { panic!() };
+        assert_eq!((a, b), (pos2(50.0, 30.0), pos2(60.0, 50.0)));
+        let Shape::Blur { a, b } = bl.with_handle_moved(2, pos2(70.0, 20.0), true) else { panic!() };
+        assert_eq!(rect_of(a, b), Rect::from_min_max(pos2(10.0, 10.0), pos2(70.0, 70.0)));
+        assert!(Shape::Pen { pts: vec![], style: st }.handle_points().is_empty());
+    }
+
+    #[test]
+    fn egui_size_factor_is_sane() {
+        let (font, _) = load_font();
+        let f = egui_size_factor(&font);
+        assert!(f > 0.5 && f < 1.5, "{f}");
     }
 }
