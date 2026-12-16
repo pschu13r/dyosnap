@@ -63,6 +63,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="1.7.1" date="2026-12-16">
+      <description>
+        <p>Videos get their own save folder in Preferences &gt; Video (default Movies or ~/Videos), used by the video editor Save and by autosave; the checkbox is now called "Autosave movies".</p>
+      </description>
+    </release>
     <release version="1.7.0" date="2026-12-16">
       <description>
         <p>The editor gets resize handles for arrows, lines, rectangles, ellipses and blur, shows text at its final size and adds a new line on Shift+Enter; the automatic migration from LightSnap is removed.</p>
