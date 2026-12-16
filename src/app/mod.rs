@@ -90,6 +90,7 @@ pub enum DialogKind {
     OpenImage,
     SaveAs,
     SaveDir,
+    VideoDir,
     ExtraDir,
     EditorApp,
 }

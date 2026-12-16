@@ -257,7 +257,8 @@ impl DyoSnap {
                         self.save_video(false);
                     }
                 }
-                save.on_hover_text(format!("Save to {} ({})", short_path(&self.settings.save_dir), crate::settings::keys_text(false, "S")));
+                let save_to = if has_ed { &self.settings.save_dir } else { &self.settings.video_dir };
+                save.on_hover_text(format!("Save to {} ({})", short_path(save_to), crate::settings::keys_text(false, "S")));
 
                 // File name with its extension.
                 let ext = video_ext.clone().unwrap_or_else(|| self.settings.format.ext().to_string());
@@ -502,7 +503,7 @@ impl DyoSnap {
         }
         if self.recent_dirty {
             self.recent_dirty = false;
-            self.recent = recent_files(&self.settings.save_dir, 3);
+            self.recent = recent_snaps(&self.settings.save_dir, &self.settings.video_dir, 3);
         }
         let card_w = 560.0f32.min(rect.width() - 40.0);
         #[cfg(target_os = "linux")]

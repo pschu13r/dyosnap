@@ -54,13 +54,29 @@ pub(super) fn short_path(p: &Path) -> String {
 }
 
 pub(super) fn recent_files(dir: &Path, n: usize) -> Vec<PathBuf> {
+    scan_recent(dir, &["png", "jpg", "jpeg", "mp4", "mov"], n)
+}
+
+/// Newest snaps for the recent lists: pictures and videos from `save_dir`, plus videos from
+/// `video_dir` when that is a different folder.
+pub(super) fn recent_snaps(save_dir: &Path, video_dir: &Path, n: usize) -> Vec<PathBuf> {
+    let mut v = recent_files(save_dir, n);
+    if video_dir != save_dir {
+        v.extend(scan_recent(video_dir, &["mp4", "mov"], n));
+        v.sort_by_key(|p| std::cmp::Reverse(p.metadata().and_then(|m| m.modified()).ok()));
+        v.truncate(n);
+    }
+    v
+}
+
+fn scan_recent(dir: &Path, exts: &[&str], n: usize) -> Vec<PathBuf> {
     let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
     let mut v: Vec<(std::time::SystemTime, PathBuf)> = rd
         .filter_map(|e| e.ok())
         .filter_map(|e| {
             let p = e.path();
             let ext = p.extension()?.to_str()?.to_lowercase();
-            if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "mp4" | "mov") {
+            if !exts.contains(&ext.as_str()) {
                 return None;
             }
             Some((e.metadata().ok()?.modified().ok()?, p))
@@ -315,12 +331,12 @@ impl DyoSnap {
     /// Save or Copy in the video editor. Like in the picture editor, both finish the video:
     /// the editor closes once the file is written (see `close_video_after_save`).
     pub(super) fn save_video(&mut self, then_copy: bool) {
-        let dir = self.settings.save_dir.clone();
+        let dir = self.settings.video_dir.clone();
         self.save_video_to(then_copy, dir, true);
     }
 
     /// `close`: the person clicked Save or Copy, so the editor closes when it worked. Not for
-    /// the automatic save into Movies after a recording.
+    /// the automatic save into the video folder after a recording.
     pub(super) fn save_video_to(&mut self, then_copy: bool, dir: PathBuf, close: bool) {
         let Some(v) = &mut self.video else { return };
         if self.video_saving.is_some() {
@@ -330,7 +346,7 @@ impl DyoSnap {
         let fmt = self.settings.video_format;
         let src_ext = v.path.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_lowercase();
         let ext = video_save_ext(v, fmt);
-        if !v.is_trimmed() && dir == self.settings.save_dir
+        if !v.is_trimmed() && dir == self.settings.video_dir
             && let Some(saved) = v.saved.clone().filter(|p| p.extension().is_some_and(|e| e == ext.as_str()))
         {
             // Saved already: nothing to export, just copy and close.

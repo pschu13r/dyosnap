@@ -63,13 +63,13 @@ impl Tab {
         match self {
             Tab::General => vec2(WIN_W, 420.0),
             Tab::Screenshots => vec2(WIN_W, 640.0),
-            // 349 with the four rows of an MP4 (frame rate, quality, format, autosave). A row
+            // 349 plus one row (save folder) with the five rows of an MP4 (frame rate, quality, format, save folder, autosave). A row
             // more for the encoder note (Linux without x264), three for the GIF settings.
             // The test `video_tab_opens_at_its_fitted_height` checks these numbers.
             Tab::Video => {
                 let rows = usize::from(crate::platform::encoder_note().is_some())
                     + if s.video_format == VideoFormat::Gif { 3 } else { 0 };
-                vec2(WIN_W, 349.0 + rows as f32 * ROW_STEP)
+                vec2(WIN_W, 349.0 + (1 + rows) as f32 * ROW_STEP)
             }
             Tab::About => vec2(WIN_W, 400.0),
         }
@@ -112,6 +112,8 @@ pub struct PrefsOut {
     pub save_dir_changed: bool,
     /// Ask the app to show a folder picker for the save folder.
     pub pick_save_dir: bool,
+    /// Ask the app to show a folder picker for the video folder.
+    pub pick_video_dir: bool,
     /// Ask the app to show a folder picker for a new extra folder.
     pub pick_extra_dir: bool,
     /// Ask the app to show an app picker for the external editor.
@@ -666,8 +668,22 @@ impl Prefs {
                 out.changed |= ui.add(egui::Slider::new(&mut s.gif_size, 10..=100).show_value(false)).changed();
             });
         }
+        row(ui, "Save folder:", |ui| {
+            ui.allocate_ui_with_layout(vec2(CTRL_W, ROW_H), Layout::right_to_left(Align::Center), |ui| {
+                ui.set_width(CTRL_W);
+                if ui.button("Choose…").clicked() {
+                    out.pick_video_dir = true;
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                    icons::draw(ui.painter(), r, Icon::Folder, Color32::from_rgb(110, 170, 240));
+                    ui.add(egui::Label::new(egui::RichText::new(short_path(&s.video_dir)).color(TEXT)).truncate())
+                        .on_hover_text(s.video_dir.display().to_string());
+                });
+            });
+        });
         row(ui, "", |ui| {
-            out.changed |= ui.checkbox(&mut s.autosave_movies, "Autosave to \"Movies\" folder").changed();
+            out.changed |= ui.checkbox(&mut s.autosave_movies, "Autosave movies").changed();
         });
         separator(ui);
         self.shortcuts(ui, s, &video_actions(), out);

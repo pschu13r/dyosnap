@@ -128,6 +128,10 @@ impl DyoSnap {
             let d = rfd::AsyncFileDialog::new().set_directory(&self.settings.save_dir);
             self.spawn_dialog(ctx, DialogKind::SaveDir, d.pick_folder());
         }
+        if out.pick_video_dir {
+            let d = rfd::AsyncFileDialog::new().set_directory(&self.settings.video_dir);
+            self.spawn_dialog(ctx, DialogKind::VideoDir, d.pick_folder());
+        }
         if out.pick_extra_dir {
             let d = rfd::AsyncFileDialog::new().set_directory(&self.settings.save_dir);
             self.spawn_dialog(ctx, DialogKind::ExtraDir, d.pick_folder());

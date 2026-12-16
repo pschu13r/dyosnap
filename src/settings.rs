@@ -367,6 +367,8 @@ pub struct Settings {
     /// Colors of a GIF.
     pub gif_palette: GifQuality,
     pub autosave_movies: bool,
+    /// Where videos are saved: by autosave after a recording and by Save in the video editor.
+    pub video_dir: PathBuf,
     pub copy_path: bool,
     pub copy_image: bool,
     pub clip_format: ClipFormat,
@@ -390,8 +392,13 @@ impl Default for Settings {
         let base = dirs::picture_dir()
             .or_else(dirs::home_dir)
             .unwrap_or_else(std::env::temp_dir);
+        let save_dir = base.join("DyoSnap");
+        let video_dir = dirs::video_dir()
+            .or_else(|| dirs::home_dir().map(|h| h.join("Movies")))
+            .unwrap_or_else(|| save_dir.clone());
         Self {
-            save_dir: base.join("DyoSnap"),
+            video_dir,
+            save_dir,
             extra_dirs: Vec::new(),
             next_folder_id: 1,
             format: ImageFormat::Png,

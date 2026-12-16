@@ -66,7 +66,7 @@ pub(super) fn build_menu(recording: bool, st: &Settings) -> Vec<platform::MenuEn
             item("cancel", "Cancel Recording"),
         ];
     }
-    let files = recent_files(&st.save_dir, 10);
+    let files = recent_snaps(&st.save_dir, &st.video_dir, 10);
     let mut recent: Vec<MenuEntry> = files
         .iter()
         .map(|p| item(&format!("recent:{}", p.display()), p.file_name().and_then(|n| n.to_str()).unwrap_or("")))
@@ -525,6 +525,10 @@ impl DyoSnap {
                         self.recent_dirty = true;
                         self.tray_menu_dirty = true;
                     }
+                    DialogKind::VideoDir => {
+                        self.settings.video_dir = p;
+                        self.settings.save();
+                    }
                     DialogKind::ExtraDir => {
                         if self.settings.add_extra_dir(p) {
                             self.settings.save();
@@ -618,10 +622,8 @@ impl DyoSnap {
                     self.ed = None;
                     self.video = Some(v);
                     if self.settings.autosave_movies {
-                        let movies = dirs::video_dir()
-                            .or_else(|| dirs::home_dir().map(|h| h.join("Movies")))
-                            .unwrap_or_else(|| self.settings.save_dir.clone());
-                        self.save_video_to(false, movies, false);
+                        let dir = self.settings.video_dir.clone();
+                        self.save_video_to(false, dir, false);
                     }
                 }
                 Err(e) => self.toast(e, None),
