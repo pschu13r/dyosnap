@@ -30,7 +30,7 @@ pub fn draw(ui: &mut egui::Ui, icon: &mut Option<TextureHandle>) {
         ui.label(RichText::new("DyoSnap").font(FontId::new(22.0, FontFamily::Name("annot".into()))).color(TEXT));
         ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(DIM));
         ui.add_space(10.0);
-        ui.label(RichText::new("A lightweight, free and open-source app for screenshots and screen recordings.").color(TEXT));
+        ui.label(RichText::new("A lightweight, free and open-source app\nfor screenshots and screen recordings.").color(TEXT));
         ui.add_space(2.0);
         ui.label(RichText::new("Nothing is ever uploaded.").color(DIM));
         ui.add_space(14.0);
