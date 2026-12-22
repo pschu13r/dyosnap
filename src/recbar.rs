@@ -10,14 +10,20 @@
 
 use egui::{Pos2, Rect, Vec2, pos2, vec2};
 
-pub const BAR_H: f32 = 40.0;
+// The Mac's bar has the new design (app/capture/mac/bar.rs) and is larger than the Linux one.
+pub const BAR_H: f32 = if cfg!(target_os = "macos") { 52.0 } else { 40.0 };
 /// The collapsed bar.
-pub const PILL: Vec2 = vec2(80.0, 28.0);
+pub const PILL: Vec2 = if cfg!(target_os = "macos") { vec2(112.0, BAR_H) } else { vec2(80.0, 28.0) };
 /// The collapse button, and the gap before it.
 pub const COLLAPSE_W: f32 = 22.0;
 pub const COLLAPSE_GAP: f32 = 6.0;
 /// A full-screen recording collapses its bar after this many seconds.
 pub const AUTO_COLLAPSE_SECS: u64 = 3;
+/// Distance to the area the bar keeps.
+const GAP: f32 = 12.0;
+/// The least of it before the bar goes elsewhere. The Mac's taller bar moves closer first, so it
+/// stays below or above wherever the older one of 40 points did.
+const MIN_GAP: f32 = if cfg!(target_os = "macos") { 0.0 } else { GAP };
 /// Distance to the screen edge the bar keeps.
 const EDGE: f32 = 4.0;
 /// Where the bar of a full-screen recording sits: this far from the right and bottom edges
@@ -30,11 +36,21 @@ const DRAG_MIN: f32 = 3.0;
 
 /// The expanded bar: dot and timer, then the collapse button, Stop, Pause and Cancel.
 pub fn bar_size(can_pause: bool) -> Vec2 {
+    if cfg!(target_os = "macos") {
+        return vec2(if can_pause { 462.0 } else { 358.0 }, BAR_H);
+    }
     vec2(if can_pause { 256.0 } else { 214.0 } + COLLAPSE_W + COLLAPSE_GAP, BAR_H)
 }
 
 pub fn size(collapsed: bool, can_pause: bool) -> Vec2 {
     if collapsed { PILL } else { bar_size(can_pause) }
+}
+
+/// macOS: the size with a time of `chars` characters. "00:00" fits `size`; from an hour on the
+/// time is longer ("1:00:00"), and the bar grows with it.
+#[cfg(target_os = "macos")]
+pub fn size_for(collapsed: bool, can_pause: bool, chars: usize) -> Vec2 {
+    size(collapsed, can_pause) + vec2(chars.saturating_sub(5) as f32 * 10.0, 0.0)
 }
 
 /// Whether the recorded area is the whole screen.
@@ -66,14 +82,17 @@ pub fn initial_rect(area: Rect, screen: Rect, usable: Rect, can_pause: bool) -> 
     if is_full_screen(area, screen) {
         return clamp_to_screen(Rect::from_min_size(corner, size), usable);
     }
-    let mut pos = pos2(area.center().x - size.x / 2.0, area.max.y + 12.0);
-    if pos.y + size.y > usable.max.y - EDGE {
-        pos.y = area.min.y - size.y - 12.0;
-        if pos.y < usable.min.y + 30.0 {
-            pos.y = corner.y;
-        }
-    }
-    clamp_to_screen(Rect::from_min_size(pos, size), usable)
+    // Room for a gap between the area and the bar below it, and above it.
+    let below = usable.max.y - EDGE - size.y - area.max.y;
+    let above = area.min.y - size.y - (usable.min.y + 30.0);
+    let y = if below >= MIN_GAP {
+        area.max.y + below.min(GAP)
+    } else if above >= MIN_GAP {
+        area.min.y - size.y - above.min(GAP)
+    } else {
+        corner.y
+    };
+    clamp_to_screen(Rect::from_min_size(pos2(area.center().x - size.x / 2.0, y), size), usable)
 }
 
 /// The bar `cur` with another size (collapsing or expanding). The edge nearest to the
@@ -121,6 +140,38 @@ mod tests {
         // Nearly the whole screen: at the bottom, on screen.
         let tall = Rect::from_min_size(pos2(500.0, 10.0), vec2(400.0, 1060.0));
         assert!(screen().contains_rect(initial_rect(tall, screen(), usable_guess(screen()), false)));
+    }
+
+    /// The Mac's bar is 52 points high; below and above it needs no more room than the older one.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_gap_shrinks_before_the_bar_moves_away() {
+        let place = |top: f32, bottom: f32| {
+            let area = Rect::from_min_max(pos2(500.0, top), pos2(900.0, bottom));
+            let b = initial_rect(area, screen(), screen(), true);
+            assert!(!b.intersect(area).is_positive(), "{b:?} is in {area:?}");
+            b
+        };
+        // Below: with 56 points free, and no gap then.
+        assert_eq!(place(300.0, 1080.0 - 68.0).min.y, 1080.0 - 68.0 + 12.0);
+        assert_eq!(place(300.0, 1080.0 - 60.0).min.y, 1080.0 - 60.0 + 4.0);
+        assert_eq!(place(300.0, 1080.0 - 56.0).min.y, 1080.0 - 56.0);
+        // One point less: above.
+        assert_eq!(place(300.0, 1080.0 - 55.0).max.y, 300.0 - 12.0);
+        // Above: with 82 points free.
+        assert_eq!(place(100.0, 1070.0).max.y, 88.0);
+        assert_eq!(place(82.0, 1070.0).min.y, 30.0);
+        // One point less: at the bottom.
+        let area = Rect::from_min_max(pos2(500.0, 81.0), pos2(900.0, 1070.0));
+        assert_eq!(initial_rect(area, screen(), screen(), true).max.y, 1080.0 - 16.0);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_longer_time_widens_the_bar() {
+        assert_eq!(size_for(false, true, "59:59".len()), bar_size(true));
+        assert_eq!(size_for(false, true, "1:00:00".len()).x, bar_size(true).x + 20.0);
+        assert_eq!(size_for(true, true, "00:07".len()), PILL);
     }
 
     #[test]

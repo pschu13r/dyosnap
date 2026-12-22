@@ -4,6 +4,8 @@
 use super::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[cfg(target_os = "macos")]
+pub(super) mod mac;
 mod overlay;
 mod rec_session;
 mod select;
