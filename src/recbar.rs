@@ -82,17 +82,45 @@ pub fn initial_rect(area: Rect, screen: Rect, usable: Rect, can_pause: bool) -> 
     if is_full_screen(area, screen) {
         return clamp_to_screen(Rect::from_min_size(corner, size), usable);
     }
-    // Room for a gap between the area and the bar below it, and above it.
-    let below = usable.max.y - EDGE - size.y - area.max.y;
-    let above = area.min.y - size.y - (usable.min.y + 30.0);
-    let y = if below >= MIN_GAP {
-        area.max.y + below.min(GAP)
-    } else if above >= MIN_GAP {
-        area.min.y - size.y - above.min(GAP)
-    } else {
-        corner.y
-    };
+    let y = beside_y(area, usable, size.y).unwrap_or(corner.y);
     clamp_to_screen(Rect::from_min_size(pos2(area.center().x - size.x / 2.0, y), size), usable)
+}
+
+/// The top of a bar `h` high below the area, or above it; None without room for it there.
+fn beside_y(area: Rect, usable: Rect, h: f32) -> Option<f32> {
+    // Room for a gap between the area and the bar below it, and above it.
+    let below = usable.max.y - EDGE - h - area.max.y;
+    let above = area.min.y - h - (usable.min.y + 30.0);
+    if below >= MIN_GAP {
+        Some(area.max.y + below.min(GAP))
+    } else if above >= MIN_GAP {
+        Some(area.min.y - h - above.min(GAP))
+    } else {
+        None
+    }
+}
+
+/// macOS: the pill the bar starts as, where there is no room below or above the area and the
+/// Mac's wider bar would reach into it from the bottom right corner, while one of the older
+/// size would not. The pill in that corner is outside the area, so it is not recorded.
+#[cfg(target_os = "macos")]
+pub fn corner_pill(area: Rect, screen: Rect, usable: Rect, can_pause: bool) -> Option<Rect> {
+    let size = bar_size(can_pause);
+    if is_full_screen(area, screen) || beside_y(area, usable, size.y).is_some() {
+        return None;
+    }
+    let corner = |size: Vec2| Rect::from_min_size(usable.max - Vec2::splat(FULL_INSET) - size, size);
+    let older = vec2(if can_pause { 284.0 } else { 242.0 }, 40.0);
+    let reaches = |size: Vec2| corner(size).intersect(area).is_positive();
+    (reaches(size) && !reaches(older)).then(|| clamp_to_screen(corner(PILL), usable))
+}
+
+/// macOS: whether the bar `bar` sits closer below or above the area than usual, so that the
+/// shadow of its window would be recorded.
+#[cfg(target_os = "macos")]
+pub fn gap_shrunk(bar: Rect, area: Rect) -> bool {
+    let gap = (bar.min.y - area.max.y).max(area.min.y - bar.max.y);
+    (0.0..GAP - 0.5).contains(&gap)
 }
 
 /// The bar `cur` with another size (collapsing or expanding). The edge nearest to the
@@ -164,6 +192,40 @@ mod tests {
         // One point less: at the bottom.
         let area = Rect::from_min_max(pos2(500.0, 81.0), pos2(900.0, 1070.0));
         assert_eq!(initial_rect(area, screen(), screen(), true).max.y, 1080.0 - 16.0);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_tall_area_beside_the_corner_starts_with_the_pill() {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0));
+        let tall = |right: f32| Rect::from_min_max(pos2(0.0, 30.0), pos2(right, 890.0));
+        // The older bar would start at x 1140 (without pause: 1182), the new one at 962 (1066).
+        for (area, can_pause) in [(tall(1000.0), true), (tall(1100.0), false)] {
+            let pill = corner_pill(area, screen, screen, can_pause).expect("a pill");
+            assert_eq!((pill.size(), pill.max), (PILL, pos2(1424.0, 884.0)));
+            assert!(!pill.intersect(area).is_positive());
+        }
+        // Both clear of the area, or both in it: the bar starts as usual.
+        assert_eq!(corner_pill(tall(900.0), screen, screen, true), None);
+        assert_eq!(corner_pill(tall(1200.0), screen, screen, true), None);
+        // Room below, or the whole screen.
+        let low = Rect::from_min_max(pos2(0.0, 30.0), pos2(1000.0, 840.0));
+        assert_eq!(corner_pill(low, screen, screen, true), None);
+        assert_eq!(corner_pill(screen, screen, screen, true), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn only_a_shrunk_gap_loses_the_shadow() {
+        let shrunk = |top: f32, bottom: f32| {
+            let area = Rect::from_min_max(pos2(500.0, top), pos2(900.0, bottom));
+            gap_shrunk(initial_rect(area, screen(), screen(), true), area)
+        };
+        assert!(!shrunk(300.0, 700.5), "the whole gap below");
+        assert!(shrunk(300.0, 1080.0 - 60.0), "less below");
+        assert!(!shrunk(300.0, 1000.0), "the whole gap above");
+        assert!(shrunk(90.0, 1070.0), "less above");
+        assert!(!shrunk(40.0, 1070.0), "in the area");
     }
 
     #[cfg(target_os = "macos")]

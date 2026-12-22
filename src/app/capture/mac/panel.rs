@@ -11,6 +11,10 @@ const ROW_H: f32 = 52.0;
 const OPTIONS_H: f32 = 194.0;
 const NOTE_H: f32 = 34.0;
 const RADIUS: f32 = 26.0;
+/// How far from a handle of the area a drag still takes it (see `edges_near`).
+const GRAB: f32 = 8.0;
+/// Distance to the area where the panel goes below or above it.
+pub(super) const APART: f32 = 12.0;
 
 const DOT: Glyph = Glyph::filled("M0 5a5 5 0 1 0 10 0a5 5 0 1 0-10 0z", 10.0, 10.0);
 const DOWN: Glyph = Glyph::line("M2.500 4.500 6 8l3.500-3.500", 12.0, 12.0, 1.6);
@@ -40,12 +44,49 @@ pub(super) fn height(open: bool, has_ff: bool) -> f32 {
     }
 }
 
-/// Centred on the area, with the line of buttons in its middle; moved up or aside where that
-/// would leave the screen.
+/// Where the panel is relative to the area.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Side {
+    Over,
+    Below,
+    Above,
+}
+
+/// Whether `r` covers where one of the area's eight handles is grabbed.
+pub(super) fn covers_handle(r: Rect, area: Rect) -> bool {
+    let grab = |c: Pos2| Rect::from_center_size(c, Vec2::splat(2.0 * GRAB));
+    super::overlay::handle_points(area).into_iter().any(|c| r.intersect(grab(c)).is_positive())
+}
+
+/// Over the area, unless the closed panel would cover a handle there: then below it, or above
+/// it, where the screen has room. The options do not change the side.
+pub(super) fn side(area: Rect, full: Rect) -> Side {
+    if !covers_handle(at(area, full, ROW_H, Side::Over), area) {
+        Side::Over
+    } else if area.max.y + APART + ROW_H <= full.max.y - 4.0 {
+        Side::Below
+    } else if area.min.y - APART - ROW_H >= full.min.y + 4.0 {
+        Side::Above
+    } else {
+        Side::Over
+    }
+}
+
+/// Where the panel goes (see `side`). Over the area it is centred, with the line of buttons in
+/// its middle. It is moved up or aside where it would leave the screen.
 pub(super) fn place(area: Rect, full: Rect, height: f32) -> Rect {
+    at(area, full, height, side(area, full))
+}
+
+fn at(area: Rect, full: Rect, height: f32, side: Side) -> Rect {
     let keep = |v: f32, min: f32, max: f32| v.min(max).max(min);
     let x = keep(area.center().x - WIDTH / 2.0, full.min.x + 4.0, full.max.x - 4.0 - WIDTH);
-    let y = keep(area.center().y - ROW_H / 2.0, full.min.y + 4.0, full.max.y - 4.0 - height);
+    let y = match side {
+        Side::Over => area.center().y - ROW_H / 2.0,
+        Side::Below => area.max.y + APART,
+        Side::Above => area.min.y - APART - height,
+    };
+    let y = keep(y, full.min.y + 4.0, full.max.y - 4.0 - height);
     Rect::from_min_size(pos2(x, y), vec2(WIDTH, height))
 }
 
@@ -103,13 +144,16 @@ fn rows(ui: &mut Ui, look: &Look, si: usize, panel: Rect, s: &mut Settings, devi
     y += 5.0;
 
     name(y, "Frame rate");
-    let fps = [10, 15, 24, 30, 60].map(|f| (f, format!("{f} frames per second")));
-    changed |= choice(ui, look, ("fps", si), y, right, &fps, &mut s.fps, has_ff);
+    let fps_name = |f| format!("{f} frames per second");
+    let fps = [10, 15, 24, 30, 60].map(|f| (f, fps_name(f)));
+    let saved = fps_name(s.fps);
+    changed |= choice(ui, look, ("fps", si), y, right, &fps, &mut s.fps, saved, has_ff);
     y += 34.0;
 
     name(y, "Quality");
     let qualities = [Quality::High, Quality::Medium, Quality::Low].map(|q| (q, q.short_label().to_string()));
-    changed |= choice(ui, look, ("quality", si), y, right, &qualities, &mut s.quality, has_ff);
+    let saved = s.quality.short_label().to_string();
+    changed |= choice(ui, look, ("quality", si), y, right, &qualities, &mut s.quality, saved, has_ff);
     y += 34.0;
 
     name(y, "Audio input");
@@ -120,7 +164,8 @@ fn rows(ui: &mut Ui, look: &Look, si: usize, panel: Rect, s: &mut Settings, devi
     } else {
         inputs.push((Some("Default".to_string()), "Default microphone".to_string()));
     }
-    changed |= choice(ui, look, ("audio", si), y, right, &inputs, &mut s.audio, true);
+    let saved = s.audio.clone().unwrap_or_else(|| NO_AUDIO.to_string());
+    changed |= choice(ui, look, ("audio", si), y, right, &inputs, &mut s.audio, saved, true);
     y += 34.0 + 4.0;
 
     line(y);
@@ -144,7 +189,8 @@ fn rows(ui: &mut Ui, look: &Look, si: usize, panel: Rect, s: &mut Settings, devi
 }
 
 /// The value at the right of a row, with a menu of `choices`; true when another was chosen.
-/// `label` of the row is at the left, so a long value (a device) is cut short.
+/// `label` of the row is at the left, so a long value (a device) is cut short. `saved` names a
+/// value that is not among the choices.
 #[allow(clippy::too_many_arguments)]
 fn choice<T: Clone + PartialEq>(
     ui: &mut Ui,
@@ -154,13 +200,14 @@ fn choice<T: Clone + PartialEq>(
     right: f32,
     choices: &[(T, String)],
     value: &mut T,
+    saved: String,
     enabled: bool,
 ) -> bool {
     let painter = ui.painter().clone();
     let strong = font(13.0, 510);
     // A device that is gone is still the setting: it shows its name.
     let shown = choices.iter().find(|(v, _)| v == value).map(|(_, t)| t.clone());
-    let shown = shown.unwrap_or_else(|| "Unavailable".to_string());
+    let shown = shown.unwrap_or(saved);
     let text = elided(&painter, &shown, &strong, 150.0);
     let galley = painter.layout_no_wrap(text, strong.clone(), Color32::WHITE);
     let width = galley.size().x + 7.0 + 9.0;
@@ -207,5 +254,34 @@ mod tests {
         for has_ff in [true, false] {
             assert!(full.contains_rect(place(corner, full, height(true, has_ff))));
         }
+    }
+
+    #[test]
+    fn the_panel_leaves_the_handles_of_a_small_area_free() {
+        let full = Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0));
+        let area = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(pos2(x, y), vec2(w, h));
+        // Wide and high enough: it stays over the area.
+        assert_eq!(side(area(500.0, 300.0, 304.0, 68.0), full), Side::Over);
+        // Too low or too narrow: below.
+        for a in [area(500.0, 300.0, 600.0, 60.0), area(500.0, 300.0, 300.0, 300.0), area(500.0, 300.0, 40.0, 40.0)] {
+            for h in [height(false, true), height(true, true)] {
+                let p = place(a, full, h);
+                assert_eq!((side(a, full), p.min.y), (Side::Below, a.max.y + 12.0), "{a:?}");
+                assert!(!covers_handle(p, a));
+            }
+        }
+        // No room below: above, and the options grow upwards.
+        let low = area(500.0, 800.0, 200.0, 80.0);
+        for h in [height(false, true), height(true, true)] {
+            assert_eq!(place(low, full, h).max.y, 800.0 - 12.0);
+        }
+        // Room below for the closed panel only: the options do not send it above.
+        let near = area(500.0, 700.0, 200.0, 100.0);
+        assert_eq!(place(near, full, height(false, true)).min.y, 812.0);
+        assert_eq!(place(near, full, height(true, true)).max.y, 896.0);
+        // Neither: over the area, as before.
+        let tall = area(500.0, 20.0, 200.0, 860.0);
+        assert_eq!(side(tall, full), Side::Over);
+        assert_eq!(place(tall, full, height(false, true)).center(), tall.center());
     }
 }

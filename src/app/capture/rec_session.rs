@@ -38,6 +38,9 @@ pub(in crate::app) struct RecState {
     /// macOS: how long the time in the bar is, which its width follows.
     #[cfg(target_os = "macos")]
     pub(in crate::app) bar_chars: usize,
+    /// macOS: the bar's window has no shadow, which would be recorded (see `recbar`).
+    #[cfg(target_os = "macos")]
+    pub(in crate::app) bar_flat: bool,
     /// A full-screen recording collapses its bar at this time, unless the mouse is on it.
     pub(in crate::app) bar_collapse_at: Option<Instant>,
     /// Linux: the red frame around the area (KDE, Sway, Hyprland, COSMIC; not GNOME).
@@ -133,6 +136,8 @@ impl DyoSnap {
                     bar_collapsed: false,
                     #[cfg(target_os = "macos")]
                     bar_chars: 5,
+                    #[cfg(target_os = "macos")]
+                    bar_flat: false,
                     bar_collapse_at: recbar::is_full_screen(rect, screen_bounds)
                         .then(|| Instant::now() + Duration::from_secs(recbar::AUTO_COLLAPSE_SECS)),
                     #[cfg(target_os = "linux")]
@@ -196,7 +201,21 @@ impl DyoSnap {
         let r = self.recording.as_mut()?;
         if r.bar_pos.is_none() {
             // Clear of the Dock and the menu bar, wherever they are.
-            let at = recbar::initial_rect(rect, screen, platform::visible_frame(screen), can_pause);
+            let usable = platform::visible_frame(screen);
+            let at = recbar::initial_rect(rect, screen, usable, can_pause);
+            // The Mac's wider bar starts as a pill where only that keeps it out of the area.
+            #[cfg(target_os = "macos")]
+            let at = match recbar::corner_pill(rect, screen, usable, can_pause) {
+                Some(pill) => {
+                    r.bar_collapsed = true;
+                    pill
+                }
+                None => at,
+            };
+            #[cfg(target_os = "macos")]
+            {
+                r.bar_flat = recbar::gap_shrunk(at, rect);
+            }
             r.bar_pos = Some(at.min);
             r.bar_seen = Some(at);
         }
@@ -236,6 +255,8 @@ impl DyoSnap {
             .with_resizable(false)
             .with_taskbar(false)
             .with_active(false);
+        #[cfg(target_os = "macos")]
+        let builder = if r.bar_flat { builder.with_has_shadow(false) } else { builder };
         let dot_color = if paused { Color32::from_rgb(255, 170, 0) } else { RED };
         let (act, seen, toggle) = crate::show_immediate(ctx, ViewportId::from_hash_of("dyosnap_recbar"), builder, |ui, _| {
             let ctx = ui.ctx().clone();

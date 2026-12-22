@@ -120,6 +120,22 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
         let pill_w = digits_width(painter, &size, &number) + 26.0;
         let width = pill_w + 8.0 + 32.0;
         let mut group = Rect::from_min_size(pos2(lr.max.x - 16.0 - width, lr.min.y + 16.0), vec2(width, 32.0));
+        // The panel left a small area to keep its handles free: these must not cover them
+        // instead. They go to the other side of the area.
+        let side = panel::side(lr, full);
+        if side != panel::Side::Over && panel::covers_handle(group, lr) {
+            let y = match side {
+                panel::Side::Below => {
+                    let above = lr.min.y - panel::APART - 32.0;
+                    if above >= full.min.y + 4.0 { above } else { panel_rect.max.y + 8.0 }
+                }
+                _ => {
+                    let below = lr.max.y + panel::APART;
+                    if below + 32.0 <= full.max.y - 4.0 { below } else { panel_rect.min.y - 8.0 - 32.0 }
+                }
+            };
+            group = Rect::from_min_size(pos2(lr.center().x - width / 2.0, y), group.size());
+        }
         if group.intersects(panel_rect.expand(6.0)) {
             let above = panel_rect.min.y - 8.0 - 32.0;
             let y = if above >= full.min.y + 4.0 { above } else { panel_rect.max.y + 8.0 };
@@ -246,9 +262,14 @@ fn dim_around(painter: &egui::Painter, full: Rect, lr: Rect) {
     }
 }
 
+/// The middles of the eight handles of an area.
+pub(super) fn handle_points(r: Rect) -> [Pos2; 8] {
+    [r.left_top(), r.right_top(), r.left_bottom(), r.right_bottom(), r.center_top(), r.center_bottom(), r.left_center(), r.right_center()]
+}
+
 /// The eight round handles of a recording's area.
 fn handles(painter: &egui::Painter, lr: Rect) {
-    for c in [lr.left_top(), lr.right_top(), lr.left_bottom(), lr.right_bottom(), lr.center_top(), lr.center_bottom(), lr.left_center(), lr.right_center()] {
+    for c in handle_points(lr) {
         drop_shadow(painter, Rect::from_center_size(c, vec2(12.0, 12.0)), 6.0, 1, 4, black(0.4));
         painter.circle_filled(c, 6.0, Color32::WHITE);
         painter.circle_stroke(c, 6.0, Stroke::new(0.5, black(0.4)));
