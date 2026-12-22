@@ -97,12 +97,43 @@ pub struct Editor {
     pub pan: Vec2,
     /// Set while the base picture is still the one in `latest-capture.png` (see `app/last_edit.rs`).
     latest_base: Option<std::sync::Weak<image::RgbaImage>>,
-    /// Set with native bars: a flat colour around the picture, and a zoomed picture
-    /// goes on under the bars instead of stopping at the canvas.
-    pub backdrop: Option<Color32>,
+    /// Set by the new editor; `None` is the older look with a margin and a checkerboard.
+    pub stage: Option<Stage>,
 }
 
 const MAX_UNDO: usize = 40;
+
+/// The bar above and the strip below the picture in the new editor, in points.
+pub const TOP_BAR_H: f32 = 60.0;
+pub const BOTTOM_STRIP_H: f32 = 64.0;
+/// The smallest editor window: the bars fit its width, the menus its height.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Linux keeps its window for now
+pub const MIN_WINDOW: Vec2 = vec2(772.0, 360.0);
+/// How much of the screen's width and height a new editor window takes at most.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Linux keeps its window for now
+const SCREEN_SHARE: f32 = 0.75;
+
+/// The canvas of the new editor: the picture flush in its area on a flat stage.
+#[derive(Clone, Copy)]
+pub struct Stage {
+    pub color: Color32,
+    /// Screen pixels per point: a picture is never shown larger than one pixel per pixel.
+    pub screen_ppp: f32,
+}
+
+/// The editor window for a picture of `natural` points on a screen with `screen` points
+/// free: its size, and whether the picture fills the space between the bars exactly, so
+/// that resizing can keep its shape.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Linux keeps its window for now
+pub fn window_for(natural: Vec2, screen: Vec2) -> (Vec2, bool) {
+    let bars = TOP_BAR_H + BOTTOM_STRIP_H;
+    let max = screen * SCREEN_SHARE - vec2(0.0, bars);
+    let k = (max.x / natural.x).min(max.y / natural.y).min(1.0);
+    let pic = (natural * k).round();
+    let size = vec2(pic.x.max(MIN_WINDOW.x), (pic.y + bars).max(MIN_WINDOW.y));
+    let flush = (size.x - pic.x).abs() < 1.0 && (size.y - bars - pic.y).abs() < 1.0;
+    (size, flush)
+}
 
 impl Editor {
     /// Drops the picture on the graphics card; the next frame sends it again.
@@ -134,7 +165,7 @@ impl Editor {
             view_zoom: 1.0,
             pan: Vec2::ZERO,
             latest_base: None,
-            backdrop: None,
+            stage: None,
         }
     }
 
@@ -309,20 +340,20 @@ impl Editor {
     /// Draws the canvas and handles drawing with the current tool.
     pub fn canvas(&mut self, ui: &mut Ui, tool: Tool, style: Style, font: &FontVec, checker: &TextureHandle) {
         let rect = ui.max_rect();
-        let painter = if let Some(c) = self.backdrop {
-            let painter = ui.ctx().layer_painter(ui.layer_id());
-            painter.rect_filled(painter.clip_rect(), 0.0, c);
-            painter
-        } else {
-            let painter = ui.painter_at(rect);
-            painter.image(
-                checker.id(),
-                rect,
-                Rect::from_min_max(pos2(0.0, 0.0), pos2(rect.width() / 16.0, rect.height() / 16.0)),
-                Color32::WHITE,
-            );
-            painter
-        };
+        let painter = ui.painter_at(rect);
+        match self.stage {
+            Some(stage) => {
+                painter.rect_filled(rect, 0.0, stage.color);
+            }
+            None => {
+                painter.image(
+                    checker.id(),
+                    rect,
+                    Rect::from_min_max(pos2(0.0, 0.0), pos2(rect.width() / 16.0, rect.height() / 16.0)),
+                    Color32::WHITE,
+                );
+            }
+        }
 
         if self.tex_dirty {
             self.tex_dirty = false;
@@ -339,10 +370,17 @@ impl Editor {
         }
 
         let size = self.doc.size();
-        let margin = 24.0;
+        let margin = if self.stage.is_some() { 0.0 } else { 24.0 };
         let avail = (rect.size() - vec2(margin, margin) * 2.0).max(vec2(50.0, 50.0));
         // Big pictures shrink to fit the window; small ones show at their real size.
-        let fit = (avail.x / size.x).min(avail.y / size.y).min(1.0 / self.ppp);
+        let real = 1.0 / self.stage.map_or(self.ppp, |s| self.ppp.max(s.screen_ppp));
+        let (fx, fy) = (avail.x / size.x, avail.y / size.y);
+        let mut fit = fx.min(fy).min(real);
+        // A window made for the picture is whole points: cover the rounding, so no thin
+        // line of the stage shows beside it.
+        if self.stage.is_some() && fit < real && (fx - fy).abs() * size.max_elem() < 1.5 {
+            fit = fx.max(fy).min(real);
+        }
 
         // Pinch to zoom (or ⌘ + scroll) around the pointer; two-finger scroll moves the picture.
         if let Some(hover) = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p)) {
@@ -373,12 +411,15 @@ impl Editor {
         let img_rect = Rect::from_min_size(origin, size * zoom);
 
         // Drop shadow and picture.
-        painter.rect_filled(img_rect.translate(vec2(0.0, 3.0)).expand(2.0), 2.0, Color32::from_black_alpha(70));
+        if self.stage.is_none() {
+            painter.rect_filled(img_rect.translate(vec2(0.0, 3.0)).expand(2.0), 2.0, Color32::from_black_alpha(70));
+        }
         if let Some(t) = &self.tex {
             painter.image(t.id(), img_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
 
-        let resp = ui.interact(rect, Id::new("canvas"), Sense::click_and_drag());
+        // Not a stop for Tab: there is nothing to do on the picture with the keyboard alone.
+        let resp = ui.interact(rect, Id::new("canvas"), Sense::CLICK | Sense::DRAG);
         let hover_img = resp.hover_pos().map(to_img);
         let tol = 6.0 / zoom;
         let hit = |p: Pos2, doc: &Doc| -> Option<usize> {
@@ -630,13 +671,18 @@ impl Editor {
                 }
             }
             painter.rect_stroke(cr, 0.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Outside);
-            painter.text(
-                cr.left_top() + vec2(4.0, -4.0),
-                egui::Align2::LEFT_BOTTOM,
+            // Above the frame, or inside it when there is no room above. On its own dark
+            // ground, so it can be read on the stage and on the picture.
+            let label = painter.layout_no_wrap(
                 format!("{} × {}", c.width().round(), c.height().round()),
                 FontId::proportional(12.0),
                 Color32::WHITE,
             );
+            let size = label.size() + vec2(8.0, 4.0);
+            let above = cr.min.y - rect.min.y >= size.y + 4.0;
+            let at = pos2(cr.min.x, if above { cr.min.y - size.y - 4.0 } else { cr.min.y + 4.0 });
+            painter.rect_filled(Rect::from_min_size(at, size), 4.0, Color32::from_black_alpha(170));
+            painter.galley(at + vec2(4.0, 2.0), label, Color32::WHITE);
             if self.drag.is_none() {
                 let bar = Rect::from_center_size(
                     pos2(cr.center().x, (cr.max.y + 22.0).min(rect.max.y - 18.0)),
@@ -676,6 +722,8 @@ impl Editor {
         let px = t.style.font_px();
         let measure = doc::measure_text(font, px, if t.text.is_empty() { "M" } else { &t.text });
         let painter = ui.painter().clone();
+        // Tab would move the keyboard to a button while the text stays open.
+        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab));
         let mut text_pos = t.pos;
         if let Some(tip) = t.tip {
             paint_arrow(&painter, t.pos, tip, &t.style, to_screen, zoom);
@@ -697,6 +745,7 @@ impl Editor {
             .margin(egui::Margin::ZERO)
             .desired_rows(1)
             .desired_width(size.x)
+            .lock_focus(true)
             .id(Id::new("annot_text"));
         let r = ui.put(edit_rect, edit);
         if t.focus {
@@ -781,5 +830,37 @@ fn paint_preview(p: &egui::Painter, s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2,
                 p.add(egui::Shape::line(pts, st));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREEN: Vec2 = vec2(1512.0, 944.0);
+
+    #[test]
+    fn a_picture_that_fits_is_shown_at_its_size() {
+        let (size, flush) = window_for(vec2(900.0, 500.0), SCREEN);
+        assert_eq!(size, vec2(900.0, 624.0));
+        assert!(flush);
+    }
+
+    #[test]
+    fn a_big_picture_takes_three_quarters_of_the_screen() {
+        let (size, flush) = window_for(vec2(3024.0, 1964.0), SCREEN);
+        assert!(flush);
+        assert!(size.x <= SCREEN.x * 0.75 + 0.5 && size.y <= SCREEN.y * 0.75 + 0.5, "{size:?}");
+        let shape = (size.y - TOP_BAR_H - BOTTOM_STRIP_H) / size.x;
+        assert!((shape - 1964.0 / 3024.0).abs() < 0.002, "{size:?}");
+    }
+
+    #[test]
+    fn small_tall_and_wide_pictures_get_the_smallest_window() {
+        assert_eq!(window_for(vec2(200.0, 120.0), SCREEN), (MIN_WINDOW, false));
+        let (tall, flush) = window_for(vec2(400.0, 3000.0), SCREEN);
+        assert_eq!((tall, flush), (vec2(772.0, 708.0), false));
+        let (wide, flush) = window_for(vec2(3000.0, 150.0), SCREEN);
+        assert_eq!((wide, flush), (vec2(1134.0, 360.0), false));
     }
 }

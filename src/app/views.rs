@@ -317,6 +317,36 @@ impl DyoSnap {
         action
     }
 
+    /// The short note at the bottom of `rect`.
+    pub(super) fn draw_toast(&mut self, ui: &mut Ui, rect: Rect, family: egui::FontFamily) {
+        if let Some(t) = &self.toast {
+            let galley = ui.painter().layout_no_wrap(t.text.clone(), FontId::new(14.0, family.clone()), Color32::WHITE);
+            let mut size = galley.size() + vec2(28.0, 16.0);
+            let btn_w = t.action.as_ref().map_or(0.0, |a| {
+                let w = ui.painter().layout_no_wrap(a.label.into(), FontId::new(13.0, family.clone()), Color32::WHITE).size().x;
+                w + 20.0
+            });
+            // The button sits under the text.
+            if btn_w > 0.0 {
+                size.y += 24.0 + 8.0;
+            }
+            let r = Rect::from_center_size(pos2(rect.center().x, rect.max.y - 34.0 - (size.y - 36.0).max(0.0) / 2.0), size);
+            ui.painter().rect_filled(r, 8.0, Color32::from_black_alpha(215));
+            ui.painter().galley(r.min + vec2(14.0, 8.0), galley, Color32::WHITE);
+            if let Some(p) = t.path.clone()
+                && ui.interact(r, Id::new("toast"), Sense::click()).on_hover_text(format!("Show in {}", platform::FILE_MANAGER)).clicked()
+            {
+                platform::reveal_path(&p);
+            }
+            if let Some(a) = &t.action {
+                let b = Rect::from_center_size(pos2(r.center().x, r.max.y - 8.0 - 12.0), vec2(btn_w, 24.0));
+                if ui.put(b, egui::Button::new(a.label)).clicked() {
+                    (a.run)();
+                }
+            }
+        }
+    }
+
     pub(super) fn more_menu(&mut self, ui: &mut Ui) -> Option<Action> {
         let mut action = None;
         if self.ed.is_some() && ui.button("Save As…").clicked() {
@@ -809,7 +839,10 @@ impl DyoSnap {
             return;
         }
         let editing_text = self.ed.as_ref().is_some_and(|e| e.is_editing_text());
-        let typing = ctx.egui_wants_keyboard_input() || editing_text;
+        // In the new editor the keyboard can rest on a button (Tab); only a text field
+        // takes the letters then.
+        let field = if cfg!(target_os = "macos") { ctx.text_edit_focused() } else { ctx.egui_wants_keyboard_input() };
+        let typing = field || editing_text;
         let (undo, redo, save, copy, del, esc) = ctx.input_mut(|i| {
             let redo = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
             let undo = i.consume_key(Modifiers::COMMAND, Key::Z);

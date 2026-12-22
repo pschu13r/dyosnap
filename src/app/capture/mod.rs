@@ -351,7 +351,7 @@ impl DyoSnap {
         }
         // Every capture goes straight to the clipboard, ready to paste. Also when saving
         // into an extra folder failed: then the picture is not lost.
-        self.copy_file_to_clipboard(&path, saved.as_deref());
+        let copied = self.copy_file_to_clipboard(&path, saved.as_deref());
         if let Some(dir) = target {
             match (saved, save_error) {
                 (Some(dest), _) => {
@@ -374,6 +374,11 @@ impl DyoSnap {
                             ed.saved_name = name;
                         }
                         self.set_editor(ctx, ed);
+                        self.note_clipboard(match (copied, self.settings.copy_image) {
+                            (false, _) => OnClipboard::Nothing,
+                            (true, true) => OnClipboard::Picture,
+                            (true, false) => OnClipboard::Path,
+                        });
                     }
                     Err(e) => self.toast(format!("Could not read the capture: {e}"), None),
                 }

@@ -9,6 +9,11 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSString, NSURL};
 use std::path::Path;
 
+/// Goes up whenever anyone puts something on the clipboard.
+pub fn clipboard_change_count() -> i64 {
+    objc2::rc::autoreleasepool(|_| NSPasteboard::generalPasteboard().changeCount() as i64)
+}
+
 /// Copies plain text to the clipboard.
 pub fn copy_text(text: &str) {
     objc2::rc::autoreleasepool(|_| {

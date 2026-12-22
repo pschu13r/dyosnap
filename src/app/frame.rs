@@ -89,7 +89,7 @@ impl eframe::App for DyoSnap {
             self.hide_window(ctx);
         }
         #[cfg(target_os = "macos")]
-        self.sync_mac_bar(ctx, _frame);
+        self.sync_editor_window(_frame);
 
         // Linux: nothing wants the window any more (see `hide_window`): close it. Not in the
         // frame that ended a selection, but in the next one: the extra windows of the selection
@@ -319,32 +319,24 @@ impl eframe::App for DyoSnap {
         let out = self.prefs.show(&ctx, &mut self.settings);
         self.handle_prefs_out(&ctx, out);
 
-        #[cfg(target_os = "macos")]
-        let native_bars = self.ed.is_some() && self.mac_bar.is_some();
-        #[cfg(not(target_os = "macos"))]
-        let native_bars = false;
-        if let Some(e) = &mut self.ed {
-            e.backdrop = None;
-        }
-        // The native bars lie over these two empty panels.
-        #[cfg(target_os = "macos")]
-        if native_bars {
-            let dark = platform::EditorBar::system_is_dark();
+        // The picture editor's new look is used on macOS only; Linux keeps the older bars.
+        let editor = cfg!(target_os = "macos") && self.ed.is_some();
+        let mut title_double_click = false;
+        if editor {
+            #[cfg(target_os = "macos")]
+            let dark = platform::system_is_dark();
+            #[cfg(not(target_os = "macos"))]
+            let dark = ctx.system_theme() != Some(egui::Theme::Light);
+            let look = self.begin_editor_style(ui, dark);
+            egui::CentralPanel::no_frame().show(ui, |ui| {
+                let out = self.editor_view(ui, look);
+                action = out.action.or(action);
+                title_double_click = out.title_double_click;
+            });
+        } else {
             if let Some(e) = &mut self.ed {
-                e.backdrop = Some(if dark { STAGE_DARK } else { STAGE_LIGHT });
+                e.stage = None;
             }
-            egui::Panel::top("mac_top")
-                .exact_size(platform::TOP_BAR_H)
-                .frame(Frame::NONE)
-                .show_separator_line(false)
-                .show(ui, |_| {});
-            egui::Panel::bottom("mac_bottom")
-                .exact_size(platform::BOTTOM_STRIP_H)
-                .frame(Frame::NONE)
-                .show_separator_line(false)
-                .show(ui, |_| {});
-        }
-        if !native_bars {
             egui::Panel::top("top")
                 .exact_size(40.0)
                 .frame(Frame::new().fill(BAR).stroke(Stroke::new(1.0, EDGE)))
@@ -363,48 +355,21 @@ impl eframe::App for DyoSnap {
                         self.bottom_bar(ui);
                     }
                 });
-        }
-        egui::CentralPanel::no_frame().show(ui, |ui| {
-            let font = self.font.clone();
-            let style = self.style();
-            let tool = self.tool;
-            if self.video.is_some() {
-                self.video_view(ui);
-            } else if let (Some(ed), Some(ch)) = (&mut self.ed, &self.checker) {
-                ed.canvas(ui, tool, style, &font, ch);
-            } else if let Some(a) = self.home(ui) {
-                action = Some(a);
-            }
+            egui::CentralPanel::no_frame().show(ui, |ui| {
+                let font = self.font.clone();
+                let style = self.style();
+                let tool = self.tool;
+                if self.video.is_some() {
+                    self.video_view(ui);
+                } else if let (Some(ed), Some(ch)) = (&mut self.ed, &self.checker) {
+                    ed.canvas(ui, tool, style, &font, ch);
+                } else if let Some(a) = self.home(ui) {
+                    action = Some(a);
+                }
 
-            // Toast
-            if let Some(t) = &self.toast {
-                let rect = ui.max_rect();
-                let galley = ui.painter().layout_no_wrap(t.text.clone(), FontId::proportional(14.0), Color32::WHITE);
-                let mut size = galley.size() + vec2(28.0, 16.0);
-                let btn_w = t.action.as_ref().map_or(0.0, |a| {
-                    let w = ui.painter().layout_no_wrap(a.label.into(), FontId::proportional(13.0), Color32::WHITE).size().x;
-                    w + 20.0
-                });
-                // The button sits under the text.
-                if btn_w > 0.0 {
-                    size.y += 24.0 + 8.0;
-                }
-                let r = Rect::from_center_size(pos2(rect.center().x, rect.max.y - 34.0 - (size.y - 36.0).max(0.0) / 2.0), size);
-                ui.painter().rect_filled(r, 8.0, Color32::from_black_alpha(215));
-                ui.painter().galley(r.min + vec2(14.0, 8.0), galley, Color32::WHITE);
-                if let Some(p) = t.path.clone()
-                    && ui.interact(r, Id::new("toast"), Sense::click()).on_hover_text(format!("Show in {}", platform::FILE_MANAGER)).clicked()
-                {
-                    platform::reveal_path(&p);
-                }
-                if let Some(a) = &t.action {
-                    let b = Rect::from_center_size(pos2(r.center().x, r.max.y - 8.0 - 12.0), vec2(btn_w, 24.0));
-                    if ui.put(b, egui::Button::new(a.label)).clicked() {
-                        (a.run)();
-                    }
-                }
-            }
-        });
+                self.draw_toast(ui, ui.max_rect(), egui::FontFamily::Proportional);
+            });
+        }
 
         self.permission_prompt(&ctx);
 
@@ -429,9 +394,19 @@ impl eframe::App for DyoSnap {
         if let Some(a) = action {
             self.run_action(&ctx, a);
         }
-        // Again after this frame's changes, so the bars are there before the window shows.
+        if editor {
+            self.end_editor_style(&ctx);
+        }
+        // Again after this frame's changes, so the window has its shape before it shows.
         #[cfg(target_os = "macos")]
-        self.sync_mac_bar(&ctx, _frame);
+        {
+            self.sync_editor_window(_frame);
+            if title_double_click && let Some(w) = &self.mac_window {
+                platform::title_bar_double_click(w);
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = title_double_click;
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

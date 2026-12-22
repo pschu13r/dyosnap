@@ -10,7 +10,9 @@
 //!   `capture::overlay` (the selection overlay, loupe, crosshair), `capture::rec_session`
 //!   (a running recording and its bar)
 //! - `files`: opening, saving and copying pictures and videos
-//! - `views`: the bars, the start page, the video view and shared widgets
+//! - `editor_view`: the picture editor's new look (`editor_style` its colours and fonts,
+//!   `vector_icons` its icons)
+//! - `views`: the older bars, the start page, the video view and shared widgets
 
 use crate::platform::{self, CaptureKind};
 use crate::doc::Style;
@@ -33,6 +35,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 mod capture;
+mod editor_style;
+mod editor_view;
 mod events;
 mod files;
 mod frame;
@@ -40,10 +44,12 @@ mod last_edit;
 #[cfg(target_os = "linux")]
 mod linux;
 mod theme;
+mod vector_icons;
 mod views;
 mod window;
 
 use capture::*;
+use editor_style::*;
 use events::*;
 use files::*;
 use theme::*;
@@ -77,9 +83,6 @@ enum AppEvent {
     Permission(bool),
     Menu(String),
     Hotkey(String),
-    /// macOS: a click on one of the editor's native bars.
-    #[cfg(target_os = "macos")]
-    Bar(platform::BarAction),
     Dialog(DialogKind, Option<PathBuf>),
     /// Linux: what the GNOME extension check found, or how a click on the hint went.
     #[cfg(target_os = "linux")]
@@ -221,9 +224,14 @@ pub struct DyoSnap {
     /// and whether the selection overlay was open in the last frame.
     cursor_reset_at: Option<Instant>,
     select_was_open: bool,
-    /// macOS: the editor's native bars, made when the first picture opens.
+    /// The look and state of the editor view (see `editor_view`).
+    editor_ui: editor_view::EditorUi,
+    /// Counts the pictures opened in the editor, so the window knows a new one.
+    ed_serial: u64,
+    clip_state: Arc<Mutex<ClipState>>,
+    /// macOS: the main window's editor shape, made when the first picture opens.
     #[cfg(target_os = "macos")]
-    mac_bar: Option<platform::EditorBar>,
+    mac_window: Option<platform::EditorWindow>,
 }
 
 impl DyoSnap {
@@ -294,8 +302,11 @@ impl DyoSnap {
             perm_asking: false,
             cursor_reset_at: None,
             select_was_open: false,
+            editor_ui: Default::default(),
+            ed_serial: 0,
+            clip_state: Default::default(),
             #[cfg(target_os = "macos")]
-            mac_bar: None,
+            mac_window: None,
         };
         app.refresh_screen();
         if !quiet && !platform::screenshot_allowed() {

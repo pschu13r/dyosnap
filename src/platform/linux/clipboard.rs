@@ -36,6 +36,11 @@ fn file_uri(p: &Path) -> String {
     s
 }
 
+/// Wayland gives no count of clipboard changes.
+pub fn clipboard_change_count() -> i64 {
+    0
+}
+
 /// Copies plain text to the clipboard.
 pub fn copy_text(text: &str) {
     if !wayland_text(text) {

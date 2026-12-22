@@ -46,31 +46,26 @@ impl DyoSnap {
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
     }
 
-    /// macOS: the picture editor has native bars (see `platform::EditorBar`).
+    /// macOS: gives the main window the editor's shape and size while a picture is open
+    /// (see `platform::EditorWindow`).
     #[cfg(target_os = "macos")]
-    pub(super) fn sync_mac_bar(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+    pub(super) fn sync_editor_window(&mut self, frame: &eframe::Frame) {
         use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        if self.mac_bar.is_none()
+        if self.mac_window.is_none()
             && self.ed.is_some()
             && let Some(RawWindowHandle::AppKit(h)) = frame.winit_window().and_then(|w| w.window_handle().ok()).map(|h| h.as_raw())
         {
-            let (tx, ctx) = (self._tx.clone(), ctx.clone());
             // SAFETY: winit's view of the main window, on the main thread.
-            self.mac_bar = unsafe {
-                platform::EditorBar::new(h.ns_view, move |a| {
-                    let _ = tx.send(AppEvent::Bar(a));
-                    crate::wake(&ctx);
-                })
-            };
+            self.mac_window = unsafe { platform::EditorWindow::new(h.ns_view) };
         }
-        // A picture closed with the window: it keeps its style while hidden, so it does not
-        // flash on the way out and the next capture finds it ready.
+        // A picture closed with the window: the window keeps its shape while hidden, so it
+        // does not flash on the way out and the next capture finds it ready.
         if self.ed.is_none() && !self.visible {
             return;
         }
-        if let Some(bar) = &mut self.mac_bar {
-            let open = self.ed.as_ref().map(|e| (self.tool, e.can_undo(), e.can_redo()));
-            bar.sync(open);
+        if let Some(w) = &mut self.mac_window {
+            let open = self.ed.as_ref().map(|e| (self.ed_serial, [e.doc.base.width(), e.doc.base.height()], e.ppp));
+            w.sync(open);
         }
     }
 

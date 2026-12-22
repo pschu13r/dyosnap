@@ -352,6 +352,8 @@ impl DyoSnap {
                 Ok(img) => {
                     let ed = Editor::new(img.to_rgba8(), self.settings.make_name("Screenshot"), self.native_ppp);
                     self.set_editor(ctx, ed);
+                    // It came from there.
+                    self.note_clipboard(OnClipboard::Picture);
                 }
                 Err(_) => self.toast("There is no picture on the clipboard", None),
             }
@@ -507,28 +509,6 @@ impl DyoSnap {
         }
     }
 
-    #[cfg(target_os = "macos")]
-    fn handle_bar(&mut self, a: platform::BarAction) {
-        use platform::BarAction;
-        match a {
-            BarAction::Undo => {
-                if let Some(e) = &mut self.ed {
-                    e.undo();
-                }
-            }
-            BarAction::Redo => {
-                if let Some(e) = &mut self.ed {
-                    e.redo();
-                }
-            }
-            BarAction::Save => {
-                self.save_picture(false);
-            }
-            BarAction::Copy => self.copy_picture(),
-            BarAction::Tool(t) => self.choose_tool(t),
-        }
-    }
-
     pub(super) fn handle_events(&mut self, ctx: &egui::Context) {
         while let Ok(ev) = self.events.try_recv() {
             if let AppEvent::Dialog(kind, path) = &ev {
@@ -565,11 +545,6 @@ impl DyoSnap {
                         self.settings.save();
                     }
                 }
-                continue;
-            }
-            #[cfg(target_os = "macos")]
-            if let AppEvent::Bar(a) = ev {
-                self.handle_bar(a);
                 continue;
             }
             if let AppEvent::Permission(ok) = ev {
@@ -619,8 +594,6 @@ impl DyoSnap {
                 }
                 AppEvent::Hotkey(id) => action_from_id(&id, self.settings.delay_secs),
                 AppEvent::Dialog(..) | AppEvent::Permission(_) => None,
-                #[cfg(target_os = "macos")]
-                AppEvent::Bar(_) => None,
                 #[cfg(target_os = "linux")]
                 AppEvent::Ext(_) => None,
             };

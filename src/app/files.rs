@@ -91,6 +91,36 @@ pub(super) fn latest_capture_path() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("DyoSnap").join("latest-capture.png"))
 }
 
+/// What the last automatic copy left on the clipboard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum OnClipboard {
+    #[default]
+    Nothing,
+    Picture,
+    Path,
+}
+
+/// The state of the automatic copy, shared with the thread that does it.
+#[derive(Default)]
+pub(super) struct ClipState {
+    /// Goes up with every copy started or noted; an older one's result is dropped.
+    ticket: u64,
+    pending: bool,
+    on: OnClipboard,
+    /// The clipboard's change count right after our copy.
+    count: i64,
+}
+
+/// What the editor says about the clipboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ClipStatus {
+    Updating,
+    Picture,
+    Path,
+    /// Never copied, copying failed or is switched off, or something else was copied since.
+    Missing,
+}
+
 pub(super) fn is_picture(p: &Path) -> bool {
     p.extension()
         .and_then(|e| e.to_str())
@@ -165,8 +195,17 @@ impl DyoSnap {
         // A freshly opened picture is not an edit; don't copy it again.
         self.clip_version = ed.version;
         self.clip_due = None;
-        let size = ed.doc.size() / ed.ppp;
-        self.fit_window(vec2((size.x + 60.0).max(980.0), (size.y + 52.0 + 52.0 + 60.0).max(480.0)));
+        // It is not on the clipboard either, until `note_clipboard` says so.
+        self.note_clipboard(OnClipboard::Nothing);
+        self.ed_serial += 1;
+        if cfg!(target_os = "macos") {
+            // The editor sizes the window itself (see `sync_editor_window`).
+            self.pending_size = None;
+            self.pending_pos = None;
+        } else {
+            let size = ed.doc.size() / ed.ppp;
+            self.fit_window(vec2((size.x + 60.0).max(980.0), (size.y + 52.0 + 52.0 + 60.0).max(480.0)));
+        }
         self.video = None;
         self.ed = Some(ed);
         let _ = ctx;
@@ -196,15 +235,57 @@ impl DyoSnap {
         let font = self.font.clone();
         let gen_id = self.clip_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
         let gen_now = self.clip_gen.clone();
+        let state = self.clip_state.clone();
+        let ticket = state.lock().map_or(0, |mut s| {
+            s.ticket += 1;
+            s.pending = true;
+            s.ticket
+        });
+        let ctx = ctx.clone();
         std::thread::spawn(move || {
             let img = crate::doc::render(&doc, &font, None);
             let tmp = platform::temp_file("autocopy", "png");
             // A newer edit wins: skip this one if another copy was started meanwhile.
-            if img.save(&tmp).is_ok() && gen_now.load(std::sync::atomic::Ordering::SeqCst) == gen_id {
-                platform::set_clipboard(if image { Some(&tmp) } else { None }, tiff, saved.as_deref());
-            }
+            let written = img.save(&tmp).is_ok() && gen_now.load(std::sync::atomic::Ordering::SeqCst) == gen_id;
+            let done = written && platform::set_clipboard(if image { Some(&tmp) } else { None }, tiff, saved.as_deref());
             let _ = std::fs::remove_file(tmp);
+            if let Ok(mut s) = state.lock()
+                && s.ticket == ticket
+            {
+                s.pending = false;
+                s.on = match (done, image) {
+                    (false, _) => OnClipboard::Nothing,
+                    (true, true) => OnClipboard::Picture,
+                    (true, false) => OnClipboard::Path,
+                };
+                s.count = platform::clipboard_change_count();
+            }
+            crate::wake(&ctx);
         });
+    }
+
+    /// Notes what the clipboard holds of the picture in the editor right now.
+    pub(super) fn note_clipboard(&self, on: OnClipboard) {
+        if let Ok(mut s) = self.clip_state.lock() {
+            s.ticket += 1;
+            s.pending = false;
+            s.on = on;
+            s.count = platform::clipboard_change_count();
+        }
+    }
+
+    pub(super) fn clip_status(&self) -> ClipStatus {
+        let Some(ed) = &self.ed else { return ClipStatus::Missing };
+        let Ok(s) = self.clip_state.lock() else { return ClipStatus::Missing };
+        if ed.version != self.clip_version || ed.is_editing_text() || s.pending {
+            ClipStatus::Updating
+        } else if s.on == OnClipboard::Nothing || s.count != platform::clipboard_change_count() {
+            ClipStatus::Missing
+        } else if s.on == OnClipboard::Picture {
+            ClipStatus::Picture
+        } else {
+            ClipStatus::Path
+        }
     }
 
     /// Puts a PNG on the clipboard the way the settings say (image as PNG/TIFF, file path).

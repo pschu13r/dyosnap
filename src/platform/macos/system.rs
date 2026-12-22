@@ -256,6 +256,8 @@ pub const ANNOTATION_FONTS: &[&str] = &[
 
 /// Small font with the ⌥ ⌘ ⇧ key symbols, used as a fallback in the interface.
 pub const SYMBOL_FONT: &str = "/System/Library/Fonts/Apple Symbols.ttf";
+/// The system's variable UI font (San Francisco), read at run time for the editor.
+pub const UI_FONT: Option<&str> = Some("/System/Library/Fonts/SFNS.ttf");
 
 /// Where the crash log goes: ~/Library/Logs/DyoSnap.
 pub fn log_dir() -> Option<PathBuf> {

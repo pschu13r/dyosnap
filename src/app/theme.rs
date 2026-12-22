@@ -22,12 +22,6 @@ pub(super) const TOOL_W: f32 = 36.0;
 /// Text size inside the top bar, kept small so the buttons look as tall as the tool buttons.
 pub(super) const BAR_FONT: f32 = 13.0;
 
-/// Around the picture in the editor with native bars (macOS).
-#[cfg(target_os = "macos")]
-pub(super) const STAGE_LIGHT: Color32 = Color32::from_rgb(233, 234, 237);
-#[cfg(target_os = "macos")]
-pub(super) const STAGE_DARK: Color32 = Color32::from_rgb(26, 27, 31);
-
 pub(super) const PALETTE: [Color32; 10] = [
     Color32::from_rgb(235, 51, 36),
     Color32::from_rgb(255, 149, 0),
@@ -54,6 +48,7 @@ pub(super) fn setup_style(ctx: &egui::Context, font_bytes: Vec<u8>) {
             fonts.families.entry(fam).or_default().push("symbols".into());
         }
     }
+    super::editor_style::add_fonts(&mut fonts);
     ctx.set_fonts(fonts);
 
     ctx.set_theme(egui::Theme::Dark);
