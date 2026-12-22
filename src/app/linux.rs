@@ -296,6 +296,7 @@ impl DyoSnap {
         }
         // See resend_lost_uploads: this always rebuilds the font texture.
         ctx.set_glyph_rasterizers(Vec::new());
+        widgets::forget_icons(ctx);
     }
 
     /// Linux: the area is chosen in the main window, full screen, plus one more full-screen
