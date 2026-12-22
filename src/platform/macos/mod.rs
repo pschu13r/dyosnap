@@ -7,6 +7,7 @@ mod editor_window;
 mod permissions;
 mod recording;
 mod sck;
+mod settings_window;
 mod system;
 mod tray;
 
@@ -17,5 +18,6 @@ pub use editor_window::*;
 pub use permissions::*;
 pub use recording::*;
 pub use sck::capture_images_each;
+pub use settings_window::*;
 pub use system::*;
 pub use tray::*;

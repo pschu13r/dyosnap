@@ -1,36 +1,59 @@
 //! The settings window: its own window with General, Screenshots, Video and About tabs.
 //! Cloud-only options of the original (upload, links, account) are left out on purpose.
+//! This file holds its state and the Linux look; the macOS look is in `prefs_view.rs`.
 
+#[cfg(target_os = "macos")]
+#[path = "prefs_view.rs"]
+mod view;
+
+#[cfg(not(target_os = "macos"))]
 use crate::icons::{self, Icon};
 use crate::settings::{
     AfterCapture, ClipFormat, GifQuality, HOTKEY_ACTIONS, Hotkey, ImageFormat, MAX_EXTRA_DIRS, Quality, Settings,
     VIDEO_HOTKEY_ACTIONS, VideoFormat, dir_name, folder_action, short_label,
 };
-use egui::{
-    Align, Align2, Color32, FontId, Key, Layout, Rect, Sense, Stroke, Ui, Vec2, ViewportBuilder, ViewportCommand,
-    ViewportId, pos2, vec2,
-};
+use egui::{Key, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, vec2};
+#[cfg(not(target_os = "macos"))]
+use egui::{Align, Align2, Color32, FontId, Layout, Rect, Sense, Stroke, pos2};
 
+#[cfg(not(target_os = "macos"))]
 const BG: Color32 = Color32::from_rgb(34, 34, 36);
+#[cfg(not(target_os = "macos"))]
 const HEADER: Color32 = Color32::from_rgb(42, 42, 44);
+#[cfg(not(target_os = "macos"))]
 const TAB_SEL: Color32 = Color32::from_rgb(58, 58, 60);
+#[cfg(not(target_os = "macos"))]
 const ACCENT: Color32 = Color32::from_rgb(70, 140, 255);
+#[cfg(not(target_os = "macos"))]
 const TEXT: Color32 = Color32::from_rgb(232, 232, 236);
+#[cfg(not(target_os = "macos"))]
 const DIM: Color32 = Color32::from_rgb(140, 140, 146);
+#[cfg(not(target_os = "macos"))]
 const KEY_BTN: Color32 = Color32::from_rgb(88, 88, 92);
 // Sizes measured from the original's settings screenshots (Retina pixels ÷ 2).
+#[cfg(not(target_os = "macos"))]
 const WIN_W: f32 = 426.0;
+#[cfg(target_os = "macos")]
+const WIN_W: f32 = view::WIN_W;
+#[cfg(not(target_os = "macos"))]
 const LABEL_W: f32 = 140.0;
+#[cfg(not(target_os = "macos"))]
 const KEY_LABEL_W: f32 = 140.0;
+#[cfg(not(target_os = "macos"))]
 const ROW_H: f32 = 24.0;
 /// Height one settings row takes in the body: the row and the gap below it (`item_spacing.y`).
+#[cfg(not(target_os = "macos"))]
 const ROW_STEP: f32 = ROW_H + 5.0;
 /// Every dropdown, slider and text field has this width, so their right edges line up.
+#[cfg(not(target_os = "macos"))]
 const CTRL_W: f32 = 236.0;
+#[cfg(not(target_os = "macos"))]
 const HEADER_H: f32 = 66.0;
+#[cfg(not(target_os = "macos"))]
 const FONT: f32 = 13.0;
 /// The tab body scrolls when it is taller than this, so the window stays at most about
 /// 700 px high and fits a 1366×768 screen.
+#[cfg(not(target_os = "macos"))]
 const MAX_BODY_H: f32 = 600.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,6 +73,7 @@ impl Tab {
             Tab::About => "About",
         }
     }
+    #[cfg(not(target_os = "macos"))]
     fn icon(self) -> Icon {
         match self {
             Tab::General => Icon::Gear,
@@ -59,6 +83,13 @@ impl Tab {
         }
     }
     /// The height a tab gets when it opens, before it is fitted to its contents.
+    #[cfg(target_os = "macos")]
+    fn size(self, s: &Settings) -> Vec2 {
+        vec2(WIN_W, view::opening_height(self, s))
+    }
+
+    /// The height a tab gets when it opens, before it is fitted to its contents.
+    #[cfg(not(target_os = "macos"))]
     fn size(self, s: &Settings) -> Vec2 {
         match self {
             Tab::General => vec2(WIN_W, 420.0),
@@ -88,6 +119,7 @@ pub struct Prefs {
     /// Height of the current tab's contents, to fit the window to it.
     content_h: f32,
     /// The desktop can open its own page for changing the shortcuts (Linux).
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub can_configure_keys: bool,
     /// Frames to wait before the window is made (Linux, see `show`).
     wait: u32,
@@ -96,6 +128,7 @@ pub struct Prefs {
     /// Frames left to check that the window got the height it was sent.
     size_checks: u32,
     /// The app icon on the About tab, loaded when first shown.
+    #[cfg(not(target_os = "macos"))]
     about_icon: Option<egui::TextureHandle>,
     /// macOS: the permissions as last read, and whether the window had the focus then.
     perms: Option<(bool, crate::platform::MicStatus)>,
@@ -135,6 +168,7 @@ impl Default for Prefs {
             wait: 0,
             embed_extra: 0.0,
             size_checks: 0,
+            #[cfg(not(target_os = "macos"))]
             about_icon: None,
             perms: None,
             was_focused: false,
@@ -172,13 +206,17 @@ impl Prefs {
         let size = self.tab.size(s);
         let mut builder = ViewportBuilder::default()
             .with_app_id(crate::platform::APP_ID)
-            .with_title(format!("DyoSnap | {}", self.tab.name()))
+            .with_title(self.title())
             // The tab's last fitted height, or its usual one: the window then rarely has to
             // grow after it opens.
             .with_inner_size(vec2(size.x, if self.content_h > 0.0 { self.content_h } else { size.y }))
             .with_resizable(false)
             .with_minimize_button(false)
             .with_maximize_button(false);
+        // The design draws its own header under a see-through title bar.
+        if cfg!(target_os = "macos") {
+            builder = builder.with_fullsize_content_view(true).with_titlebar_shown(false).with_title_shown(false);
+        }
         if ctx.embed_viewports() {
             // Check pictures draw the settings inside the main window. Give them the
             // size the real window gets.
@@ -206,7 +244,17 @@ impl Prefs {
 
     #[cfg(target_os = "linux")]
     pub fn window_title(&self) -> String {
-        format!("DyoSnap | {}", self.tab.name())
+        self.title()
+    }
+
+    /// The system's title of the window. It starts with "DyoSnap | ", which other parts
+    /// of the app look for.
+    fn title(&self) -> String {
+        if cfg!(target_os = "macos") {
+            "DyoSnap | Settings".to_string()
+        } else {
+            format!("DyoSnap | {}", self.tab.name())
+        }
     }
 
     /// Linux: no waiting for the main window's focus (see `show`), there is no such window.
@@ -231,12 +279,8 @@ impl Prefs {
         out.changed = true;
     }
 
-    /// Draws Preferences into `ui`: the child window's contents, or on Linux the root
-    /// window's (Preferences-only mode). Returns true when it should close.
-    pub fn draw(&mut self, ui: &mut Ui, s: &mut Settings, out: &mut PrefsOut) -> bool {
-        let mut close = false;
-        let size = self.tab.size(s);
-        let ctx = ui.ctx().clone();
+    /// Keeps the window in front for a moment after it opened.
+    fn keep_in_front(&mut self, ctx: &egui::Context) {
         // Keep the window in front for a moment: when it was opened from the menu-bar
         // menu, macOS hands the focus back to the app that was in front when the menu
         // closes, which can be a few frames later.
@@ -258,6 +302,13 @@ impl Prefs {
             ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::RequestPaintWhileHidden);
             ctx.request_repaint_after(std::time::Duration::from_millis(30));
         }
+    }
+
+    /// Everything a frame starts with, whatever the look. Returns true when the window
+    /// should close.
+    fn begin_frame(&mut self, ctx: &egui::Context) -> bool {
+        let mut close = false;
+        self.keep_in_front(ctx);
         // Back from System Settings: read the permissions again.
         let focused = ctx.input(|i| i.viewport().focused) == Some(true);
         if focused && !self.was_focused {
@@ -267,7 +318,7 @@ impl Prefs {
         if self.sized_for != Some(self.tab) {
             self.sized_for = Some(self.tab);
             self.content_h = 0.0;
-            ctx.send_viewport_cmd(ViewportCommand::Title(format!("DyoSnap | {}", self.tab.name())));
+            ctx.send_viewport_cmd(ViewportCommand::Title(self.title()));
         }
         if ctx.input(|i| i.viewport().close_requested()) {
             close = true;
@@ -275,15 +326,58 @@ impl Prefs {
         if self.capturing.is_none() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::W)) {
             close = true;
         }
-        let full = ui.max_rect();
+        close
+    }
+
+    /// Check pictures draw the window inside the main one: learns how much of its height
+    /// the frame's own title bar takes.
+    fn measure_embedding(&mut self, ctx: &egui::Context, size: Vec2, height: f32) {
         if ctx.embed_viewports() {
             let h = if self.content_h > 0.0 { self.content_h } else { size.y };
-            let extra = h + self.embed_extra - full.height();
+            let extra = h + self.embed_extra - height;
             if (extra - self.embed_extra).abs() > 0.5 {
                 self.embed_extra = extra;
                 ctx.request_repaint();
             }
         }
+    }
+
+    /// Fits the window height to the tab's contents.
+    fn fit(&mut self, ctx: &egui::Context, width: f32, want: f32) {
+        if (want - self.content_h).abs() > 1.0 {
+            self.content_h = want;
+            if ctx.embed_viewports() {
+                // Check pictures: the command would resize the main window.
+                ctx.request_repaint();
+            } else {
+                self.size_checks = 20;
+                ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(width, want)));
+            }
+        }
+        // A new window may not exist yet when the size is sent (Wayland), and then the
+        // request is lost. So send it again until the window has the height. Wayland
+        // never reports the size, so there it is sent for the first 20 frames.
+        if self.size_checks > 0 && !ctx.embed_viewports() {
+            match ctx.input(|i| i.viewport().inner_rect) {
+                Some(r) if (r.height() - want).abs() <= 1.0 => self.size_checks = 0,
+                _ => {
+                    self.size_checks -= 1;
+                    ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(width, want)));
+                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                }
+            }
+        }
+    }
+
+    /// Draws Preferences into `ui`: the child window's contents, or on Linux the root
+    /// window's (Preferences-only mode). Returns true when it should close.
+    #[cfg(not(target_os = "macos"))]
+    pub fn draw(&mut self, ui: &mut Ui, s: &mut Settings, out: &mut PrefsOut) -> bool {
+        let size = self.tab.size(s);
+        let ctx = ui.ctx().clone();
+        let close = self.begin_frame(&ctx);
+        let full = ui.max_rect();
+        self.measure_embedding(&ctx, size, full.height());
         ui.painter().rect_filled(full, 0.0, BG);
 
         // Tab bar
@@ -372,29 +466,7 @@ impl Prefs {
         });
         // Fit the window height to the tab's contents.
         let want = HEADER_H + 12.0 + used.inner + 16.0;
-        if (want - self.content_h).abs() > 1.0 {
-            self.content_h = want;
-            if ctx.embed_viewports() {
-                // Check pictures: the command would resize the main window.
-                ctx.request_repaint();
-            } else {
-                self.size_checks = 20;
-                ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(size.x, want)));
-            }
-        }
-        // A new window may not exist yet when the size is sent (Wayland), and then the
-        // request is lost. So send it again until the window has the height. Wayland
-        // never reports the size, so there it is sent for the first 20 frames.
-        if self.size_checks > 0 && !ctx.embed_viewports() {
-            match ctx.input(|i| i.viewport().inner_rect) {
-                Some(r) if (r.height() - want).abs() <= 1.0 => self.size_checks = 0,
-                _ => {
-                    self.size_checks -= 1;
-                    ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(size.x, want)));
-                    ctx.request_repaint_after(std::time::Duration::from_millis(50));
-                }
-            }
-        }
+        self.fit(&ctx, size.x, want);
         close
     }
 
@@ -406,6 +478,7 @@ impl Prefs {
 
     // ------------------------------------------------------------ General
 
+    #[cfg(not(target_os = "macos"))]
     fn general(&mut self, ui: &mut Ui, s: &mut Settings, out: &mut PrefsOut) {
         row(ui, "", |ui| {
             let mut on = crate::platform::login_item_enabled();
@@ -454,6 +527,7 @@ impl Prefs {
 
     /// macOS: what DyoSnap may do, read from the system. The status is read again when
     /// the window gets the focus back (the person comes from System Settings), not every frame.
+    #[cfg(not(target_os = "macos"))]
     fn permissions(&mut self, ui: &mut Ui) {
         use crate::platform::{MicStatus, Pane};
         let (screen, mic) = *self
@@ -492,6 +566,7 @@ impl Prefs {
 
     // ------------------------------------------------------------ Screenshots
 
+    #[cfg(not(target_os = "macos"))]
     fn screenshots(&mut self, ui: &mut Ui, s: &mut Settings, out: &mut PrefsOut) {
         row(ui, "After screenshot:", |ui| {
             egui::ComboBox::from_id_salt("after").width(CTRL_W).selected_text(s.after_capture.label()).show_ui(ui, |ui| {
@@ -581,6 +656,7 @@ impl Prefs {
     }
 
     /// The extra save folders under the "Save folder" row, and the button to add one.
+    #[cfg(not(target_os = "macos"))]
     fn extra_dirs(&mut self, ui: &mut Ui, s: &mut Settings, out: &mut PrefsOut) {
         let mut remove = None;
         for dir in s.extra_dirs.iter() {
@@ -617,6 +693,7 @@ impl Prefs {
 
     // ------------------------------------------------------------ Video
 
+    #[cfg(not(target_os = "macos"))]
     fn video(&mut self, ui: &mut Ui, s: &mut Settings, out: &mut PrefsOut) {
         row(ui, "Recording Frame Rate:", |ui| {
             egui::ComboBox::from_id_salt("vid_fps").width(CTRL_W).selected_text(format!("{} fps", s.fps)).show_ui(ui, |ui| {
@@ -692,6 +769,7 @@ impl Prefs {
     // ------------------------------------------------------------ Shortcuts
 
     /// The "Shortcuts" block of a tab: a key row for each of its actions.
+    #[cfg(not(target_os = "macos"))]
     fn shortcuts(&mut self, ui: &mut Ui, s: &mut Settings, actions: &[(String, String)], out: &mut PrefsOut) {
         ui.vertical_centered(|ui| ui.label(egui::RichText::new("Shortcuts").color(TEXT)));
         // Linux: the desktop owns global shortcuts. Show what it has; changes happen there.
@@ -765,6 +843,7 @@ impl Prefs {
         ui.ctx().request_repaint();
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn key_row(&mut self, ui: &mut Ui, s: &mut Settings, id: &str, label: &str, hover: Option<&str>, out: &mut PrefsOut) {
         row_full(ui, label, hover, KEY_LABEL_W, 10.0, |ui| {
             let capturing = self.capturing.as_deref() == Some(id);
@@ -827,6 +906,7 @@ fn folder_path(s: &Settings, id: &str) -> Option<String> {
 }
 
 /// A small × button. Returns true when clicked.
+#[cfg(not(target_os = "macos"))]
 fn x_button(ui: &mut Ui, tip: &str) -> bool {
     let (r, resp) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::click());
     let col = if resp.hovered() { TEXT } else { DIM };
@@ -848,15 +928,18 @@ fn video_actions() -> Vec<(String, String)> {
 }
 
 /// A settings row: a right-aligned label column, then the controls.
+#[cfg(not(target_os = "macos"))]
 fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     row_w(ui, label, LABEL_W, 6.0, add);
 }
 
+#[cfg(not(target_os = "macos"))]
 fn row_w(ui: &mut Ui, label: &str, label_w: f32, gap: f32, add: impl FnOnce(&mut Ui)) {
     row_full(ui, label, None, label_w, gap, add);
 }
 
 /// A row whose label is cut short when it is too wide. `hover` shows on the label then.
+#[cfg(not(target_os = "macos"))]
 fn row_full(ui: &mut Ui, label: &str, hover: Option<&str>, label_w: f32, gap: f32, add: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {
         ui.allocate_ui_with_layout(vec2(label_w, ROW_H), Layout::right_to_left(Align::Center), |ui| {
@@ -874,10 +957,12 @@ fn row_full(ui: &mut Ui, label: &str, hover: Option<&str>, label_w: f32, gap: f3
 }
 
 /// Height of the fade at the edge of a scroll area.
+#[cfg(not(target_os = "macos"))]
 const FADE_H: f32 = 12.0;
 
 /// A short gradient over the top or bottom edge of `view`: the background color at the edge,
 /// clear towards the inside. Painted on top, so it changes no layout.
+#[cfg(not(target_os = "macos"))]
 fn fade_edge(painter: &egui::Painter, view: Rect, top: bool) {
     let (outer, inner) = if top {
         (view.min.y, view.min.y + FADE_H)
@@ -894,6 +979,7 @@ fn fade_edge(painter: &egui::Painter, view: Rect, top: bool) {
     painter.add(egui::Shape::mesh(mesh));
 }
 
+#[cfg(not(target_os = "macos"))]
 fn separator(ui: &mut Ui) {
     let r = ui.available_rect_before_wrap();
     let y = r.min.y + 1.0;
@@ -958,6 +1044,7 @@ pub fn key_to_code(k: Key) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::pos2;
 
     /// Draws the Video tab once and returns the height it fits to.
     fn fitted_video_h(format: VideoFormat) -> f32 {
