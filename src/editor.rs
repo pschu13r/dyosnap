@@ -418,8 +418,10 @@ impl Editor {
             painter.image(t.id(), img_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
 
-        // Not a stop for Tab: there is nothing to do on the picture with the keyboard alone.
-        let resp = ui.interact(rect, Id::new("canvas"), Sense::CLICK | Sense::DRAG);
+        // In the new editor not a stop for Tab: there is nothing to do on the picture with the
+        // keyboard alone.
+        let sense = if self.stage.is_some() { Sense::CLICK | Sense::DRAG } else { Sense::click_and_drag() };
+        let resp = ui.interact(rect, Id::new("canvas"), sense);
         let hover_img = resp.hover_pos().map(to_img);
         let tol = 6.0 / zoom;
         let hit = |p: Pos2, doc: &Doc| -> Option<usize> {
@@ -671,18 +673,20 @@ impl Editor {
                 }
             }
             painter.rect_stroke(cr, 0.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Outside);
-            // Above the frame, or inside it when there is no room above. On its own dark
-            // ground, so it can be read on the stage and on the picture.
-            let label = painter.layout_no_wrap(
-                format!("{} × {}", c.width().round(), c.height().round()),
-                FontId::proportional(12.0),
-                Color32::WHITE,
-            );
-            let size = label.size() + vec2(8.0, 4.0);
-            let above = cr.min.y - rect.min.y >= size.y + 4.0;
-            let at = pos2(cr.min.x, if above { cr.min.y - size.y - 4.0 } else { cr.min.y + 4.0 });
-            painter.rect_filled(Rect::from_min_size(at, size), 4.0, Color32::from_black_alpha(170));
-            painter.galley(at + vec2(4.0, 2.0), label, Color32::WHITE);
+            let size_text = format!("{} × {}", c.width().round(), c.height().round());
+            if self.stage.is_some() {
+                // Above the frame, or inside it when there is no room above. On its own dark
+                // ground, so it can be read on the stage and on the picture.
+                let label = painter.layout_no_wrap(size_text, FontId::proportional(12.0), Color32::WHITE);
+                let size = label.size() + vec2(8.0, 4.0);
+                let above = cr.min.y - rect.min.y >= size.y + 4.0;
+                let at = pos2(cr.min.x, if above { cr.min.y - size.y - 4.0 } else { cr.min.y + 4.0 });
+                painter.rect_filled(Rect::from_min_size(at, size), 4.0, Color32::from_black_alpha(170));
+                painter.galley(at + vec2(4.0, 2.0), label, Color32::WHITE);
+            } else {
+                let at = cr.left_top() + vec2(4.0, -4.0);
+                painter.text(at, egui::Align2::LEFT_BOTTOM, size_text, FontId::proportional(12.0), Color32::WHITE);
+            }
             if self.drag.is_none() {
                 let bar = Rect::from_center_size(
                     pos2(cr.center().x, (cr.max.y + 22.0).min(rect.max.y - 18.0)),
@@ -722,8 +726,11 @@ impl Editor {
         let px = t.style.font_px();
         let measure = doc::measure_text(font, px, if t.text.is_empty() { "M" } else { &t.text });
         let painter = ui.painter().clone();
-        // Tab would move the keyboard to a button while the text stays open.
-        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab));
+        // New editor: Tab would move the keyboard to a button while the text stays open.
+        let keep_tab = self.stage.is_some();
+        if keep_tab {
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab));
+        }
         let mut text_pos = t.pos;
         if let Some(tip) = t.tip {
             paint_arrow(&painter, t.pos, tip, &t.style, to_screen, zoom);
@@ -745,7 +752,7 @@ impl Editor {
             .margin(egui::Margin::ZERO)
             .desired_rows(1)
             .desired_width(size.x)
-            .lock_focus(true)
+            .lock_focus(keep_tab)
             .id(Id::new("annot_text"));
         let r = ui.put(edit_rect, edit);
         if t.focus {

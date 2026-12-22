@@ -274,6 +274,34 @@ impl DyoSnap {
         }
     }
 
+    /// macOS: `clip_status` is only read while a frame is drawn, and another app's copy draws
+    /// none. So while the editor is on screen, a thread looks at the clipboard's change count
+    /// and asks for a frame when it moved. Call whenever that may have begun or ended.
+    #[cfg(target_os = "macos")]
+    pub(super) fn watch_clipboard(&mut self, ctx: &egui::Context) {
+        let shown = self.ed.is_some() && self.visible && ctx.input(|i| i.viewport().minimized) != Some(true);
+        if !shown {
+            // The thread ends when this is gone.
+            self.clip_watch = None;
+        } else if self.clip_watch.is_none() {
+            let alive = Arc::new(());
+            let watched = Arc::downgrade(&alive);
+            let mut last = platform::clipboard_change_count();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                while watched.strong_count() > 0 {
+                    std::thread::sleep(Duration::from_millis(500));
+                    let count = platform::clipboard_change_count();
+                    if count != last {
+                        last = count;
+                        crate::wake(&ctx);
+                    }
+                }
+            });
+            self.clip_watch = Some(alive);
+        }
+    }
+
     pub(super) fn clip_status(&self) -> ClipStatus {
         let Some(ed) = &self.ed else { return ClipStatus::Missing };
         let Ok(s) = self.clip_state.lock() else { return ClipStatus::Missing };

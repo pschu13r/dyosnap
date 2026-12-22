@@ -133,6 +133,8 @@ impl eframe::App for DyoSnap {
             }
             ctx.request_repaint();
         }
+        #[cfg(target_os = "macos")]
+        self.watch_clipboard(ctx);
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
@@ -400,6 +402,7 @@ impl eframe::App for DyoSnap {
         // Again after this frame's changes, so the window has its shape before it shows.
         #[cfg(target_os = "macos")]
         {
+            self.watch_clipboard(&ctx);
             self.sync_editor_window(_frame);
             if title_double_click && let Some(w) = &self.mac_window {
                 platform::title_bar_double_click(w);

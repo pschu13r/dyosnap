@@ -51,8 +51,9 @@ impl DyoSnap {
     #[cfg(target_os = "macos")]
     pub(super) fn sync_editor_window(&mut self, frame: &eframe::Frame) {
         use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        // From the start, not with the first picture: the start page may go to full screen
+        // before, and the frame it had then has to be noted.
         if self.mac_window.is_none()
-            && self.ed.is_some()
             && let Some(RawWindowHandle::AppKit(h)) = frame.winit_window().and_then(|w| w.window_handle().ok()).map(|h| h.as_raw())
         {
             // SAFETY: winit's view of the main window, on the main thread.

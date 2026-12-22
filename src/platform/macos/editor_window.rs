@@ -26,14 +26,24 @@ struct Shape {
 /// The window as a live resize found it, and which of its edges are being dragged.
 #[derive(Clone, Copy)]
 struct Grab {
-    size: NSSize,
+    frame: NSRect,
     sideways: bool,
     upright: bool,
+    left: bool,
+    top: bool,
 }
 
 thread_local! {
     static SHAPE: Cell<Option<Shape>> = const { Cell::new(None) };
     static GRAB: Cell<Option<Grab>> = const { Cell::new(None) };
+    // Full screen. AppKit restores the frame the window had when it went there, so what
+    // the window needs instead is applied once it is back.
+    /// The window's frame when it last went to full screen.
+    static BEFORE_FULL: Cell<Option<NSRect>> = const { Cell::new(None) };
+    /// The frame from before the editor, if the editor closed while in full screen.
+    static PENDING: Cell<Option<NSRect>> = const { Cell::new(None) };
+    /// The window has come back from full screen since a picture could not be placed.
+    static LEFT_FULL: Cell<bool> = const { Cell::new(false) };
 }
 
 /// How close to an edge the pointer is when that edge is dragged.
@@ -45,8 +55,30 @@ fn height_for(width: f64, ratio: f64) -> f64 {
     (width * ratio + BARS).max(MIN_WINDOW.y as f64).round()
 }
 
-/// The size a live resize may take: the picture keeps its shape between the bars.
-fn keep_shape(proposed: NSSize, grab: Grab, ratio: f64) -> NSSize {
+/// How large a live resize may make the window: up to the edges of the screen's visible
+/// `area`, seen from the edges that stay put, so the tool pill never leaves the screen.
+fn room(grab: Grab, area: NSRect) -> NSSize {
+    let f = grab.frame;
+    let width = if grab.sideways && grab.left {
+        f.origin.x + f.size.width - area.origin.x
+    } else {
+        area.origin.x + area.size.width - f.origin.x
+    };
+    let height = if grab.upright && grab.top {
+        area.origin.y + area.size.height - f.origin.y
+    } else {
+        f.origin.y + f.size.height - area.origin.y
+    };
+    // A window already over an edge keeps its size; none gets larger than the screen.
+    NSSize::new(
+        width.max(f.size.width).min(area.size.width),
+        height.max(f.size.height).min(area.size.height),
+    )
+}
+
+/// The size a live resize may take: the picture keeps its shape between the bars, and the
+/// window stays within `room`.
+fn keep_shape(proposed: NSSize, grab: Grab, ratio: f64, room: NSSize) -> NSSize {
     let by_width = proposed.width;
     let by_height = (proposed.height - BARS) / ratio;
     // At a corner the edge that moved further leads.
@@ -54,15 +86,17 @@ fn keep_shape(proposed: NSSize, grab: Grab, ratio: f64) -> NSSize {
         (true, false) => by_width,
         (false, true) => by_height,
         _ => {
-            if (by_width - grab.size.width).abs() >= (by_height - (grab.size.height - BARS) / ratio).abs() {
+            let was = grab.frame.size;
+            if (by_width - was.width).abs() >= (by_height - (was.height - BARS) / ratio).abs() {
                 by_width
             } else {
                 by_height
             }
         }
     };
-    let width = width.max(MIN_WINDOW.x as f64).round();
-    NSSize::new(width, height_for(width, ratio))
+    let widest = room.width.min((room.height - BARS) / ratio).floor();
+    let width = width.round().min(widest).max(MIN_WINDOW.x as f64);
+    NSSize::new(width, height_for(width, ratio).min(room.height))
 }
 
 /// `windowWillResize:toSize:`, added to winit's window delegate (which has none).
@@ -73,8 +107,9 @@ extern "C-unwind" fn will_resize(_this: &AnyObject, _cmd: Sel, window: &NSWindow
     if !window.inLiveResize() || window.styleMask().contains(NSWindowStyleMask::FullScreen) {
         return proposed;
     }
-    let grab = GRAB.get().unwrap_or(Grab { size: window.frame().size, sideways: true, upright: true });
-    keep_shape(proposed, grab, shape.ratio)
+    let grab = GRAB.get().unwrap_or(Grab { frame: window.frame(), sideways: true, upright: true, left: false, top: false });
+    let room = window.screen().map_or(NSSize::new(f64::MAX, f64::MAX), |s| room(grab, s.visibleFrame()));
+    keep_shape(proposed, grab, shape.ratio, room)
 }
 
 /// `mouseDownCanMoveWindow`, added to winit's view: without it AppKit moves the window by
@@ -114,19 +149,16 @@ fn extend_winit(view: &NSView, window: &NSWindow) {
     }
 }
 
-/// Notes which edges are dragged when a live resize starts. Returns the observer token.
-fn watch_live_resize(window: &NSWindow) -> Option<Retained<AnyObject>> {
+/// Calls `f` whenever `window` posts the notification `name`. Returns the observer token.
+fn observe(window: &NSWindow, name: &NSString, f: impl Fn(&NSWindow) + 'static) -> Option<Retained<AnyObject>> {
     let ptr = std::ptr::from_ref(window) as usize;
     let block = RcBlock::new(move |note: std::ptr::NonNull<AnyObject>| {
         // SAFETY: a live NSNotification whose object is the window watched.
         let window: Option<Retained<NSWindow>> = unsafe { msg_send![note.as_ref(), object] };
-        let Some(window) = window.filter(|w| std::ptr::from_ref(&**w) as usize == ptr) else { return };
-        let (f, m) = (window.frame(), NSEvent::mouseLocation());
-        let sideways = (m.x - f.origin.x).abs() < EDGE_REACH || (m.x - f.origin.x - f.size.width).abs() < EDGE_REACH;
-        let upright = (m.y - f.origin.y).abs() < EDGE_REACH || (m.y - f.origin.y - f.size.height).abs() < EDGE_REACH;
-        GRAB.set(Some(Grab { size: f.size, sideways, upright }));
+        if let Some(window) = window.filter(|w| std::ptr::from_ref(&**w) as usize == ptr) {
+            f(&window);
+        }
     });
-    let name = ns_string!("NSWindowWillStartLiveResizeNotification");
     let queue: Option<&AnyObject> = None;
     // SAFETY: plain Foundation calls; the block takes the notification.
     unsafe {
@@ -135,15 +167,39 @@ fn watch_live_resize(window: &NSWindow) -> Option<Retained<AnyObject>> {
     }
 }
 
+/// Notes which edges are dragged when a live resize starts.
+fn note_grab(window: &NSWindow) {
+    let (f, m) = (window.frame(), NSEvent::mouseLocation());
+    let near = |a: f64, b: f64| (a - b).abs() < EDGE_REACH;
+    let (left, right) = (near(m.x, f.origin.x), near(m.x, f.origin.x + f.size.width));
+    let (bottom, top) = (near(m.y, f.origin.y), near(m.y, f.origin.y + f.size.height));
+    GRAB.set(Some(Grab { frame: f, sideways: left || right, upright: bottom || top, left, top }));
+}
+
+/// Watches live resizing and full screen.
+fn watch(window: &NSWindow) -> [Option<Retained<AnyObject>>; 3] {
+    [
+        observe(window, ns_string!("NSWindowWillStartLiveResizeNotification"), note_grab),
+        observe(window, ns_string!("NSWindowWillEnterFullScreenNotification"), |w| BEFORE_FULL.set(Some(w.frame()))),
+        observe(window, ns_string!("NSWindowDidExitFullScreenNotification"), |w| {
+            if let Some(frame) = PENDING.take() {
+                w.setFrame_display(frame, true);
+            }
+            LEFT_FULL.set(true);
+        }),
+    ]
+}
+
 const TITLE_BUTTONS: [NSWindowButton; 3] =
     [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton];
 
 /// The window as it was before the editor took it.
 struct Saved {
     appearance: Option<Retained<NSAppearance>>,
-    title_h: f64,
-    title_buttons: [NSPoint; 3],
-    /// Not set if the window was in full screen.
+    /// The title bar's height and the window buttons' places; not read in full screen,
+    /// where they are elsewhere.
+    title: Option<(f64, [NSPoint; 3])>,
+    /// The frame outside full screen.
     frame: Option<NSRect>,
     min_size: NSSize,
 }
@@ -151,9 +207,12 @@ struct Saved {
 pub struct EditorWindow {
     view: Retained<NSView>,
     saved: Option<Saved>,
-    /// The picture the window was sized for: its number and size in points.
-    sized_for: (u64, [f32; 2]),
-    _observer: Option<Retained<AnyObject>>,
+    /// The picture the window was sized for: its number, size in pixels and pixels per
+    /// point. Not the screen: moved to one of another scale, the window keeps its size.
+    sized_for: (u64, [u32; 2], f32),
+    /// Full screen or zoom kept the window from being sized for that picture.
+    unplaced: bool,
+    _observers: [Option<Retained<AnyObject>>; 3],
 }
 
 impl EditorWindow {
@@ -167,8 +226,8 @@ impl EditorWindow {
         let view: Retained<NSView> = unsafe { Retained::retain(ns_view.cast::<NSView>().as_ptr())? };
         let window = view.window()?;
         extend_winit(&view, &window);
-        let observer = watch_live_resize(&window);
-        Some(Self { view, saved: None, sized_for: (0, [0.0; 2]), _observer: observer })
+        let observers = watch(&window);
+        Some(Self { view, saved: None, sized_for: (0, [0; 2], 0.0), unplaced: false, _observers: observers })
     }
 
     /// Call every frame. `open` is the picture in the editor: its number (a new one for
@@ -180,16 +239,20 @@ impl EditorWindow {
             self.leave(&window);
             return;
         };
-        let scale = ppp.max(window.backingScaleFactor() as f32);
-        let natural = [px[0] as f32 / scale, px[1] as f32 / scale];
         let entering = self.saved.is_none();
         if entering {
             self.enter(&window);
         }
-        if entering || self.sized_for != (serial, natural) {
+        let changed = entering || self.sized_for != (serial, px, ppp);
+        // Back from a full screen that hid the start page: the frame AppKit restored is not
+        // the picture's.
+        if changed || (self.unplaced && LEFT_FULL.take()) {
             // A new picture opens in the middle of the screen; a changed one keeps its place.
-            self.place(&window, natural, entering || self.sized_for.0 != serial);
-            self.sized_for = (serial, natural);
+            let centre = entering || !changed || self.sized_for.0 != serial;
+            let scale = ppp.max(window.backingScaleFactor() as f32);
+            self.unplaced = !self.place(&window, [px[0] as f32 / scale, px[1] as f32 / scale], centre);
+            LEFT_FULL.set(false);
+            self.sized_for = (serial, px, ppp);
         }
         // egui sets the window to dark when it first paints, so this is checked every
         // frame: without a look of its own the window follows the system.
@@ -201,26 +264,21 @@ impl EditorWindow {
         }
         // AppKit puts them back when it lays out the title bar, so check every frame.
         if !window.styleMask().contains(NSWindowStyleMask::FullScreen) {
+            if let Some(s) = &mut self.saved
+                && s.title.is_none()
+            {
+                s.title = title_bar(&window);
+            }
             place_window_buttons(&window, TOP_BAR_H as f64, None);
         }
     }
 
     fn enter(&mut self, window: &NSWindow) {
         let full_screen = window.styleMask().contains(NSWindowStyleMask::FullScreen);
-        // SAFETY: the title bar view and its container stay as long as the window.
-        let title_h = window
-            .standardWindowButton(NSWindowButton::CloseButton)
-            .and_then(|b| unsafe { b.superview().and_then(|v| v.superview()) })
-            .map_or(28.0, |v| v.frame().size.height);
-        let title_buttons = TITLE_BUTTONS
-            .map(|b| window.standardWindowButton(b).map_or(NSPoint::new(0.0, 0.0), |b| b.frame().origin));
-        self.saved = Some(Saved {
-            appearance: None,
-            title_h,
-            title_buttons,
-            frame: (!full_screen).then(|| window.frame()),
-            min_size: window.contentMinSize(),
-        });
+        // A frame still waiting for the end of full screen is the one from before the editor.
+        let frame = PENDING.take().or_else(|| if full_screen { BEFORE_FULL.get() } else { Some(window.frame()) });
+        let title = if full_screen { None } else { title_bar(window) };
+        self.saved = Some(Saved { appearance: None, title, frame, min_size: window.contentMinSize() });
         window.setStyleMask(window.styleMask() | NSWindowStyleMask::FullSizeContentView);
         window.setTitlebarAppearsTransparent(true);
         window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
@@ -230,10 +288,11 @@ impl EditorWindow {
     }
 
     /// Sizes the window for a picture of `natural` points, unless the person made it full
-    /// screen or zoomed it: then the picture is fitted into what they chose.
-    fn place(&self, window: &NSWindow, natural: [f32; 2], on_screen_centre: bool) {
-        let Some(mtm) = MainThreadMarker::new() else { return };
-        let Some(screen) = window.screen().or_else(|| NSScreen::mainScreen(mtm)) else { return };
+    /// screen or zoomed it: then the picture is fitted into what they chose, and this
+    /// returns false.
+    fn place(&self, window: &NSWindow, natural: [f32; 2], on_screen_centre: bool) -> bool {
+        let Some(mtm) = MainThreadMarker::new() else { return false };
+        let Some(screen) = window.screen().or_else(|| NSScreen::mainScreen(mtm)) else { return false };
         let area = screen.visibleFrame();
         let free = egui::vec2(area.size.width as f32, area.size.height as f32);
         let (size, flush) = window_for(egui::vec2(natural[0], natural[1]), free);
@@ -243,7 +302,7 @@ impl EditorWindow {
         }));
         GRAB.set(None);
         if window.styleMask().contains(NSWindowStyleMask::FullScreen) || window.isZoomed() {
-            return;
+            return false;
         }
         let (w, h) = (size.x as f64, size.y as f64);
         let old = window.frame();
@@ -256,6 +315,7 @@ impl EditorWindow {
         let x = (cx - w / 2.0).min(area.origin.x + area.size.width - w).max(area.origin.x);
         let y = (cy - h / 2.0).max(area.origin.y).min(area.origin.y + area.size.height - h);
         window.setFrame_display(rect(x.round(), y.round(), w, h), true);
+        true
     }
 
     fn leave(&mut self, window: &NSWindow) {
@@ -266,18 +326,32 @@ impl EditorWindow {
         window.setTitleVisibility(NSWindowTitleVisibility::Visible);
         window.setAppearance(saved.appearance.as_deref());
         window.setContentMinSize(saved.min_size);
-        if let Some(frame) = saved.frame
-            && !window.styleMask().contains(NSWindowStyleMask::FullScreen)
-        {
+        let full_screen = window.styleMask().contains(NSWindowStyleMask::FullScreen);
+        if full_screen {
+            PENDING.set(saved.frame);
+        } else if let Some(frame) = saved.frame {
             window.setFrame_display(frame, true);
         }
         window.makeFirstResponder(Some(&self.view));
-        place_window_buttons(window, saved.title_h, Some(saved.title_buttons));
+        // In full screen AppKit lays the title bar out again on the way out.
+        if let Some((height, origins)) = saved.title.filter(|_| !full_screen) {
+            place_window_buttons(window, height, Some(origins));
+        }
     }
 }
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, y), NSSize::new(w, h))
+}
+
+/// The title bar's height and where the window buttons are in it.
+fn title_bar(window: &NSWindow) -> Option<(f64, [NSPoint; 3])> {
+    let close = window.standardWindowButton(NSWindowButton::CloseButton)?;
+    // SAFETY: the title bar view and its container stay as long as the window.
+    let container = unsafe { close.superview().and_then(|v| v.superview()) }?;
+    let origins = TITLE_BUTTONS
+        .map(|b| window.standardWindowButton(b).map_or(NSPoint::new(0.0, 0.0), |b| b.frame().origin));
+    Some((container.frame().size.height, origins))
 }
 
 /// Makes the title bar `height` high and puts the window buttons in its middle, or back
@@ -328,31 +402,66 @@ pub fn title_bar_double_click(window_view: &EditorWindow) {
 mod tests {
     use super::*;
 
+    /// A 1000 x 624 window at (200, 200), its right and bottom edges dragged.
     fn grab(sideways: bool, upright: bool) -> Grab {
-        Grab { size: NSSize::new(1000.0, 624.0), sideways, upright }
+        Grab { frame: rect(200.0, 200.0, 1000.0, 624.0), sideways, upright, left: false, top: false }
+    }
+
+    const ROOMY: NSSize = NSSize::new(4000.0, 3000.0);
+
+    fn resized(width: f64, height: f64, grab: Grab, ratio: f64, room: NSSize) -> (f64, f64) {
+        let s = keep_shape(NSSize::new(width, height), grab, ratio, room);
+        (s.width, s.height)
     }
 
     #[test]
     fn a_dragged_side_sets_the_height() {
-        let s = keep_shape(NSSize::new(1200.0, 624.0), grab(true, false), 0.5);
-        assert_eq!((s.width, s.height), (1200.0, 724.0));
+        assert_eq!(resized(1200.0, 624.0, grab(true, false), 0.5, ROOMY), (1200.0, 724.0));
     }
 
     #[test]
     fn a_dragged_top_or_bottom_sets_the_width() {
-        let s = keep_shape(NSSize::new(1000.0, 724.0), grab(false, true), 0.5);
-        assert_eq!((s.width, s.height), (1200.0, 724.0));
+        assert_eq!(resized(1000.0, 724.0, grab(false, true), 0.5, ROOMY), (1200.0, 724.0));
     }
 
     #[test]
     fn a_corner_follows_the_edge_that_moved_further() {
-        let s = keep_shape(NSSize::new(1010.0, 824.0), grab(true, true), 0.5);
-        assert_eq!((s.width, s.height), (1400.0, 824.0));
+        assert_eq!(resized(1010.0, 824.0, grab(true, true), 0.5, ROOMY), (1400.0, 824.0));
     }
 
     #[test]
     fn never_smaller_than_the_bars_need() {
-        let s = keep_shape(NSSize::new(300.0, 624.0), grab(true, false), 0.5);
-        assert_eq!((s.width, s.height), (772.0, 510.0));
+        assert_eq!(resized(300.0, 624.0, grab(true, false), 0.5, ROOMY), (772.0, 510.0));
+    }
+
+    #[test]
+    fn never_past_the_room_for_it() {
+        // 2316 x 1440: too high for 900 points at any width above (900 - 124) / ratio.
+        let ratio = 1440.0 / 2316.0;
+        let room = NSSize::new(1512.0, 900.0);
+        for g in [grab(true, false), grab(false, true), grab(true, true)] {
+            let (w, h) = resized(3000.0, 3000.0, g, ratio, room);
+            assert!(w == 1248.0 && (899.0..=900.0).contains(&h), "{w} x {h}");
+        }
+        // Too wide for the room.
+        assert_eq!(resized(3000.0, 624.0, grab(true, false), 0.25, room), (1512.0, 502.0));
+    }
+
+    #[test]
+    fn the_room_ends_at_the_screen_seen_from_the_edges_that_stay() {
+        let area = rect(0.0, 50.0, 1512.0, 900.0);
+        let at = |left, top| {
+            let s = room(Grab { left, top, ..grab(true, true) }, area);
+            (s.width, s.height)
+        };
+        assert_eq!(at(false, false), (1312.0, 774.0));
+        assert_eq!(at(true, false), (1200.0, 774.0));
+        assert_eq!(at(false, true), (1312.0, 750.0));
+        // Only a side dragged: the top stays.
+        let s = room(grab(true, false), area);
+        assert_eq!((s.width, s.height), (1312.0, 774.0));
+        // Over the edge already: no smaller than it is, no larger than the screen.
+        let s = room(Grab { frame: rect(1000.0, -300.0, 1000.0, 1200.0), ..grab(true, true) }, area);
+        assert_eq!((s.width, s.height), (1000.0, 900.0));
     }
 }

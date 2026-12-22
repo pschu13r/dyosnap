@@ -229,6 +229,9 @@ pub struct DyoSnap {
     /// Counts the pictures opened in the editor, so the window knows a new one.
     ed_serial: u64,
     clip_state: Arc<Mutex<ClipState>>,
+    /// macOS: held while the clipboard is watched (see `watch_clipboard`).
+    #[cfg(target_os = "macos")]
+    clip_watch: Option<Arc<()>>,
     /// macOS: the main window's editor shape, made when the first picture opens.
     #[cfg(target_os = "macos")]
     mac_window: Option<platform::EditorWindow>,
@@ -305,6 +308,8 @@ impl DyoSnap {
             editor_ui: Default::default(),
             ed_serial: 0,
             clip_state: Default::default(),
+            #[cfg(target_os = "macos")]
+            clip_watch: None,
             #[cfg(target_os = "macos")]
             mac_window: None,
         };

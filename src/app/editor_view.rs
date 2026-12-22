@@ -627,8 +627,12 @@ impl DyoSnap {
         }
         if self.editor_ui.custom_colour {
             ui.add_space(12.0);
-            ui.spacing_mut().item_spacing = vec2(4.0, 6.0);
+            // egui's row of values is as narrow as this makes it, to fit the column.
+            ui.spacing_mut().item_spacing = vec2(2.0, 6.0);
             ui.spacing_mut().slider_width = 188.0;
+            ui.spacing_mut().button_padding = vec2(2.0, 2.0);
+            ui.spacing_mut().interact_size.x = 0.0;
+            ui.style_mut().text_styles.insert(egui::TextStyle::Button, font(11.0, 400));
             color_picker_color32(ui, color, Alpha::OnlyBlend);
         }
     }
