@@ -51,11 +51,13 @@ impl DyoSnap {
         out.title_double_click = widgets::drag_area(ui, top);
 
         // Tab goes through these from left to right, then to the timeline.
+        let bar = bar_look(look);
         // The editor's button stands right of its undo capsule, 88 points further in than
         // here, where it follows the window buttons.
-        self.new_capture_button(ui, look, top.translate(vec2(-88.0, 0.0)), &mut out.action);
+        self.new_capture_button(ui, &bar, top.translate(vec2(-88.0, 0.0)), &mut out.action);
+        top_light(ui.painter(), Rect::from_min_size(top.min + vec2(100.0, 12.0), Vec2::splat(36.0)), 0.5, 56);
         self.video_name(ui, look, top);
-        self.video_buttons(ui, look, top, &mut out.action);
+        self.video_buttons(ui, &bar, top, &mut out.action);
         self.video_picture(ui, look, mid);
         self.video_timeline(ui, look, strip);
         self.draw_toast(ui, mid, widgets::family(400));
@@ -131,7 +133,9 @@ impl DyoSnap {
         let save = Rect::from_min_size(pos2(copy.min.x - 10.0 - save_size.x, y), save_size);
 
         let tip = format!("Save to {} ({})", short_path(&self.settings.video_dir), crate::settings::keys_text(false, "S"));
-        if save_button.at(ui, look, save).on_hover_text(tip).clicked() {
+        let clicked = save_button.at(ui, look, save).on_hover_text(tip).clicked();
+        top_light(ui.painter(), save, 0.5, 56);
+        if clicked {
             self.save_video(false);
         }
         let tip = format!("Copy to the clipboard ({}). Nothing is uploaded.", crate::settings::keys_text(false, "C"));
@@ -139,6 +143,7 @@ impl DyoSnap {
             self.save_video(true);
         }
         let button = widgets::round_button(ui, look, id("more"), more, &MORE, true).on_hover_text("More");
+        top_light(ui.painter(), more, 0.5, 56);
         widgets::menu(look, &button, more, egui::RectAlign::BOTTOM_END, 250.0, |ui| {
             // Save or Copy just above may have closed the video.
             let Some(v) = &self.video else { return };
@@ -272,6 +277,26 @@ impl DyoSnap {
     }
 }
 
+/// The look of the top bar's capsules as this window's design has them: white at 12 %
+/// with a light edge inside and no shadow. The shared capsule is the editor's, solid with
+/// a dark edge.
+fn bar_look(look: &Look) -> Look {
+    Look {
+        glass: Color32::from_white_alpha(31),
+        edge_in: Color32::from_white_alpha(36),
+        edge_out: Color32::TRANSPARENT,
+        drop: Color32::TRANSPARENT,
+        ..*look
+    }
+}
+
+/// The light line inside the upper edge of a capsule or the pill.
+fn top_light(p: &egui::Painter, r: Rect, width: f32, alpha: u8) {
+    let radius = r.height() / 2.0;
+    let top = Rect::from_min_size(r.min, vec2(r.width(), radius / 2.0));
+    p.with_clip_rect(top).rect_stroke(r, radius, Stroke::new(width, Color32::from_white_alpha(alpha)), StrokeKind::Inside);
+}
+
 /// The dark glass of the timeline's pill, mixed with the stage.
 fn draw_pill(p: &egui::Painter, r: Rect) {
     let radius = r.height() / 2.0;
@@ -280,9 +305,7 @@ fn draw_pill(p: &egui::Painter, r: Rect) {
     p.rect_filled(r, radius, Color32::from_rgb(47, 49, 57));
     p.rect_stroke(r, radius, Stroke::new(0.5, Color32::from_black_alpha(128)), StrokeKind::Outside);
     p.rect_stroke(r, radius, Stroke::new(0.5, Color32::from_white_alpha(46)), StrokeKind::Inside);
-    // The light line inside the upper edge.
-    let top = Rect::from_min_size(r.min, vec2(r.width(), radius / 2.0));
-    p.with_clip_rect(top).rect_stroke(r, radius, Stroke::new(1.0, Color32::from_white_alpha(38)), StrokeKind::Inside);
+    top_light(p, r, 1.0, 38);
 }
 
 /// Where the time `t` is on the timeline.
