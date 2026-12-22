@@ -1073,4 +1073,46 @@ mod tests {
             assert!((fitted - initial).abs() <= 1.0, "{f:?}: opens at {initial}, fits to {fitted}");
         }
     }
+
+    /// A new shortcut is being recorded for `id` and `key` is pressed.
+    fn press(p: &mut Prefs, s: &mut Settings, id: &str, key: Key, modifiers: egui::Modifiers) -> PrefsOut {
+        let ctx = egui::Context::default();
+        let mut out = PrefsOut::default();
+        p.capturing = Some(id.to_string());
+        let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
+        let input = egui::RawInput { events: vec![event], ..Default::default() };
+        ctx.run_ui(input, |ui| p.record_key(ui, s, &mut out)).drop_without_applying_deltas();
+        out
+    }
+
+    fn command(code: &str) -> Hotkey {
+        Hotkey { cmd: true, alt: false, ctrl: false, shift: false, super_key: false, code: code.to_string() }
+    }
+
+    #[test]
+    fn a_shortcut_needs_a_modifier_and_esc_cancels() {
+        let (mut p, mut s) = (Prefs::default(), Settings::default());
+        let before = s.hotkey("area");
+
+        let out = press(&mut p, &mut s, "area", Key::K, egui::Modifiers::NONE);
+        assert!(p.capturing.is_some() && !out.changed, "a bare letter is not taken");
+
+        let out = press(&mut p, &mut s, "area", Key::Escape, egui::Modifiers::NONE);
+        assert!(p.capturing.is_none() && out.capture_ended && !out.changed);
+        assert!(s.hotkey("area") == before);
+
+        let out = press(&mut p, &mut s, "area", Key::K, egui::Modifiers::COMMAND);
+        assert!(p.capturing.is_none() && out.capture_ended && out.changed && out.hotkeys_changed);
+        assert!(s.hotkey("area") == Some(command("KeyK")));
+    }
+
+    #[test]
+    fn a_shortcut_leaves_the_action_that_had_it() {
+        let (mut p, mut s) = (Prefs::default(), Settings::default());
+        press(&mut p, &mut s, "area", Key::K, egui::Modifiers::COMMAND);
+        // An action of the other tab takes the same keys.
+        press(&mut p, &mut s, "record", Key::K, egui::Modifiers::COMMAND);
+        assert!(s.hotkey("record") == Some(command("KeyK")));
+        assert!(s.hotkey("area").is_none());
+    }
 }

@@ -6,6 +6,7 @@ use super::*;
 use crate::app::widgets::{self, Glyph, Look};
 use crate::settings::key_symbol;
 use egui::epaint::Shadow;
+use egui::scroll_area::ScrollSource;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
     Align, Align2, Color32, CornerRadius, Event, EventFilter, FontId, Frame, Galley, Id, Modifiers, Painter, Popup,
@@ -30,11 +31,13 @@ const HAIR: f32 = 0.5;
 /// Height of buttons, popup buttons and keycaps.
 const BUTTON_H: f32 = 26.0;
 const SLIDER_W: f32 = 170.0;
+/// The scroll bar ends this far above the window's bottom, clear of its round corner.
+const BAR_END: f32 = 14.0;
 
 const TABS: [Tab; 4] = [Tab::General, Tab::Screenshots, Tab::Video, Tab::About];
 
 /// The height a tab opens with: what it fits to once drawn, so the window does not jump.
-/// The test `video_tab_opens_at_its_fitted_height` checks the Video numbers.
+/// The test `every_tab_opens_at_its_fitted_height` checks these numbers.
 pub(super) fn opening_height(tab: Tab, s: &Settings) -> f32 {
     let most = HEADER_H + BODY_MAX;
     match tab {
@@ -698,7 +701,13 @@ impl Prefs {
         let mut area = egui::ScrollArea::vertical()
             .id_salt(("prefs_body", self.tab.name()))
             .max_height(BODY_MAX)
-            .auto_shrink([false, true]);
+            .auto_shrink([false, true])
+            .scroll_bar_rect(rect.with_max_y(rect.max.y - BAR_END));
+        // As under a macOS menu, nothing scrolls while a popup is open: it would follow
+        // its button over the title and the tabs.
+        if Popup::is_any_open(&ctx) {
+            area = area.scroll_source(ScrollSource::NONE);
+        }
         // Check pictures: LS_PREFS_SCROLL=<points> scrolls the body down.
         if let (true, Some(off)) = (cfg!(debug_assertions), std::env::var("LS_PREFS_SCROLL").ok()) {
             area = area.vertical_scroll_offset(off.parse().unwrap_or(0.0));
@@ -1248,4 +1257,58 @@ fn app_icon(p: &Painter, center: Pos2, dark: bool) {
     }
     widgets::paint_icon(p, center, &APP_CAMERA, camera);
     p.circle_filled(at(512.0, 540.0), 118.0 * unit, square);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::MicStatus;
+
+    /// The app's font families with the system font, so that texts wrap as in the window.
+    fn fonts() -> egui::FontDefinitions {
+        let mut fonts = egui::FontDefinitions::default();
+        let mut list = fonts.families[&egui::FontFamily::Proportional].clone();
+        if let Some(bytes) = crate::platform::UI_FONT.and_then(|p| std::fs::read(p).ok()) {
+            fonts.font_data.insert("system".into(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
+            list.insert(0, "system".into());
+        }
+        for weight in [400, 510, 600, 650] {
+            fonts.families.insert(widgets::family(weight), list.clone());
+        }
+        fonts
+    }
+
+    /// Draws `tab` once and returns the height it fits to. The permissions are given, so
+    /// nothing is asked of the system.
+    fn fitted_h(tab: Tab, s: &mut Settings, perms: (bool, MicStatus)) -> f32 {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts());
+        let mut p = Prefs { open: true, tab, perms: Some(perms), ..Prefs::default() };
+        let mut out = PrefsOut::default();
+        let input = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(WIN_W, 900.0))),
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| {
+            p.draw(ui, s, &mut out);
+        })
+        .drop_without_applying_deltas();
+        p.content_h
+    }
+
+    /// The window opens at the height the contents fit to, so it does not jump.
+    #[test]
+    fn every_tab_opens_at_its_fitted_height() {
+        for tab in TABS {
+            for format in [VideoFormat::Mp4, VideoFormat::Gif] {
+                for perms in [(true, MicStatus::Allowed), (false, MicStatus::NotAsked)] {
+                    let mut s = Settings { video_format: format, ..Settings::default() };
+                    let opens = opening_height(tab, &s);
+                    let fits = fitted_h(tab, &mut s, perms);
+                    let case = (tab.name(), format, perms.0);
+                    assert!((fits - opens).abs() <= 1.0, "{case:?}: opens at {opens}, fits to {fits}");
+                }
+            }
+        }
+    }
 }
