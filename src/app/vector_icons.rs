@@ -1,4 +1,4 @@
-//! The new editor's icons: the design's SVG paths, drawn with tiny-skia at the screen's
+//! The new design's icons: the design's SVG paths, drawn with tiny-skia at the screen's
 //! pixel size into white textures that are tinted when painted. So they stay crisp on every
 //! scale, with the round caps and joins egui's own strokes do not have.
 
@@ -6,7 +6,8 @@ use super::*;
 use std::collections::HashMap;
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Transform};
 
-pub(super) struct Glyph {
+#[derive(Clone, Copy)]
+pub(crate) struct Glyph {
     /// The `d` of an SVG path.
     pub d: &'static str,
     /// Side of the square view box the path is drawn in.
@@ -17,15 +18,34 @@ pub(super) struct Glyph {
     pub stroke: Option<f32>,
 }
 
+impl Glyph {
+    /// A path drawn as a line of `width` view box units.
+    pub const fn line(d: &'static str, view: f32, size: f32, width: f32) -> Self {
+        Self { d, view, size, stroke: Some(width) }
+    }
+
+    /// A filled path.
+    pub const fn filled(d: &'static str, view: f32, size: f32) -> Self {
+        Self { d, view, size, stroke: None }
+    }
+
+    /// The same icon in another size on screen; the line grows with it.
+    #[allow(dead_code)]
+    pub const fn sized(self, size: f32) -> Self {
+        Self { size, ..self }
+    }
+}
+
+/// The textures made so far, by path, pixel size and line width.
 #[derive(Default)]
-pub(super) struct Icons(HashMap<(usize, u32), TextureHandle>);
+pub(super) struct Icons(HashMap<(usize, u32, Option<u32>), TextureHandle>);
 
 impl Icons {
     /// Paints `g` in `color`, centred on `center`.
     pub fn paint(&mut self, p: &egui::Painter, center: Pos2, g: &Glyph, color: Color32) {
         let ppp = p.ctx().pixels_per_point();
         let px = (g.size * ppp).round().max(1.0) as u32;
-        let tex = self.0.entry((g.d.as_ptr() as usize, px)).or_insert_with(|| {
+        let tex = self.0.entry((g.d.as_ptr() as usize, px, g.stroke.map(f32::to_bits))).or_insert_with(|| {
             let name = format!("icon-{px}-{}", g.d);
             p.ctx().load_texture(name, raster(g, px), TextureOptions::LINEAR)
         });

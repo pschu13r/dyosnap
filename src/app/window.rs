@@ -42,6 +42,7 @@ impl DyoSnap {
         // fonts did not change); setting the glyph rasterizers always rebuilds. The list
         // stays as it was: empty, eframe adds none on desktop.
         ctx.set_glyph_rasterizers(Vec::new());
+        widgets::forget_icons(ctx);
         // The main window is hidden; let it paint so the new letters reach the card.
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
     }

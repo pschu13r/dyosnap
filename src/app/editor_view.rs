@@ -2,7 +2,8 @@
 //! the file name, the picture flush below it and a pill with the tools at the bottom.
 //! Nothing here depends on the Mac; macOS uses it, Linux still has the older bars.
 
-use super::vector_icons::{Glyph, Icons};
+use super::vector_icons::Glyph;
+use super::widgets::{self, CAMERA, CHECK, CHEVRON, MORE, drag_area, feedback, keyboard, paint_icon, text_at, text_width};
 use super::*;
 use crate::editor::{BOTTOM_STRIP_H, Stage, TOP_BAR_H};
 use egui::color_picker::{Alpha, color_picker_color32};
@@ -12,18 +13,10 @@ use egui::{Popup, PopupCloseBehavior, Response};
 /// What the editor view remembers between frames.
 #[derive(Default)]
 pub(super) struct EditorUi {
-    /// The keyboard is moving the focus (Tab), so it is drawn.
-    keyboard: bool,
     /// The file name is a text field right now.
     naming: bool,
     focus_name: bool,
-    /// A menu was opened with the keyboard: its first row takes the focus.
-    focus_menu: bool,
     custom_colour: bool,
-    /// The app's style and the editor's own, for one appearance.
-    style: Option<(bool, Arc<egui::Style>)>,
-    base_style: Option<Arc<egui::Style>>,
-    icons: Icons,
 }
 
 /// What the view cannot do itself.
@@ -41,25 +34,11 @@ const PILL_W: f32 = 742.0;
 const PILL_MARGIN: f32 = 7.0;
 
 const fn line(d: &'static str, view: f32, size: f32, width: f32) -> Glyph {
-    Glyph { d, view, size, stroke: Some(width) }
+    Glyph::line(d, view, size, width)
 }
 
 const UNDO: Glyph = line("M7.5 4.5 4 8l3.5 3.5M4.3 8h7.2a4 4 0 0 1 0 8H9", 20.0, 19.0, 1.7);
 const REDO: Glyph = line("M12.5 4.5 16 8l-3.5 3.5M15.7 8H8.5a4 4 0 0 0 0 8H11", 20.0, 19.0, 1.7);
-const CAMERA: Glyph = line(
-    "M4.5 6h2l1.2-1.8h4.6L13.5 6h2A1.5 1.5 0 0 1 17 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 14.5v-7A1.5 1.5 0 0 1 4.5 6zM10 8.3v5M7.5 10.8h5",
-    20.0,
-    20.0,
-    1.6,
-);
-const MORE: Glyph = Glyph {
-    d: "M2.3 10a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0zM8.3 10a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0zM14.3 10a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0z",
-    view: 20.0,
-    size: 18.0,
-    stroke: None,
-};
-const CHEVRON: Glyph = line("M2 3.5 5 6.5 8 3.5", 10.0, 9.0, 1.8);
-const CHECK: Glyph = line("M2 6.5 4.8 9.2 10 3.2", 12.0, 11.0, 1.9);
 const DOTS: Glyph = line("M3 6h0.01M6 6h0.01M9 6h0.01", 12.0, 11.0, 1.9);
 const MISSING: Glyph = line("M3 6h6", 12.0, 11.0, 1.9);
 
@@ -91,67 +70,26 @@ const TOOLS: [PillTool; 12] = [
     pill(None, "Resize picture", "M11.5 4H16v4.5M16 4l-5 5M8.5 16H4v-4.5M4 16l5-5", false),
 ];
 
-/// An area that reacts to clicks. It also takes drags, so that a press on it, also on a
-/// disabled one, never moves the window.
+/// `widgets::control` with an id of the editor.
 fn control(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, r: Rect, enabled: bool) -> Response {
-    let sense = if enabled { Sense::click_and_drag() } else { Sense::CLICK | Sense::DRAG };
-    ui.interact(r, Id::new(("editor", id)), sense)
-}
-
-/// Lightens or darkens a control under the pointer.
-fn feedback(p: &egui::Painter, look: &Look, r: Rect, radius: f32, resp: &Response) {
-    if resp.is_pointer_button_down_on() {
-        p.rect_filled(r, radius, look.pressed);
-    } else if resp.hovered() {
-        p.rect_filled(r, radius, look.hover);
-    }
-}
-
-fn text_at(p: &egui::Painter, at: Pos2, text: impl ToString, font: FontId, color: Color32) {
-    p.text(at, Align2::CENTER_CENTER, text, font, color);
-}
-
-fn text_width(p: &egui::Painter, text: &str, font: FontId) -> f32 {
-    p.layout_no_wrap(text.to_string(), font, Color32::WHITE).size().x
+    widgets::control(ui, Id::new(("editor", id)), r, enabled)
 }
 
 impl DyoSnap {
     /// Puts the editor's style in place for this frame; `end_editor_style` takes it back,
     /// so the other windows keep the app's own.
     pub(super) fn begin_editor_style(&mut self, ui: &mut Ui, dark: bool) -> Look {
-        let look = Look::new(dark);
-        let ctx = ui.ctx().clone();
-        let base = self.editor_ui.base_style.get_or_insert_with(|| ctx.style_of(egui::Theme::Dark)).clone();
-        let style = match &self.editor_ui.style {
-            Some((d, s)) if *d == dark => s.clone(),
-            _ => {
-                let s = Arc::new(look.style(&base));
-                self.editor_ui.style = Some((dark, s.clone()));
-                s
-            }
-        };
-        ctx.set_style_of(egui::Theme::Dark, style.clone());
-        ui.set_style(style);
-        look
+        widgets::begin_style(ui, dark)
     }
 
     pub(super) fn end_editor_style(&mut self, ctx: &egui::Context) {
-        if let Some(base) = &self.editor_ui.base_style {
-            ctx.set_style_of(egui::Theme::Dark, base.clone());
-        }
+        widgets::end_style(ctx);
     }
 
     /// The whole editor window.
     pub(super) fn editor_view(&mut self, ui: &mut Ui, look: Look) -> ViewOut {
         let mut out = ViewOut::default();
-        ui.input(|i| {
-            if i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::Tab, pressed: true, .. })) {
-                self.editor_ui.keyboard = true;
-            }
-            if i.pointer.any_pressed() {
-                self.editor_ui.keyboard = false;
-            }
-        });
+        keyboard(ui);
         let all = ui.max_rect();
         let top = Rect::from_min_max(all.min, pos2(all.max.x, all.min.y + TOP_BAR_H));
         let bottom = Rect::from_min_max(pos2(all.min.x, all.max.y - BOTTOM_STRIP_H), all.max);
@@ -160,11 +98,7 @@ impl DyoSnap {
 
         // Before the buttons, so they lie on top of it: what is left of the bar moves the
         // window, like a title bar.
-        let title = ui.interact(top, Id::new(("editor", "title")), Sense::CLICK | Sense::DRAG);
-        if title.drag_started_by(egui::PointerButton::Primary) {
-            ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
-        }
-        out.title_double_click = title.double_clicked();
+        out.title_double_click = drag_area(ui, top);
 
         self.history_buttons(ui, &look, top);
         self.new_capture_button(ui, &look, top, &mut out.action);
@@ -195,23 +129,13 @@ impl DyoSnap {
 
     /// The blue (or light) outline of the control the keyboard is on.
     fn focus_ring(&self, p: &egui::Painter, look: &Look, r: Rect, radius: f32, resp: &Response) {
-        if self.editor_ui.keyboard && resp.has_focus() {
-            p.rect_stroke(r.expand(2.0), radius + 2.0, Stroke::new(3.0, look.ring), StrokeKind::Outside);
-        }
+        widgets::focus_ring(p, look, r, radius, resp);
     }
 
     /// A borderless button inside a capsule or the pill.
     #[allow(clippy::too_many_arguments)]
     fn icon_control(&mut self, ui: &mut Ui, look: &Look, id: &str, r: Rect, glyph: &Glyph, color: Color32, enabled: bool) -> Response {
-        let resp = control(ui, id, r, enabled);
-        let p = ui.painter().clone();
-        let radius = r.height() / 2.0;
-        if enabled {
-            feedback(&p, look, r, radius, &resp);
-            self.focus_ring(&p, look, r, radius, &resp);
-        }
-        self.editor_ui.icons.paint(&p, r.center(), glyph, color);
-        resp
+        widgets::icon_control(ui, look, Id::new(("editor", id)), r, glyph, color, enabled)
     }
 
     fn history_buttons(&mut self, ui: &mut Ui, look: &Look, top: Rect) {
@@ -240,52 +164,24 @@ impl DyoSnap {
     /// A round button with a background of its own.
     #[allow(clippy::too_many_arguments)]
     fn round_button(&mut self, ui: &mut Ui, look: &Look, id: &str, r: Rect, glyph: &Glyph, enabled: bool) -> Response {
-        look.capsule(ui.painter(), r, r.height() / 2.0);
-        let color = if enabled { look.fg } else { look.disabled };
-        self.icon_control(ui, look, id, r, glyph, color, enabled)
+        widgets::round_button(ui, look, Id::new(("editor", id)), r, glyph, enabled)
     }
 
     /// Opens or closes a menu at `button` and draws it below `anchor`.
     fn menu(&mut self, look: &Look, button: &Response, anchor: Rect, align: egui::RectAlign, rows: impl FnOnce(&mut Self, &mut Ui)) {
-        if button.clicked() && self.editor_ui.keyboard {
-            self.editor_ui.focus_menu = true;
-        }
-        Popup::from_toggle_button_response(button)
-            .anchor(anchor)
-            .align(align)
-            .gap(8.0)
-            .close_behavior(PopupCloseBehavior::CloseOnClick)
-            .frame(look.popup_frame(18, 6))
-            .show(|ui| {
-                ui.set_width(250.0);
-                ui.spacing_mut().item_spacing = Vec2::ZERO;
-                rows(self, ui);
-            });
+        widgets::menu(look, button, anchor, align, 250.0, |ui| rows(self, ui));
     }
 
     /// One line of a menu, blue under the pointer or the keyboard.
     fn row(&mut self, ui: &mut Ui, look: &Look, label: &str, key: &str) -> bool {
-        let (r, resp) = ui.allocate_exact_size(vec2(250.0, 28.0), Sense::click());
-        if std::mem::take(&mut self.editor_ui.focus_menu) {
-            resp.request_focus();
-        }
-        let on = resp.hovered() || (self.editor_ui.keyboard && resp.has_focus());
-        let p = ui.painter();
-        if on {
-            p.rect_filled(r, 12.0, ACCENT);
-        }
-        let (fg, dim) = if on { (Color32::WHITE, Color32::WHITE) } else { (look.fg, look.dim) };
-        p.text(pos2(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, label, font(13.0, 400), fg);
-        p.text(pos2(r.max.x - 12.0, r.center().y), Align2::RIGHT_CENTER, key, font(13.0, 400), dim);
-        resp.clicked()
+        widgets::row(ui, look, label, key)
     }
 
     fn separator(ui: &mut Ui, look: &Look) {
-        let (r, _) = ui.allocate_exact_size(vec2(250.0, 11.0), Sense::hover());
-        ui.painter().rect_filled(Rect::from_center_size(r.center(), vec2(226.0, 1.0)), 0.0, look.hair);
+        widgets::separator(ui, look);
     }
 
-    fn new_capture_button(&mut self, ui: &mut Ui, look: &Look, top: Rect, action: &mut Option<Action>) {
+    pub(super) fn new_capture_button(&mut self, ui: &mut Ui, look: &Look, top: Rect, action: &mut Option<Action>) {
         let r = Rect::from_min_size(top.min + vec2(188.0, 12.0), vec2(36.0, 36.0));
         let enabled = !self.busy();
         let button = self.round_button(ui, look, "new", r, &CAMERA, enabled).on_hover_text("New capture");
@@ -376,15 +272,7 @@ impl DyoSnap {
 
     /// "Save" and "Copy": a capsule with a borderless button in it.
     fn text_capsule(&mut self, ui: &mut Ui, look: &Look, label: &str, capsule: Rect) -> Response {
-        control(ui, (label, "capsule"), capsule, false);
-        look.capsule(ui.painter(), capsule, 18.0);
-        let r = capsule.shrink(3.0);
-        let resp = control(ui, label, r, true);
-        let p = ui.painter();
-        feedback(p, look, r, 15.0, &resp);
-        self.focus_ring(p, look, r, 15.0, &resp);
-        text_at(p, r.center(), label, font(13.0, 510), look.fg);
-        resp
+        widgets::text_capsule(ui, look, Id::new(("editor", label)), label, capsule)
     }
 
     /// The file name with its format, and below it where the picture is, its size and zoom.
@@ -477,7 +365,7 @@ impl DyoSnap {
         let y = top.min.y + 40.0;
         let mut x = (cx - total / 2.0).round();
         let left_text = |x: f32, text: &str| p.text(pos2(x, y), Align2::LEFT_CENTER, text, small.clone(), look.dim);
-        self.editor_ui.icons.paint(&p, pos2(x + 5.5, y), glyph, color);
+        paint_icon(&p, pos2(x + 5.5, y), glyph, color);
         x += 16.0;
         left_text(x, status);
         x += status_w + 5.0;
@@ -573,7 +461,7 @@ impl DyoSnap {
         p.rect_filled(swatch, 7.0, *color);
         p.rect_stroke(swatch, 7.0, Stroke::new(0.5, look.hair), StrokeKind::Outside);
         p.rect_stroke(swatch, 7.0, Stroke::new(0.5, Color32::from_black_alpha(77)), StrokeKind::Inside);
-        self.editor_ui.icons.paint(&p, pos2(swatch.max.x + 10.5, r.center().y), &CHEVRON, look.dim);
+        paint_icon(&p, pos2(swatch.max.x + 10.5, r.center().y), &CHEVRON, look.dim);
 
         if !open {
             self.editor_ui.custom_colour = false;
