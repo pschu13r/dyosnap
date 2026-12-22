@@ -190,7 +190,8 @@ pub enum MenuEntry {
 pub type Sink = std::sync::Arc<dyn Fn(String) + Send + Sync>;
 
 /// The tray icon as RGBA pixels, `TRAY_PX` × `TRAY_PX`: a camera, or a red dot while recording.
-/// `light` draws the camera white for dark panels.
+/// `light` draws the camera white for dark panels. macOS draws its own (macos/tray.rs).
+#[cfg(target_os = "linux")]
 pub fn tray_pixels(recording: bool, light: bool) -> Vec<u8> {
     use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
     let n = TRAY_PX;
@@ -222,6 +223,7 @@ pub fn tray_pixels(recording: bool, light: bool) -> Vec<u8> {
     pm.take()
 }
 
+#[cfg(target_os = "linux")]
 pub const TRAY_PX: u32 = 44;
 
 #[cfg(test)]

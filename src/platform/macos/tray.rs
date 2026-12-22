@@ -1,9 +1,12 @@
 //! The menu-bar icon and the global shortcuts (tray-icon and global-hotkey crates).
 
-use crate::platform::{MenuEntry, Sink, TRAY_PX, tray_pixels};
+use super::camera;
+use crate::platform::{MenuEntry, Sink};
 use crate::settings::Hotkey;
 use global_hotkey::hotkey::HotKey;
-use tray_icon::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
+use objc2_app_kit::{NSImage, NSImageSymbolConfiguration, NSMenu};
+use objc2_foundation::NSString;
+use tray_icon::menu::{ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
 
 pub struct Tray(tray_icon::TrayIcon);
 
@@ -36,8 +39,46 @@ impl Tray {
     }
 }
 
+/// The menu-bar icon in pixels: 22 points at 2 pixels per point.
+const ICON_PX: u32 = 44;
+
 fn icon(recording: bool) -> Option<tray_icon::Icon> {
-    tray_icon::Icon::from_rgba(tray_pixels(recording, false), TRAY_PX, TRAY_PX).ok()
+    tray_icon::Icon::from_rgba_with_scale(icon_pixels(recording), ICON_PX, ICON_PX, 2.0).ok()
+}
+
+/// The camera in black (macOS colours a template image itself), or while recording a
+/// red dot with a thin white ring.
+fn icon_pixels(recording: bool) -> Vec<u8> {
+    use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Stroke, Transform};
+    let mut pm = Pixmap::new(ICON_PX, ICON_PX).expect("icon size");
+    let mut paint = Paint { anti_alias: true, ..Default::default() };
+    let c = ICON_PX as f32 / 2.0;
+    if recording {
+        paint.set_color(Color::from_rgba8(255, 59, 48, 255));
+        if let Some(dot) = PathBuilder::from_circle(c, c, 16.0) {
+            pm.fill_path(&dot, &paint, FillRule::Winding, Transform::identity(), None);
+        }
+        paint.set_color(Color::WHITE);
+        if let Some(ring) = PathBuilder::from_circle(c, c, 12.0) {
+            pm.stroke_path(&ring, &paint, &Stroke { width: 2.0, ..Default::default() }, Transform::identity(), None);
+        }
+    } else {
+        paint.set_color(Color::BLACK);
+        // 680 units of the camera's grid are 21 points.
+        let scale = 42.0 / 680.0;
+        let t = Transform::from_row(scale, 0.0, 0.0, scale, c - camera::CENTER.0 * scale, c - camera::CENTER.1 * scale);
+        if let Some(p) = camera::camera(124.0) {
+            pm.fill_path(&p, &paint, FillRule::EvenOdd, t, None);
+        }
+    }
+    // tiny-skia is premultiplied; the tray wants straight alpha.
+    pm.pixels()
+        .iter()
+        .flat_map(|p| {
+            let p = p.demultiply();
+            [p.red(), p.green(), p.blue(), p.alpha()]
+        })
+        .collect()
 }
 
 fn build(entries: &[MenuEntry]) -> Menu {
@@ -55,7 +96,49 @@ fn build(entries: &[MenuEntry]) -> Menu {
             }
         }
     }
+    add_symbols(&menu, entries);
     menu
+}
+
+/// The SF Symbol in front of a menu entry.
+fn symbol(e: &MenuEntry) -> Option<&'static str> {
+    Some(match e {
+        MenuEntry::Submenu { .. } => "clock",
+        MenuEntry::Item { id, .. } => match id.as_str() {
+            "area" => "plus.viewfinder",
+            "previous" => "arrow.counterclockwise",
+            "full" => "tv",
+            "record" => "record.circle",
+            "open" | "folder" => "folder",
+            "clipboard" => "clipboard",
+            "latest" => "photo",
+            "settings" => "slider.horizontal.3",
+            "quit" | "cancel" => "xmark",
+            "finish" => "stop",
+            "pause" => "pause",
+            "resume" => "play",
+            _ => return None,
+        },
+        MenuEntry::Separator => return None,
+    })
+}
+
+/// Puts the symbols on the top-level entries. muda only knows named AppKit images, so
+/// they go onto the NSMenuItems directly; the nth entry is the nth item.
+fn add_symbols(menu: &Menu, entries: &[MenuEntry]) {
+    // SAFETY: muda's `Menu` owns this NSMenu for as long as it lives, and menus are only
+    // built on the main thread.
+    let Some(ns) = (unsafe { menu.ns_menu().cast::<NSMenu>().as_ref() }) else { return };
+    // Outlines: some symbols would otherwise fill parts in a second tone.
+    let outline = NSImageSymbolConfiguration::configurationPreferringMonochrome();
+    for (i, e) in entries.iter().enumerate() {
+        let Some(name) = symbol(e) else { continue };
+        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
+            .and_then(|i| i.imageWithSymbolConfiguration(&outline));
+        if let Some(item) = ns.itemAtIndex(i as isize) {
+            item.setImage(image.as_deref());
+        }
+    }
 }
 
 fn submenu(text: &str, entries: &[MenuEntry]) -> Submenu {

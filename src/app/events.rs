@@ -22,7 +22,7 @@ pub(super) fn action_from_id(id: &str, delay: u32) -> Option<Action> {
         "quit" => Action::Quit,
         "finish" => Action::FinishRec,
         "cancel" => Action::CancelRec,
-        "pause" | "rec_pause" => Action::PauseRec,
+        "pause" | "resume" | "rec_pause" => Action::PauseRec,
         "rec_stop" => Action::FinishRec,
         _ => return None,
     })
@@ -47,19 +47,36 @@ pub(super) fn capture_switch(choosing: Option<Action>, new: Action) -> Switch {
     }
 }
 
+/// A menu entry that shows the shortcut chosen in Settings › Hotkeys for `key_id`.
+fn keyed(st: &Settings, id: &str, key_id: &str, text: &str) -> platform::MenuEntry {
+    let key = if st.hotkeys { st.hotkey(key_id) } else { None };
+    platform::MenuEntry::Item { id: id.into(), text: text.into(), enabled: true, key }
+}
+
+/// The menu-bar menu during a recording on macOS, where Pause turns into Resume.
+fn recording_menu(paused: bool, st: &Settings) -> Vec<platform::MenuEntry> {
+    let (pause_id, pause_text) = if paused { ("resume", "Resume Recording") } else { ("pause", "Pause Recording") };
+    // Without a Stop shortcut, the record shortcut also stops.
+    let has_stop = st.hotkey("rec_stop").is_some();
+    vec![
+        keyed(st, "finish", if has_stop { "rec_stop" } else { "record" }, "Stop Recording"),
+        keyed(st, pause_id, "rec_pause", pause_text),
+        platform::MenuEntry::Item { id: "cancel".into(), text: "Cancel Recording".into(), enabled: true, key: None },
+    ]
+}
+
 /// The menu-bar menu, laid out like the original's but without the cloud items:
 /// "Latest Uploads" becomes a list of recent local snaps, "Storage" opens the save folder.
+/// macOS has its own texts; Linux keeps the earlier ones.
 pub(super) fn build_menu(recording: bool, st: &Settings) -> Vec<platform::MenuEntry> {
     use platform::MenuEntry;
+    let mac = cfg!(target_os = "macos");
     let item = |id: &str, text: &str| MenuEntry::Item { id: id.into(), text: text.into(), enabled: true, key: None };
-    // Menu items show the shortcut chosen in Settings › Hotkeys.
-    let keyed = |id: &str, key_id: &str, text: &str| MenuEntry::Item {
-        id: id.into(),
-        text: text.into(),
-        enabled: true,
-        key: if st.hotkeys { st.hotkey(key_id) } else { None },
-    };
+    let keyed = |id: &str, key_id: &str, text: &str| keyed(st, id, key_id, text);
     if recording {
+        if mac {
+            return recording_menu(false, st);
+        }
         return vec![
             keyed("finish", "rec_stop", "Finish Recording"),
             keyed("pause", "rec_pause", "Pause / Resume"),
@@ -74,26 +91,28 @@ pub(super) fn build_menu(recording: bool, st: &Settings) -> Vec<platform::MenuEn
     if recent.is_empty() {
         recent.push(MenuEntry::Item { id: String::new(), text: "Nothing saved yet".into(), enabled: false, key: None });
     }
+    // A fixed key that only the open menu knows.
+    let command = |id: &str, text: &str, code: &str| MenuEntry::Item {
+        id: id.into(),
+        text: text.into(),
+        enabled: true,
+        key: Some(crate::settings::Hotkey::new(true, false, code)),
+    };
     vec![
         keyed("area", "area", "Capture Area"),
         keyed("previous", "previous", "Capture Previous Area"),
-        keyed("full", "full", "Capture Fullscreen"),
+        keyed("full", "full", if mac { "Capture Full Screen" } else { "Capture Fullscreen" }),
         keyed("record", "record", "Record Video"),
         MenuEntry::Separator,
-        item("open", "Open…"),
+        item("open", if mac { "Open Picture…" } else { "Open…" }),
         keyed("clipboard", "clipboard", "Open from Clipboard"),
         keyed("latest", "latest", "Open Latest Image"),
         MenuEntry::Separator,
         MenuEntry::Submenu { text: "Latest Snaps".into(), items: recent },
         item("folder", "Saved Snaps Folder"),
         MenuEntry::Separator,
-        item("settings", "Preferences…"),
-        MenuEntry::Item {
-            id: "quit".into(),
-            text: "Quit".into(),
-            enabled: true,
-            key: Some(crate::settings::Hotkey::new(true, false, "KeyQ")),
-        },
+        if mac { command("settings", "Settings…", "Comma") } else { item("settings", "Preferences…") },
+        command("quit", "Quit", "KeyQ"),
     ]
 }
 
@@ -256,6 +275,10 @@ impl DyoSnap {
                 if let Some(r) = &mut self.recording {
                     r.rec.toggle_pause();
                     r.last_secs = u64::MAX;
+                    #[cfg(target_os = "macos")]
+                    if let Some(t) = &self.tray {
+                        t.set_menu(recording_menu(r.rec.is_paused(), &self.settings));
+                    }
                 }
             }
         }

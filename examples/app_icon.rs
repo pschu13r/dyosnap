@@ -1,7 +1,12 @@
 //! Draws the app icon in every size an .iconset needs.
 //! Used by scripts/bundle.sh: `cargo run --release --example app_icon -- <dir>.iconset`
 
-use tiny_skia::{Color, FillRule, GradientStop, LinearGradient, Paint, PathBuilder, Pixmap, Point, Rect, SpreadMode, Transform};
+use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Rect, Transform};
+
+// The camera, the same as in the menu bar.
+#[path = "../src/platform/macos/camera.rs"]
+#[allow(dead_code)]
+mod camera;
 
 fn rounded_rect(r: Rect, radius: f32) -> Option<tiny_skia::Path> {
     let (x, y, w, h, k) = (r.x(), r.y(), r.width(), r.height(), radius * 0.5523);
@@ -28,40 +33,12 @@ fn draw(size: u32) -> Pixmap {
 
     // Body: Apple's grid puts an 824 px square with ~185 px corners in the 1024 canvas.
     let body = Rect::from_xywh(100.0, 100.0, 824.0, 824.0).unwrap();
-    paint.shader = LinearGradient::new(
-        Point::from_xy(512.0, 100.0),
-        Point::from_xy(512.0, 924.0),
-        vec![
-            GradientStop::new(0.0, Color::from_rgba8(64, 110, 230, 255)),
-            GradientStop::new(1.0, Color::from_rgba8(30, 58, 150, 255)),
-        ],
-        SpreadMode::Pad,
-        Transform::identity(),
-    )
-    .unwrap();
+    paint.set_color(Color::from_rgba8(31, 58, 140, 255));
     pm.fill_path(&rounded_rect(body, 185.0).unwrap(), &paint, FillRule::Winding, t, None);
 
-    // Camera, the same shape as the menu-bar icon.
-    paint.shader = tiny_skia::Shader::SolidColor(Color::WHITE);
-    pm.fill_path(
-        &rounded_rect(Rect::from_xywh(232.0, 352.0, 560.0, 380.0).unwrap(), 56.0).unwrap(),
-        &paint,
-        FillRule::Winding,
-        t,
-        None,
-    );
-    pm.fill_path(
-        &rounded_rect(Rect::from_xywh(396.0, 292.0, 232.0, 100.0).unwrap(), 28.0).unwrap(),
-        &paint,
-        FillRule::Winding,
-        t,
-        None,
-    );
-    // Lens: a blue ring with a white centre.
-    paint.shader = tiny_skia::Shader::SolidColor(Color::from_rgba8(42, 76, 180, 255));
-    pm.fill_path(&PathBuilder::from_circle(512.0, 542.0, 132.0).unwrap(), &paint, FillRule::Winding, t, None);
-    paint.shader = tiny_skia::Shader::SolidColor(Color::WHITE);
-    pm.fill_path(&PathBuilder::from_circle(512.0, 542.0, 76.0).unwrap(), &paint, FillRule::Winding, t, None);
+    // The camera sits 100 px in from the canvas, as the body does.
+    paint.set_color(Color::WHITE);
+    pm.fill_path(&camera::camera(118.0).unwrap(), &paint, FillRule::EvenOdd, t.pre_translate(100.0, 100.0), None);
     pm
 }
 

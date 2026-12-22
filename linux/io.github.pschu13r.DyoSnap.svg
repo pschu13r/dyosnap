@@ -1,17 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Same shapes as examples/app_icon.rs. Keep both in sync. -->
+<!-- Same shapes as examples/app_icon.rs and src/platform/macos/camera.rs. Keep them in sync. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="body" gradientUnits="userSpaceOnUse" x1="512" y1="100" x2="512" y2="924">
-      <stop offset="0" stop-color="#406EE6"/>
-      <stop offset="1" stop-color="#1E3A96"/>
-    </linearGradient>
-  </defs>
-  <!-- Plain blue first, for viewers that draw no gradients. -->
-  <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="#2F54BE"/>
-  <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="url(#body)"/>
-  <rect x="232" y="352" width="560" height="380" rx="56" ry="56" fill="#FFFFFF"/>
-  <rect x="396" y="292" width="232" height="100" rx="28" ry="28" fill="#FFFFFF"/>
-  <circle cx="512" cy="542" r="132" fill="#2A4CB4"/>
-  <circle cx="512" cy="542" r="76" fill="#FFFFFF"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="#1F3A8C"/>
+  <!-- The camera, with the lens cut out. -->
+  <path transform="translate(100 100)" fill="#FFFFFF" fill-rule="evenodd" d="M196 262h92l38-58a48 48 0 0 1 40-22h92a48 48 0 0 1 40 22l38 58h92a72 72 0 0 1 72 72v232a72 72 0 0 1-72 72H196a72 72 0 0 1-72-72V334a72 72 0 0 1 72-72zM412 322a118 118 0 1 0 0 236 118 118 0 0 0 0-236z"/>
 </svg>
