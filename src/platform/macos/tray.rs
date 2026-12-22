@@ -108,7 +108,7 @@ fn symbol(e: &MenuEntry) -> Option<&'static str> {
             "area" => "plus.viewfinder",
             "previous" => "arrow.counterclockwise",
             "full" => "tv",
-            "record" => "record.circle",
+            "record" => "smallcircle.circle",
             "open" | "folder" => "folder",
             "clipboard" => "clipboard",
             "latest" => "photo",

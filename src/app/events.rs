@@ -56,10 +56,11 @@ fn keyed(st: &Settings, id: &str, key_id: &str, text: &str) -> platform::MenuEnt
 /// The menu-bar menu during a recording on macOS, where Pause turns into Resume.
 fn recording_menu(paused: bool, st: &Settings) -> Vec<platform::MenuEntry> {
     let (pause_id, pause_text) = if paused { ("resume", "Resume Recording") } else { ("pause", "Pause Recording") };
-    // Without a Stop shortcut, the record shortcut also stops.
-    let has_stop = st.hotkey("rec_stop").is_some();
+    // Only the Stop and Pause shortcuts. The record shortcut stops too, but it must not be a
+    // key of this menu: one press could then stop the recording as a menu key and, as the
+    // global shortcut, start the next one.
     vec![
-        keyed(st, "finish", if has_stop { "rec_stop" } else { "record" }, "Stop Recording"),
+        keyed(st, "finish", "rec_stop", "Stop Recording"),
         keyed(st, pause_id, "rec_pause", pause_text),
         platform::MenuEntry::Item { id: "cancel".into(), text: "Cancel Recording".into(), enabled: true, key: None },
     ]
@@ -749,6 +750,27 @@ mod tests {
         // The tray's "folder" item still opens the save folder.
         assert_eq!(action_from_id("folder", 5), Some(Action::OpenFolder));
         assert_eq!(action_from_id("area", 5), Some(Action::Capture(CaptureKind::Area)));
+    }
+
+    #[test]
+    fn the_recording_menu_has_only_the_stop_and_pause_shortcuts() {
+        let keys = |st: &Settings, paused| {
+            recording_menu(paused, st)
+                .into_iter()
+                .filter_map(|e| match e {
+                    platform::MenuEntry::Item { id, key: Some(k), .. } => Some((id, k)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut st = Settings::default();
+        // No Stop shortcut: the record shortcut stops as well, but the menu must not have it.
+        assert!(st.hotkey("record").is_some());
+        assert_eq!(keys(&st, false), []);
+        assert_eq!(keys(&st, true), []);
+        let stop = crate::settings::Hotkey::new(true, true, "KeyS");
+        st.keys.insert("rec_stop".into(), Some(stop.clone()));
+        assert_eq!(keys(&st, false), [("finish".to_string(), stop)]);
     }
 
     #[test]
