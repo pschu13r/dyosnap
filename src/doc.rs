@@ -225,10 +225,13 @@ impl Shape {
                 stroked_bounds(self).unwrap_or_else(|| rect_of(*a, *b))
             }
             Shape::Blur { a, b } => rect_of(*a, *b),
-            Shape::Pen { pts, style } => stroked_bounds(self).unwrap_or_else(|| dot_bounds(pts, stroke(style.width).width)),
-            Shape::Highlight { pts, style } => {
-                stroked_bounds(self).unwrap_or_else(|| dot_bounds(pts, highlight_width(style)))
+            // Not through the stroker: these are asked for every frame and can be long.
+            Shape::Pen { pts, style } => {
+                let mut r = Rect::NOTHING;
+                pts.iter().for_each(|p| r.extend_with(*p));
+                r.expand(stroke(style.width).width / 2.0)
             }
+            Shape::Highlight { pts, style } => highlight_bounds(pts, highlight_width(style)),
             Shape::Step { pos, style, .. } => {
                 let r = step_radius(style);
                 Rect::from_center_size(*pos, Vec2::splat(r * 2.0 + step_ring_width(r)))
@@ -250,6 +253,42 @@ impl Shape {
 
 fn corners(r: Rect) -> Vec<Pos2> {
     vec![r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()]
+}
+
+/// The extent of a stroke with flat ends and round joins.
+fn highlight_bounds(pts: &[Pos2], width: f32) -> Rect {
+    let r = width / 2.0;
+    let mut out = Rect::NOTHING;
+    let mut before: Option<Vec2> = None;
+    for w in pts.windows(2) {
+        let d = (w[1] - w[0]).normalized();
+        if d == Vec2::ZERO {
+            continue;
+        }
+        let n = d.rot90() * r;
+        for p in [w[0] + n, w[0] - n, w[1] + n, w[1] - n] {
+            out.extend_with(p);
+        }
+        // The round join, on the outer side of the turn.
+        if let Some(d0) = before {
+            let cross = |a: Vec2, b: Vec2| a.x * b.y - a.y * b.x;
+            let turn = cross(d0, d);
+            let side = if turn > 0.0 { -1.0 } else { 1.0 };
+            let (n0, n1) = (d0.rot90() * side, d.rot90() * side);
+            for axis in [Vec2::X, Vec2::Y, -Vec2::X, -Vec2::Y] {
+                let inside = if turn.abs() < 1e-6 {
+                    d0.dot(d) < 0.0 && axis.dot(d0) > 0.0
+                } else {
+                    cross(n0, axis) * cross(n0, n1) >= 0.0 && cross(axis, n1) * cross(n0, n1) >= 0.0
+                };
+                if inside {
+                    out.extend_with(w[0] + axis * r);
+                }
+            }
+        }
+        before = Some(d);
+    }
+    if before.is_none() { dot_bounds(pts, width) } else { out }
 }
 
 /// A pen or highlighter stroke that never left its first spot.
@@ -278,6 +317,17 @@ fn polyline(pts: &[Pos2]) -> Option<Path> {
     pb.finish()
 }
 
+/// Flat ends, so the highlighter goes exactly from where it starts to where it ends.
+fn highlight_stroke(style: &Style) -> Stroke {
+    let mut st = stroke(highlight_width(style));
+    st.line_cap = LineCap::Butt;
+    st
+}
+
+fn highlight_color(c: Color32) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), HIGHLIGHT_ALPHA)
+}
+
 /// The path of a shape that is one stroke, and how it is stroked.
 fn stroked(s: &Shape) -> Option<(Path, Stroke)> {
     let skia = |a: Pos2, b: Pos2| {
@@ -293,12 +343,7 @@ fn stroked(s: &Shape) -> Option<(Path, Stroke)> {
         }
         Shape::Ellipse { a, b, style } => (PathBuilder::from_oval(skia(*a, *b)?)?, stroke(style.width)),
         Shape::Pen { pts, style } => (polyline(pts)?, stroke(style.width)),
-        Shape::Highlight { pts, style } => {
-            // Flat ends, so the stroke goes exactly from where it starts to where it ends.
-            let mut st = stroke(highlight_width(style));
-            st.line_cap = LineCap::Butt;
-            (polyline(pts)?, st)
-        }
+        Shape::Highlight { pts, style } => (polyline(pts)?, highlight_stroke(style)),
         _ => return None,
     })
 }
@@ -608,8 +653,7 @@ fn blur_pass(src: &[[u32; 4]], dst: &mut [[u32; 4]], w: usize, h: usize, r: usiz
 
 
 
-fn draw_arrow(pm: &mut Pixmap, a: Pos2, b: Pos2, style: &Style) {
-    let t = Transform::identity();
+fn draw_arrow(pm: &mut Pixmap, a: Pos2, b: Pos2, style: &Style, t: Transform) {
     let (end, head) = arrow_geometry(a, b, style);
     let line_w = arrow_dims(style).0;
     if let Some(path) = line_path(a, end) {
@@ -625,14 +669,18 @@ fn draw_arrow(pm: &mut Pixmap, a: Pos2, b: Pos2, style: &Style) {
     }
 }
 
-fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec) {
-    let t = Transform::identity();
+/// `t` only scales and shifts: from image pixels to the pixels of `pm`.
+fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec, t: Transform) {
+    let text_at = |pm: &mut Pixmap, px: f32, origin: Pos2, text: &str, color: Color32| {
+        let origin = pos2(origin.x * t.sx + t.tx, origin.y * t.sy + t.ty);
+        draw_text(pm, font, px * t.sx, origin, text, color);
+    };
     match s {
-        Shape::Arrow { a, b, style } => draw_arrow(pm, *a, *b, style),
+        Shape::Arrow { a, b, style } => draw_arrow(pm, *a, *b, style, t),
         Shape::Callout { tip, pos, text, style } => {
-            draw_arrow(pm, *pos, *tip, style);
+            draw_arrow(pm, *pos, *tip, style, t);
             let r = callout_text_rect(font, *pos, *tip, text, style);
-            draw_text(pm, font, style.font_px(), r.min, text, style.color);
+            text_at(pm, style.font_px(), r.min, text, style.color);
         }
         Shape::Line { style, .. } | Shape::Rect { style, .. } | Shape::Ellipse { style, .. } => {
             if let Some((path, st)) = stroked(s) {
@@ -650,7 +698,7 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec) {
         }
         Shape::Text { pos, text, style } => {
             // Flat text: no shadow or outline.
-            draw_text(pm, font, style.font_px(), *pos, text, style.color);
+            text_at(pm, style.font_px(), *pos, text, style.color);
         }
         Shape::Blur { a, b } => box_blur_region(pm, rect_of(*a, *b)),
         Shape::Step { pos, n, style } => {
@@ -663,11 +711,10 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec) {
             let px = step_font_px(style);
             let text = n.to_string();
             let origin = step_text_origin(font, px, *pos, &text);
-            draw_text(pm, font, px, origin, &text, step_text_color(style.color));
+            text_at(pm, px, origin, &text, step_text_color(style.color));
         }
         Shape::Highlight { pts, style } => {
-            let c = style.color;
-            let mut p = paint(Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), HIGHLIGHT_ALPHA));
+            let mut p = paint(highlight_color(style.color));
             // Multiply: dark text below stays dark, white paper takes the colour.
             p.blend_mode = BlendMode::Multiply;
             if let Some((path, st)) = stroked(s) {
@@ -684,20 +731,129 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec) {
 }
 
 /// One shape alone on a transparent ground, drawn by the same code as the final picture
-/// of `size` pixels, and the image pixels it covers. Shown while a shape is being drawn
-/// or moved where egui would draw it differently.
-pub fn patch(s: &Shape, font: &FontVec, size: Vec2) -> Option<(egui::ColorImage, Rect)> {
-    let b = s.bounds(font).expand(2.0);
-    let r = Rect::from_min_max(b.min.floor(), b.max.ceil()).intersect(Rect::from_min_size(Pos2::ZERO, size));
-    if !r.is_positive() {
+/// at `scale`, and the image area it covers. Shown while a shape is moved, where egui
+/// would draw it differently. Not clipped to the picture, so it can be shifted.
+pub fn patch(s: &Shape, font: &FontVec, scale: f32) -> Option<(egui::ColorImage, Rect)> {
+    let b = s.bounds(font).expand(2.0 / scale);
+    if !b.is_positive() {
         return None;
     }
-    let mut pm = Pixmap::new(r.width() as u32, r.height() as u32)?;
-    let mut s = s.clone();
-    s.translate(-r.min.to_vec2());
-    draw_shape(&mut pm, &s, font);
+    // A shape dragged far off the picture must still fit into a texture.
+    let scale = scale.min(8000.0 / b.size().max_elem());
+    let min = (b.min.to_vec2() * scale).floor();
+    let size = (b.max.to_vec2() * scale).ceil() - min;
+    let mut pm = Pixmap::new(size.x as u32, size.y as u32)?;
+    draw_shape(&mut pm, s, font, Transform::from_row(scale, 0.0, 0.0, scale, -min.x, -min.y));
     let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
-    Some((img, r))
+    Some((img, Rect::from_min_size((min / scale).to_pos2(), size / scale)))
+}
+
+/// A pen or highlighter stroke while it is drawn: only what is new gets stroked, at the
+/// resolution of the screen and for the visible part of the picture, so that a frame
+/// costs the same however long the stroke already is.
+pub struct LiveStroke {
+    /// How much of each pixel the stroke covers, row by row. Painting the colour only
+    /// afterwards keeps a see-through stroke even where segments overlap.
+    cover: Vec<u8>,
+    size: [usize; 2],
+    /// The top-left corner of `cover`, in image pixels times `scale`.
+    origin: Vec2,
+    scale: f32,
+    view: Rect,
+    highlight: bool,
+    style: Style,
+    /// How many points are in `cover`, and the first and last of them.
+    drawn: usize,
+    ends: [Pos2; 2],
+}
+
+fn stroke_of(s: &Shape) -> Option<(&[Pos2], Style, bool)> {
+    match s {
+        Shape::Pen { pts, style } => Some((pts, *style, false)),
+        Shape::Highlight { pts, style } => Some((pts, *style, true)),
+        _ => None,
+    }
+}
+
+impl LiveStroke {
+    /// An empty one for the pen or highlighter stroke `s`; `view` is the visible part of
+    /// the picture, `scale` the screen pixels per image pixel.
+    pub fn new(s: &Shape, view: Rect, scale: f32) -> Option<Self> {
+        let (_, style, highlight) = stroke_of(s)?;
+        let origin = (view.min.to_vec2() * scale).floor();
+        let size = (view.max.to_vec2() * scale).ceil() - origin;
+        let size = [size.x as usize, size.y as usize];
+        if size.contains(&0) {
+            return None;
+        }
+        let cover = vec![0; size[0] * size[1]];
+        Some(Self { cover, size, origin, scale, view, highlight, style, drawn: 0, ends: [Pos2::ZERO; 2] })
+    }
+
+    /// Whether `s` is the stroke drawn so far with nothing but points added to it.
+    pub fn continues(&self, s: &Shape, view: Rect, scale: f32) -> bool {
+        stroke_of(s).is_some_and(|(pts, style, highlight)| {
+            (highlight, style, view, scale) == (self.highlight, self.style, self.view, self.scale)
+                && (self.drawn == 0
+                    || (pts.first() == Some(&self.ends[0]) && pts.get(self.drawn - 1) == Some(&self.ends[1])))
+        })
+    }
+
+    pub fn size(&self) -> [usize; 2] {
+        self.size
+    }
+
+    /// The image area the pixels cover.
+    pub fn area(&self) -> Rect {
+        let [w, h] = self.size();
+        Rect::from_min_size((self.origin / self.scale).to_pos2(), vec2(w as f32, h as f32) / self.scale)
+    }
+
+    /// Strokes the new points of `s` and returns the pixels that changed, with their
+    /// place in the whole of `size`.
+    pub fn add(&mut self, s: &Shape) -> Option<([usize; 2], egui::ColorImage)> {
+        let (pts, ..) = stroke_of(s)?;
+        if pts.len() <= self.drawn {
+            return None;
+        }
+        // From one point back for the round join there; the pen's round end covers it.
+        let back = if self.highlight { 2 } else { 1 };
+        let new = &pts[self.drawn.saturating_sub(back)..];
+        let path = polyline(new)?;
+        self.drawn = pts.len();
+        self.ends = [pts[0], pts[pts.len() - 1]];
+        let st = if self.highlight { highlight_stroke(&self.style) } else { stroke(self.style.width) };
+        let mut r = Rect::NOTHING;
+        new.iter().for_each(|p| r.extend_with((p.to_vec2() * self.scale - self.origin).to_pos2()));
+        let r = r.expand(st.width / 2.0 * self.scale + 2.0);
+        let [w, h] = self.size();
+        let (x0, y0) = ((r.min.x.floor().max(0.0) as usize).min(w), (r.min.y.floor().max(0.0) as usize).min(h));
+        let (x1, y1) = ((r.max.x.ceil().max(0.0) as usize).min(w), (r.max.y.ceil().max(0.0) as usize).min(h));
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        // The new part on its own, then the larger cover of each pixel: stroked over what
+        // is there, the soft edges would get heavier where segments meet.
+        let mut part = Pixmap::new((x1 - x0) as u32, (y1 - y0) as u32)?;
+        let shift = self.origin + vec2(x0 as f32, y0 as f32);
+        let t = Transform::from_row(self.scale, 0.0, 0.0, self.scale, -shift.x, -shift.y);
+        part.stroke_path(&path, &paint(Color32::WHITE), &st, t, None);
+        let color = if self.highlight { highlight_color(self.style.color) } else { self.style.color };
+        // One colour for each degree of cover.
+        let shades: [Color32; 256] = std::array::from_fn(|a| {
+            let f = |v: u8| ((v as usize * a + 127) / 255) as u8;
+            Color32::from_rgba_premultiplied(f(color.r()), f(color.g()), f(color.b()), f(color.a()))
+        });
+        let mut pixels = Vec::with_capacity((x1 - x0) * (y1 - y0));
+        for (y, new) in (y0..y1).zip(part.data().chunks_exact((x1 - x0) * 4)) {
+            let row = &mut self.cover[y * w + x0..y * w + x1];
+            for (c, p) in row.iter_mut().zip(new.as_chunks::<4>().0) {
+                *c = (*c).max(p[3]);
+                pixels.push(shades[*c as usize]);
+            }
+        }
+        Some(([x0, y0], egui::ColorImage::new([x1 - x0, y1 - y0], pixels)))
+    }
 }
 
 /// Draws the base picture with all shapes (optionally leaving one out).
@@ -720,7 +876,7 @@ pub fn render(doc: &Doc, font: &FontVec, skip: Option<usize>) -> RgbaImage {
     }
     for (i, s) in doc.shapes.iter().enumerate() {
         if Some(i) != skip {
-            draw_shape(&mut pm, s, font);
+            draw_shape(&mut pm, s, font, Transform::identity());
         }
     }
     let mut data = pm.take();
@@ -916,6 +1072,54 @@ mod tests {
         assert_eq!(h.bounds(&font), Rect::from_min_max(pos2(100.0, 75.0), pos2(200.0, 125.0)));
         let dot = Shape::Highlight { pts: vec![a], style: st };
         assert_eq!(dot.bounds(&font), Rect::from_center_size(a, Vec2::splat(50.0)));
+    }
+
+    #[test]
+    fn a_stroke_grown_point_by_point_matches_the_final_picture() {
+        let (font, _) = load_font();
+        let color = Color32::from_rgba_unmultiplied(0, 0, 0, 120);
+        // A wide turn, a sharp one and a way back over itself.
+        let pts: Vec<Pos2> = (0..60)
+            .map(|i| pos2(100.0 + i as f32 * 5.0, 150.0 + (i as f32 / 6.0).sin() * 60.0))
+            .chain([pos2(200.0, 100.0), pos2(320.0, 230.0)])
+            .collect();
+        let view = Rect::from_min_size(Pos2::ZERO, vec2(500.0, 300.0));
+        let style = Style { color, width: 8.0 };
+        for scale in [1.0, 0.5] {
+            for make in [|pts, style| Shape::Pen { pts, style }, |pts, style| Shape::Highlight { pts, style }] {
+                let full = make(pts.clone(), style);
+                let mut live = LiveStroke::new(&full, view, scale).unwrap();
+                let [w, h] = live.size();
+                let mut shown = vec![0u8; w * h];
+                for n in 2..=pts.len() {
+                    let s = make(pts[..n].to_vec(), style);
+                    assert!(live.continues(&s, view, scale));
+                    let (at, img) = live.add(&s).unwrap();
+                    for (i, p) in img.pixels.iter().enumerate() {
+                        shown[(at[1] + i / img.size[0]) * w + at[0] + i % img.size[0]] = p.a();
+                    }
+                }
+                let (want, area) = patch(&full, &font, scale).unwrap();
+                let shift = (area.min.to_vec2() - live.area().min.to_vec2()) * scale;
+                let (dx, dy) = (shift.x.round() as usize, shift.y.round() as usize);
+                let mut expected = vec![0u8; w * h];
+                for (i, p) in want.pixels.iter().enumerate() {
+                    let (x, y) = (dx + i % want.size[0], dy + i / want.size[0]);
+                    if x < w && y < h {
+                        expected[y * w + x] = p.a();
+                    }
+                }
+                // Only soft edges may differ, where a segment was stroked twice.
+                let off = shown.iter().zip(&expected).filter(|(a, b)| a.abs_diff(**b) > 40).count();
+                let ink = expected.iter().filter(|a| **a > 0).count();
+                assert!(off * 200 <= ink, "{full:?} at {scale}: {off} of {ink}");
+            }
+        }
+        // A moved end (Shift) starts over.
+        let line = |end: f32| Shape::Highlight { pts: vec![pos2(10.0, 10.0), pos2(end, 10.0)], style };
+        let mut live = LiveStroke::new(&line(50.0), view, 1.0).unwrap();
+        live.add(&line(50.0));
+        assert!(!live.continues(&line(60.0), view, 1.0));
     }
 
     #[test]

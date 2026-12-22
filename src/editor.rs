@@ -59,12 +59,28 @@ enum Drag {
 /// Air between the visible ink and the selection frame, in screen points.
 const FRAME_AIR: f32 = 2.0;
 
-/// The preview of a dragged shape that is drawn like the final picture: the shape it
-/// shows, the image pixels it covers and its texture.
+/// The preview of a dragged shape that is drawn by the final renderer: the shape it
+/// was made from, the image area it covers, its scale and its texture.
 struct Patch {
     shape: Shape,
     area: Rect,
+    scale: f32,
     tex: TextureHandle,
+}
+
+/// The preview of the pen or highlighter stroke being drawn.
+struct Live {
+    stroke: doc::LiveStroke,
+    tex: TextureHandle,
+}
+
+/// The point a shape shown as a patch is shifted by.
+fn anchor(s: &Shape) -> Option<Pos2> {
+    match s {
+        Shape::Pen { pts, .. } | Shape::Highlight { pts, .. } => pts.first().copied(),
+        Shape::Text { pos, .. } | Shape::Step { pos, .. } | Shape::Callout { pos, .. } => Some(*pos),
+        _ => None,
+    }
 }
 
 struct TextState {
@@ -89,6 +105,7 @@ pub struct Editor {
     tex: Option<TextureHandle>,
     tex_dirty: bool,
     patch: Option<Patch>,
+    live: Option<Live>,
     skip: Option<usize>,
     pub name: String,
     pub saved: Option<PathBuf>,
@@ -153,6 +170,7 @@ impl Editor {
     pub fn forget_texture(&mut self) {
         self.tex = None;
         self.patch = None;
+        self.live = None;
         self.tex_dirty = true;
     }
 
@@ -164,6 +182,7 @@ impl Editor {
             tex: None,
             tex_dirty: true,
             patch: None,
+            live: None,
             skip: None,
             name,
             saved: None,
@@ -649,16 +668,19 @@ impl Editor {
                 _ => None,
             };
             if let Some(s) = s {
-                self.paint_preview(&painter.with_clip_rect(rect.intersect(img_rect)), &s, &to_screen, zoom, font);
+                let shown = rect.intersect(img_rect);
+                let view = Rect::from_min_max(to_img(shown.min), to_img(shown.max));
+                self.paint_preview(&painter.with_clip_rect(shown), &s, &to_screen, zoom, font, Some(view));
             }
         }
         if let Some(Drag::Move { idx, .. } | Drag::Resize { idx, .. }) = &self.drag
             && let Some(s) = self.doc.shapes.get(*idx).cloned()
         {
-            self.paint_preview(&painter.with_clip_rect(rect.intersect(img_rect)), &s, &to_screen, zoom, font);
+            self.paint_preview(&painter.with_clip_rect(rect.intersect(img_rect)), &s, &to_screen, zoom, font, None);
         }
         if self.drag.is_none() {
             self.patch = None;
+            self.live = None;
         }
 
         // Selection outline
@@ -738,13 +760,48 @@ impl Editor {
     }
 
     /// Draws a shape while it is being drawn, moved or resized, looking as it will stay.
-    fn paint_preview(&mut self, p: &egui::Painter, s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32, font: &FontVec) {
+    /// `drawing` is the visible part of the picture while a new shape is drawn.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_preview(
+        &mut self,
+        p: &egui::Painter,
+        s: &Shape,
+        to_screen: &dyn Fn(Pos2) -> Pos2,
+        zoom: f32,
+        font: &FontVec,
+        drawing: Option<Rect>,
+    ) {
         if let Some(shapes) = preview_shapes(s, to_screen, zoom) {
             p.extend(shapes);
             return;
         }
-        if self.patch.as_ref().is_none_or(|c| c.shape != *s) {
-            let Some((img, area)) = doc::patch(s, font, self.doc.size()) else {
+        let show = |tex: &TextureHandle, area: Rect| {
+            let r = Rect::from_min_max(to_screen(area.min), to_screen(area.max));
+            p.image(tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        };
+        // Screen pixels per image pixel, never finer than the picture.
+        let scale = (zoom * p.ctx().pixels_per_point()).min(1.0);
+        if let Some(view) = drawing
+            && matches!(s, Shape::Pen { pts, .. } | Shape::Highlight { pts, .. } if pts.len() > 1)
+        {
+            if self.live.as_ref().is_none_or(|l| !l.stroke.continues(s, view, scale)) {
+                let Some(stroke) = doc::LiveStroke::new(s, view, scale) else { return };
+                let blank = egui::ColorImage::filled(stroke.size(), Color32::TRANSPARENT);
+                let tex = p.ctx().load_texture("stroke", blank, TextureOptions::LINEAR);
+                self.live = Some(Live { stroke, tex });
+            }
+            if let Some(l) = &mut self.live {
+                if let Some((at, pixels)) = l.stroke.add(s) {
+                    l.tex.set_partial(at, pixels, TextureOptions::LINEAR);
+                }
+                show(&l.tex, l.stroke.area());
+            }
+            return;
+        }
+        // A moved shape only shifts; one still being placed is drawn again when it changes.
+        let moving = drawing.is_none();
+        if self.patch.as_ref().is_none_or(|c| c.scale != scale || (!moving && c.shape != *s)) {
+            let Some((img, area)) = doc::patch(s, font, scale) else {
                 self.patch = None;
                 return;
             };
@@ -755,11 +812,12 @@ impl Editor {
                 }
                 None => p.ctx().load_texture("patch", img, TextureOptions::LINEAR),
             };
-            self.patch = Some(Patch { shape: s.clone(), area, tex });
+            self.patch = Some(Patch { shape: s.clone(), area, scale, tex });
         }
-        if let Some(c) = &self.patch {
-            let r = Rect::from_min_max(to_screen(c.area.min), to_screen(c.area.max));
-            p.image(c.tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        if let Some(c) = &self.patch
+            && let (Some(now), Some(then)) = (anchor(s), anchor(&c.shape))
+        {
+            show(&c.tex, c.area.translate(now - then));
         }
     }
 
@@ -887,9 +945,22 @@ fn preview_shapes(s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32) -> Opt
             v.extend(marquee_shapes(r));
             v
         }
-        Shape::Pen { .. } | Shape::Highlight { .. } | Shape::Text { .. } | Shape::Callout { .. } | Shape::Step { .. } => {
-            return None;
-        }
+        // A stroke of two points (the straight highlighter) is one outline.
+        Shape::Pen { pts, style } => match pts[..] {
+            [a, b] => vec![capsule(to_screen(a), to_screen(b), width(style), style.color)],
+            _ => return None,
+        },
+        Shape::Highlight { pts, style } => match pts[..] {
+            [a, b] if a != b => {
+                let (a, b) = (to_screen(a), to_screen(b));
+                let n = (b - a).normalized().rot90() * (doc::highlight_width(style) * zoom / 2.0);
+                let c = style.color;
+                let color = Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), doc::HIGHLIGHT_ALPHA);
+                vec![egui::Shape::convex_polygon(vec![a + n, b + n, b - n, a - n], color, Stroke::NONE)]
+            }
+            _ => return None,
+        },
+        Shape::Text { .. } | Shape::Callout { .. } | Shape::Step { .. } => return None,
     })
 }
 
@@ -915,7 +986,7 @@ mod tests {
     /// The box around what the drag preview shows, in image pixels.
     fn preview_extent(s: &Shape, font: &FontVec) -> Rect {
         let Some(shapes) = preview_shapes(s, &|p| p, 1.0) else {
-            let (img, area) = doc::patch(s, font, PICTURE).unwrap();
+            let (img, area) = doc::patch(s, font, 1.0).unwrap();
             let [w, h] = img.size;
             return ink(w, h, |x, y| img.pixels[y * w + x].a() > 80).translate(area.min.to_vec2());
         };
