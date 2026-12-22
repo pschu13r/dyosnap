@@ -334,8 +334,11 @@ impl DyoSnap {
             let r = Rect::from_center_size(pos2(rect.center().x, rect.max.y - 34.0 - (size.y - 36.0).max(0.0) / 2.0), size);
             ui.painter().rect_filled(r, 8.0, Color32::from_black_alpha(215));
             ui.painter().galley(r.min + vec2(14.0, 8.0), galley, Color32::WHITE);
+            // macOS: also without a path, so a click does not reach what lies under the toast.
+            let body = (cfg!(target_os = "macos") || t.path.is_some()).then(|| ui.interact(r, Id::new("toast"), Sense::click()));
             if let Some(p) = t.path.clone()
-                && ui.interact(r, Id::new("toast"), Sense::click()).on_hover_text(format!("Show in {}", platform::FILE_MANAGER)).clicked()
+                && let Some(body) = body
+                && body.on_hover_text(format!("Show in {}", platform::FILE_MANAGER)).clicked()
             {
                 platform::reveal_path(&p);
             }

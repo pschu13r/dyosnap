@@ -30,8 +30,9 @@ const MENU_W: f32 = 250.0;
 pub(super) struct HomeUi {
     /// The title bar while the page is up (see `sync_home_window`).
     window: Option<platform::HomeWindow>,
-    /// The tile pictures, by their width in pixels and whether they are the dark ones.
-    art: HashMap<(Art, u32, bool), TextureHandle>,
+    /// Each tile's picture, with its width in pixels and whether it is the dark one. Only
+    /// the size on screen is kept.
+    art: HashMap<Art, (u32, bool, TextureHandle)>,
     thumbs: Vec<Thumb>,
 }
 
@@ -279,9 +280,14 @@ impl DyoSnap {
         let px = ((r.width() - 16.0) * ppp).round().max(1.0) as u32;
         // Only the full-screen picture has a backdrop that follows the system.
         let dark = look.dark && art == Art::FullScreen;
-        let tex = self.home_ui.art.entry((art, px, dark)).or_insert_with(|| {
-            ui.ctx().load_texture(format!("home-{art:?}-{px}-{dark}"), home_art::draw(art, px, dark), TextureOptions::LINEAR)
-        });
+        let tex = match self.home_ui.art.get(&art) {
+            Some((w, d, tex)) if (*w, *d) == (px, dark) => tex.clone(),
+            _ => {
+                let tex = ui.ctx().load_texture(format!("home-{art:?}"), home_art::draw(art, px, dark), TextureOptions::LINEAR);
+                self.home_ui.art.insert(art, (px, dark, tex.clone()));
+                tex
+            }
+        };
         let size = tex.size_vec2() / ppp;
         let pic = Rect::from_min_size(pos2(snap(r.min.x + 8.0), snap(r.min.y + 8.0)), size);
         let tint = if enabled { Color32::WHITE } else { Color32::from_white_alpha(110) };

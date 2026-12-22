@@ -178,8 +178,14 @@ fn note_grab(window: &NSWindow) {
 
 /// Watches live resizing and full screen.
 fn watch(window: &NSWindow) -> [Option<Retained<AnyObject>>; 3] {
+    let [enter, exit] = watch_full_screen(window);
+    [observe(window, ns_string!("NSWindowWillStartLiveResizeNotification"), note_grab), enter, exit]
+}
+
+/// Watches full screen; the start page does so too, as it can be up before the editor has
+/// ever been. Watching twice does no harm: the pending frame is taken once.
+pub(super) fn watch_full_screen(window: &NSWindow) -> [Option<Retained<AnyObject>>; 2] {
     [
-        observe(window, ns_string!("NSWindowWillStartLiveResizeNotification"), note_grab),
         observe(window, ns_string!("NSWindowWillEnterFullScreenNotification"), |w| BEFORE_FULL.set(Some(w.frame()))),
         observe(window, ns_string!("NSWindowDidExitFullScreenNotification"), |w| {
             if let Some(frame) = PENDING.take() {
@@ -188,6 +194,16 @@ fn watch(window: &NSWindow) -> [Option<Retained<AnyObject>>; 3] {
             LEFT_FULL.set(true);
         }),
     ]
+}
+
+/// The window's frame when it last went to full screen.
+pub(super) fn frame_before_full_screen() -> Option<NSRect> {
+    BEFORE_FULL.get()
+}
+
+/// The frame the window is to have once it is back from full screen, or none.
+pub(super) fn set_after_full_screen(frame: Option<NSRect>) {
+    PENDING.set(frame);
 }
 
 const TITLE_BUTTONS: [NSWindowButton; 3] =
