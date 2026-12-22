@@ -218,13 +218,7 @@ impl VideoView {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let filter = format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}");
-            // A very short video may have no frame at a later time: the one before stays.
-            let mut last = None;
-            for i in 0..THUMBNAILS {
-                if out.dropped.load(Ordering::SeqCst) {
-                    return;
-                }
-                let at = (i as f32 + 0.5) / THUMBNAILS as f32 * duration;
+            let grab = |at: f32| {
                 let frame = Command::new(&ffmpeg)
                     .args(["-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"])
                     .args(["-format_whitelist", INPUT_FORMATS, "-ss", &format!("{at:.3}"), "-i"])
@@ -232,11 +226,22 @@ impl VideoView {
                     .args(["-frames:v", "1", "-an", "-vf", &filter, "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
                     .stdin(Stdio::null())
                     .stderr(Stdio::null())
-                    .output();
-                if let Ok(frame) = frame
-                    && frame.stdout.len() == w * h * 4
-                {
-                    last = Some(ColorImage::from_rgba_unmultiplied([w, h], &frame.stdout));
+                    .output()
+                    .ok()?;
+                (frame.stdout.len() == w * h * 4).then(|| ColorImage::from_rgba_unmultiplied([w, h], &frame.stdout))
+            };
+            // A very short video may have no frame at a later time: the one before stays.
+            let mut last = None;
+            for i in 0..THUMBNAILS {
+                if out.dropped.load(Ordering::SeqCst) {
+                    return;
+                }
+                let at = (i as f32 + 0.5) / THUMBNAILS as f32 * duration;
+                if let Some(img) = grab(at) {
+                    last = Some(img);
+                } else if last.is_none() {
+                    // A single frame lies before the first time asked for.
+                    last = grab(0.0);
                 }
                 if let Some(img) = &last
                     && let Ok(mut v) = out.new.lock()

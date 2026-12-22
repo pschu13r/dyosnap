@@ -242,6 +242,8 @@ impl DyoSnap {
                     r.rec.cancel();
                 }
                 self.settings.save();
+                // `exit` drops nothing: a playing video's sound would go on without DyoSnap.
+                self.video = None;
                 std::process::exit(0);
             }
             Action::FinishRec => self.finish_recording(ctx),

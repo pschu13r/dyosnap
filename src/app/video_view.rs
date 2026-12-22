@@ -271,9 +271,12 @@ impl DyoSnap {
         p.galley(pos2(len_x - now.size().x, cy - now.size().y / 2.0), now, look.fg);
         p.galley(pos2(len_x, cy - len.size().y / 2.0), len, look.dim);
 
-        let track = Rect::from_min_max(pos2(play.max.x + 14.0, cy - 28.0), pos2(right - time_w - 14.0, cy + 28.0));
-        track_input(ui, v, track, can);
-        draw_track(&p, v, track);
+        // Without a preview there is nothing to trim or to seek in: no timeline.
+        if can {
+            let track = Rect::from_min_max(pos2(play.max.x + 14.0, cy - 28.0), pos2(right - time_w - 14.0, cy + 28.0));
+            track_input(ui, v, track);
+            draw_track(&p, v, track);
+        }
     }
 }
 
@@ -313,6 +316,18 @@ fn x_of(v: &VideoView, track: Rect, t: f32) -> f32 {
     track.min.x + track.width() * (t / v.duration.max(0.001)).clamp(0.0, 1.0)
 }
 
+/// The width of a trim handle.
+const HANDLE_W: f32 = 13.0;
+
+/// The outer edges of the two trim handles: where the chosen part starts and ends, but
+/// never so close that the handles overlap.
+fn handle_edges(v: &VideoView, track: Rect) -> (f32, f32) {
+    let (a, b) = (x_of(v, track, v.trim.0), x_of(v, track, v.trim.1));
+    let width = (b - a).max(2.0 * HANDLE_W);
+    let left = (a - (width - (b - a)) / 2.0).min(track.max.x - width).max(track.min.x);
+    (left, left + width)
+}
+
 /// Which part of the timeline a drag holds: a trim handle or the playhead, and how far
 /// the pointer was from the handle's edge.
 #[derive(Clone, Copy, Default)]
@@ -322,24 +337,21 @@ struct Grab {
 }
 
 /// A click seeks; a drag moves the playhead, or the trim handle it started on.
-fn track_input(ui: &mut Ui, v: &mut VideoView, track: Rect, can: bool) {
+fn track_input(ui: &mut Ui, v: &mut VideoView, track: Rect) {
     let ctx = ui.ctx().clone();
     // Not focusable: the keyboard has nothing to do here.
     let resp = ui.interact(track, id("timeline"), Sense::CLICK | Sense::DRAG);
-    if !can {
-        return;
-    }
     let dur = v.duration.max(0.001);
     if resp.drag_started() {
         let px = ui.input(|i| i.pointer.press_origin()).map_or(0.0, |q| q.x);
-        let (a, b) = (x_of(v, track, v.trim.0), x_of(v, track, v.trim.1));
+        let (a, b) = handle_edges(v, track);
         // The handles lie inside the chosen part; a little outside counts too.
         let on_start = (a - 8.0..=a + 15.0).contains(&px);
         let on_end = (b - 15.0..=b + 8.0).contains(&px);
         let grab = if on_start && (!on_end || (px - a).abs() <= (px - b).abs()) {
-            Grab { which: 1, offset: a - px }
+            Grab { which: 1, offset: x_of(v, track, v.trim.0) - px }
         } else if on_end {
-            Grab { which: 2, offset: b - px }
+            Grab { which: 2, offset: x_of(v, track, v.trim.1) - px }
         } else {
             Grab::default()
         };
@@ -394,7 +406,7 @@ fn draw_track(p: &egui::Painter, v: &VideoView, track: Rect) {
         }
     }
 
-    let (a, b) = (x_of(v, track, v.trim.0), x_of(v, track, v.trim.1));
+    let (a, b) = handle_edges(v, track);
     let shade = Color32::from_rgba_unmultiplied(18, 19, 24, 184);
     if a > film.min.x {
         let r = Rect::from_min_max(film.min, pos2(a, film.max.y));
@@ -407,8 +419,8 @@ fn draw_track(p: &egui::Painter, v: &VideoView, track: Rect) {
 
     // The frame around the chosen part; its thick sides are the handles.
     let (top, bottom) = (track.min.y + 1.0, track.min.y + 55.0);
-    let start = Rect::from_min_max(pos2(a, top), pos2(a + 13.0, bottom));
-    let end = Rect::from_min_max(pos2(b - 13.0, top), pos2(b, bottom));
+    let start = Rect::from_min_max(pos2(a, top), pos2(a + HANDLE_W, bottom));
+    let end = Rect::from_min_max(pos2(b - HANDLE_W, top), pos2(b, bottom));
     p.rect_filled(start, CornerRadius { nw: 12, sw: 12, ne: 0, se: 0 }, Color32::WHITE);
     p.rect_filled(end, CornerRadius { nw: 0, sw: 0, ne: 12, se: 12 }, Color32::WHITE);
     if end.min.x > start.max.x {
@@ -425,4 +437,24 @@ fn draw_track(p: &egui::Painter, v: &VideoView, track: Rect) {
     let head = Rect::from_min_size(pos2(x - 2.0, track.min.y - 1.0), vec2(4.0, 58.0));
     p.rect_stroke(head, 2.0, Stroke::new(1.0, Color32::from_black_alpha(89)), StrokeKind::Outside);
     p.rect_filled(head, 2.0, Color32::from_rgb(0xff, 0x3b, 0x30));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trim_handles_never_overlap() {
+        let mut v = VideoView::new(PathBuf::new(), None, String::new(), 12.0);
+        let track = Rect::from_min_size(pos2(100.0, 0.0), vec2(600.0, 56.0));
+        assert_eq!(handle_edges(&v, track), (100.0, 700.0));
+        // 0.2 s are 10 points: the handles stand side by side around them.
+        v.trim = (6.0, 6.2);
+        assert_eq!(handle_edges(&v, track), (392.0, 418.0));
+        // At an end they stay on the timeline.
+        v.trim = (0.0, 0.2);
+        assert_eq!(handle_edges(&v, track), (100.0, 126.0));
+        v.trim = (11.8, 12.0);
+        assert_eq!(handle_edges(&v, track), (674.0, 700.0));
+    }
 }
