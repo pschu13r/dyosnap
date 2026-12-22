@@ -20,7 +20,8 @@
 <text x="910.0" y="248" text-anchor="middle" font-size="17" font-weight="700" fill="#0B2545">Settings window</text>
 <text x="910.0" y="268" text-anchor="middle" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: egui · prefs.rs, about.rs]</text>
 <text x="910.0" y="292" text-anchor="middle" font-size="13.5" fill="#0B2545">Own window with General,</text>
-<text x="910.0" y="311" text-anchor="middle" font-size="13.5" fill="#0B2545">Advanced, Hotkeys and About tabs.</text>
+<text x="910.0" y="311" text-anchor="middle" font-size="13.5" fill="#0B2545">Screenshots, Video and About tabs.</text>
+<text x="910.0" y="330" text-anchor="middle" font-size="13.5" fill="#0B2545">macOS look: prefs_view.rs.</text>
 <rect x="1160" y="220" width="300" height="125" rx="10" fill="#85BBF0" stroke="#5D82A8" stroke-width="1.5"/>
 <text x="1310.0" y="248" text-anchor="middle" font-size="17" font-weight="700" fill="#0B2545">Settings</text>
 <text x="1310.0" y="268" text-anchor="middle" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: serde_json · settings.rs]</text>
@@ -91,7 +92,7 @@
 <text x="116" y="1025" text-anchor="start" font-size="13.5" fill="#0B2545">Area picker: in-process picture with ScreenCaptureKit</text>
 <text x="116" y="1044" text-anchor="start" font-size="13.5" fill="#0B2545">Clipboard: NSPasteboard (objc2)</text>
 <text x="116" y="1063" text-anchor="start" font-size="13.5" fill="#0B2545">Screens, mouse position: CoreGraphics</text>
-<text x="116" y="1082" text-anchor="start" font-size="13.5" fill="#0B2545">Editor window: title bar, aspect-keeping resize (NSWindow)</text>
+<text x="116" y="1082" text-anchor="start" font-size="13.5" fill="#0B2545">Editor and settings windows: title bar, resize (NSWindow)</text>
 <text x="116" y="1101" text-anchor="start" font-size="13.5" fill="#0B2545">Recording: ffmpeg with AVFoundation, else screencapture -v</text>
 <text x="116" y="1120" text-anchor="start" font-size="13.5" fill="#0B2545">Notifications: UserNotifications · Open files: open</text>
 <text x="116" y="1139" text-anchor="start" font-size="13.5" fill="#0B2545">Permissions: reads the Privacy &amp; Security state, no prompt</text>
