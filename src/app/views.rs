@@ -168,6 +168,7 @@ pub(super) fn text_button(ui: &mut Ui, text: &str, fill: Color32, hover: Color32
     resp
 }
 
+#[cfg(not(target_os = "macos"))]
 pub(super) fn big_button(ui: &mut Ui, label: &str, key: &str, w: f32, enabled: bool, red: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 34.0), if enabled { Sense::click() } else { Sense::hover() });
     let bg = if enabled && resp.hovered() { BTN_HOVER } else { BTN };
@@ -522,6 +523,8 @@ impl DyoSnap {
         }
     }
 
+    /// The start page. macOS has its own (see `home_view`).
+    #[cfg(not(target_os = "macos"))]
     pub(super) fn home(&mut self, ui: &mut Ui) -> Option<Action> {
         let mut action = None;
         #[cfg(target_os = "linux")]

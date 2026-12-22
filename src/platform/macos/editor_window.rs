@@ -345,7 +345,7 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
 }
 
 /// The title bar's height and where the window buttons are in it.
-fn title_bar(window: &NSWindow) -> Option<(f64, [NSPoint; 3])> {
+pub(super) fn title_bar(window: &NSWindow) -> Option<(f64, [NSPoint; 3])> {
     let close = window.standardWindowButton(NSWindowButton::CloseButton)?;
     // SAFETY: the title bar view and its container stay as long as the window.
     let container = unsafe { close.superview().and_then(|v| v.superview()) }?;
@@ -356,7 +356,7 @@ fn title_bar(window: &NSWindow) -> Option<(f64, [NSPoint; 3])> {
 
 /// Makes the title bar `height` high and puts the window buttons in its middle, or back
 /// to `origins`.
-fn place_window_buttons(window: &NSWindow, height: f64, origins: Option<[NSPoint; 3]>) {
+pub(super) fn place_window_buttons(window: &NSWindow, height: f64, origins: Option<[NSPoint; 3]>) {
     let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) else { return };
     // SAFETY: the title bar view and its container stay as long as the window.
     let Some(container) = (unsafe { close.superview().and_then(|v| v.superview()) }) else { return };
