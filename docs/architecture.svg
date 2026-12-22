@@ -46,9 +46,10 @@
 <text x="537.5" y="545" text-anchor="middle" font-size="13.5" fill="#0B2545">the last edit (local only).</text>
 <rect x="710" y="435" width="285" height="130" rx="10" fill="#85BBF0" stroke="#5D82A8" stroke-width="1.5"/>
 <text x="852.5" y="463" text-anchor="middle" font-size="17" font-weight="700" fill="#0B2545">Image editor</text>
-<text x="852.5" y="483" text-anchor="middle" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: egui · editor.rs]</text>
+<text x="852.5" y="483" text-anchor="middle" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: egui · editor.rs, vector_icons.rs]</text>
 <text x="852.5" y="507" text-anchor="middle" font-size="13.5" fill="#0B2545">Canvas: draw, select, move,</text>
-<text x="852.5" y="526" text-anchor="middle" font-size="13.5" fill="#0B2545">type text, crop.</text>
+<text x="852.5" y="526" text-anchor="middle" font-size="13.5" fill="#0B2545">type text, crop. Top bar, tool</text>
+<text x="852.5" y="545" text-anchor="middle" font-size="13.5" fill="#0B2545">pill, menus: app/editor_*.rs.</text>
 <rect x="1025" y="435" width="285" height="130" rx="10" fill="#85BBF0" stroke="#5D82A8" stroke-width="1.5"/>
 <text x="1167.5" y="463" text-anchor="middle" font-size="17" font-weight="700" fill="#0B2545">Video trimmer</text>
 <text x="1167.5" y="483" text-anchor="middle" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: egui · video.rs]</text>
@@ -90,9 +91,10 @@
 <text x="116" y="1025" text-anchor="start" font-size="13.5" fill="#0B2545">Area picker: in-process picture with ScreenCaptureKit</text>
 <text x="116" y="1044" text-anchor="start" font-size="13.5" fill="#0B2545">Clipboard: NSPasteboard (objc2)</text>
 <text x="116" y="1063" text-anchor="start" font-size="13.5" fill="#0B2545">Screens, mouse position: CoreGraphics</text>
-<text x="116" y="1082" text-anchor="start" font-size="13.5" fill="#0B2545">Recording: ffmpeg with AVFoundation, else screencapture -v</text>
-<text x="116" y="1101" text-anchor="start" font-size="13.5" fill="#0B2545">Notifications: UserNotifications · Open files: open</text>
-<text x="116" y="1120" text-anchor="start" font-size="13.5" fill="#0B2545">Permissions: reads the Privacy &amp; Security state, no prompt</text>
+<text x="116" y="1082" text-anchor="start" font-size="13.5" fill="#0B2545">Editor window: title bar, aspect-keeping resize (NSWindow)</text>
+<text x="116" y="1101" text-anchor="start" font-size="13.5" fill="#0B2545">Recording: ffmpeg with AVFoundation, else screencapture -v</text>
+<text x="116" y="1120" text-anchor="start" font-size="13.5" fill="#0B2545">Notifications: UserNotifications · Open files: open</text>
+<text x="116" y="1139" text-anchor="start" font-size="13.5" fill="#0B2545">Permissions: reads the Privacy &amp; Security state, no prompt</text>
 <rect x="860" y="915" width="745" height="240" rx="10" fill="#DCEBFA" stroke="#5D82A8" stroke-width="1.5"/>
 <text x="876" y="943" text-anchor="start" font-size="17" font-weight="700" fill="#0B2545">Linux implementation (Wayland only)</text>
 <text x="876" y="963" text-anchor="start" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: Rust · platform/linux/]</text>

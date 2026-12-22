@@ -81,8 +81,9 @@ box(xs[0], 435, w2, 130, "Capture flow", "Component: egui · app/capture/",
     ["Screenshot jobs, choosing the", "record area, overlays and the", "recording bar (recbar.rs)."])
 box(xs[1], 435, w2, 130, "Files", "Component: Rust · app/files.rs",
     ["Opens, saves and copies", "pictures and videos; keeps", "the last edit (local only)."])
-box(xs[2], 435, w2, 130, "Image editor", "Component: egui · editor.rs",
-    ["Canvas: draw, select, move,", "type text, crop."])
+box(xs[2], 435, w2, 130, "Image editor", "Component: egui · editor.rs, vector_icons.rs",
+    ["Canvas: draw, select, move,", "type text, crop. Top bar, tool",
+     "pill, menus: app/editor_*.rs."])
 box(xs[3], 435, w2, 130, "Video trimmer", "Component: egui · video.rs",
     ["Preview after recording,", "pick start and end on the", "timeline, then save."])
 box(xs[4], 435, w2, 130, "Screen recording", "Component: Rust · record.rs",
@@ -113,6 +114,7 @@ mac = ["Tray & shortcuts: tray-icon, global-hotkey",
        "Area picker: in-process picture with ScreenCaptureKit",
        "Clipboard: NSPasteboard (objc2)",
        "Screens, mouse position: CoreGraphics",
+       "Editor window: title bar, aspect-keeping resize (NSWindow)",
        "Recording: ffmpeg with AVFoundation, else screencapture -v",
        "Notifications: UserNotifications · Open files: open",
        "Permissions: reads the Privacy & Security state, no prompt"]
