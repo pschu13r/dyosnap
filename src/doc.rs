@@ -5,7 +5,7 @@ use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
 use egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
 use image::RgbaImage;
 use std::sync::Arc;
-use tiny_skia::{BlendMode, FillRule, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
+use tiny_skia::{BlendMode, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Style {
@@ -102,23 +102,38 @@ impl Shape {
         }
     }
 
-    /// Points that can be dragged to resize the shape: both ends of an arrow or line,
-    /// or the corners of a rectangle, oval or blur area (top-left, top-right, bottom-right,
+    /// The points that define a shape's size: both ends of an arrow or line, or the
+    /// corners of a rectangle, oval or blur area (top-left, top-right, bottom-right,
     /// bottom-left). Empty for every other shape, which can only be moved.
-    pub fn handle_points(&self) -> Vec<Pos2> {
+    pub fn geometry_points(&self) -> Vec<Pos2> {
         match self {
             Shape::Arrow { a, b, .. } | Shape::Line { a, b, .. } => vec![*a, *b],
-            Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } | Shape::Blur { a, b } => {
-                let r = rect_of(*a, *b);
-                vec![r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()]
-            }
+            Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } | Shape::Blur { a, b } => corners(rect_of(*a, *b)),
             _ => Vec::new(),
         }
     }
 
+    /// The selection frame in image pixels: the visible ink plus `air`. A blur area is
+    /// framed flush.
+    pub fn frame(&self, font: &FontVec, air: f32) -> Rect {
+        match self {
+            Shape::Blur { .. } => self.bounds(font),
+            _ => self.bounds(font).expand(air),
+        }
+    }
+
+    /// Where the handles are drawn and grabbed, in the order of `geometry_points`: on
+    /// the end points of an arrow or line, else on the corners of the selection frame.
+    pub fn handle_points(&self, font: &FontVec, air: f32) -> Vec<Pos2> {
+        match self {
+            Shape::Rect { .. } | Shape::Ellipse { .. } | Shape::Blur { .. } => corners(self.frame(font, air)),
+            _ => self.geometry_points(),
+        }
+    }
+
     /// The handle closest to `p` within `tol`, if any.
-    pub fn handle_at(&self, p: Pos2, tol: f32) -> Option<usize> {
-        self.handle_points()
+    pub fn handle_at(&self, p: Pos2, tol: f32, font: &FontVec, air: f32) -> Option<usize> {
+        self.handle_points(font, air)
             .iter()
             .enumerate()
             .map(|(i, h)| (i, h.distance(p)))
@@ -127,11 +142,11 @@ impl Shape {
             .map(|(i, _)| i)
     }
 
-    /// A copy with handle `h` moved to `p`. A rectangle or oval keeps the opposite
+    /// A copy with geometry point `h` moved to `p`. A rectangle or oval keeps the opposite
     /// corner fixed, and with `square` the result is a square or circle.
     pub fn with_handle_moved(&self, h: usize, p: Pos2, square: bool) -> Shape {
         let mut s = self.clone();
-        let pts = self.handle_points();
+        let pts = self.geometry_points();
         match &mut s {
             Shape::Arrow { a, b, .. } | Shape::Line { a, b, .. } => match h {
                 0 => *a = p,
@@ -193,41 +208,149 @@ impl Shape {
                 pts.windows(2).any(|w| seg_dist(p, w[0], w[1]) <= r)
             }
             Shape::Step { pos, style, .. } => p.distance(*pos) <= step_radius(style) + tol,
-            Shape::Text { .. } | Shape::Blur { .. } => self.bounds(font).expand(tol).contains(p),
+            // The whole text box counts, not only the letters.
+            Shape::Text { pos, text, style } => {
+                let layout = Rect::from_min_size(*pos, measure_text(font, style.font_px(), text));
+                layout.union(self.bounds(font)).expand(tol).contains(p)
+            }
+            Shape::Blur { .. } => self.bounds(font).expand(tol).contains(p),
         }
     }
 
+    /// The extent of the visible ink in the final picture.
     pub fn bounds(&self, font: &FontVec) -> Rect {
         match self {
-            Shape::Arrow { a, b, style }
-            | Shape::Line { a, b, style }
-            | Shape::Rect { a, b, style }
-            | Shape::Ellipse { a, b, style } => rect_of(*a, *b).expand(style.width),
+            Shape::Arrow { a, b, style } => arrow_bounds(*a, *b, style),
+            Shape::Line { a, b, .. } | Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } => {
+                stroked_bounds(self).unwrap_or_else(|| rect_of(*a, *b))
+            }
             Shape::Blur { a, b } => rect_of(*a, *b),
-            Shape::Pen { pts, style } => {
-                let mut r = Rect::NOTHING;
-                for p in pts {
-                    r.extend_with(*p);
-                }
-                r.expand(style.width)
-            }
+            Shape::Pen { pts, style } => stroked_bounds(self).unwrap_or_else(|| dot_bounds(pts, stroke(style.width).width)),
             Shape::Highlight { pts, style } => {
-                let mut r = Rect::NOTHING;
-                for p in pts {
-                    r.extend_with(*p);
-                }
-                r.expand(highlight_width(style) / 2.0)
+                stroked_bounds(self).unwrap_or_else(|| dot_bounds(pts, highlight_width(style)))
             }
-            Shape::Step { pos, style, .. } => Rect::from_center_size(*pos, Vec2::splat(step_radius(style) * 2.0)),
+            Shape::Step { pos, style, .. } => {
+                let r = step_radius(style);
+                Rect::from_center_size(*pos, Vec2::splat(r * 2.0 + step_ring_width(r)))
+            }
             Shape::Text { pos, text, style } => {
-                let size = measure_text(font, style.font_px(), text);
-                Rect::from_min_size(*pos, size)
+                let px = style.font_px();
+                let ink = text_ink(font, px, *pos, text);
+                if ink.is_positive() { ink } else { Rect::from_min_size(*pos, measure_text(font, px, text)) }
             }
             Shape::Callout { tip, pos, text, style } => {
-                callout_text_rect(font, *pos, *tip, text, style).union(rect_of(*pos, *tip).expand(style.width * 3.0))
+                let at = callout_text_rect(font, *pos, *tip, text, style).min;
+                let ink = text_ink(font, style.font_px(), at, text);
+                let arrow = arrow_bounds(*pos, *tip, style);
+                if ink.is_positive() { arrow.union(ink) } else { arrow }
             }
         }
     }
+}
+
+fn corners(r: Rect) -> Vec<Pos2> {
+    vec![r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()]
+}
+
+/// A pen or highlighter stroke that never left its first spot.
+fn dot_bounds(pts: &[Pos2], width: f32) -> Rect {
+    pts.first().map_or(Rect::NOTHING, |p| Rect::from_center_size(*p, Vec2::splat(width)))
+}
+
+fn line_path(a: Pos2, b: Pos2) -> Option<Path> {
+    let mut pb = PathBuilder::new();
+    pb.move_to(a.x, a.y);
+    pb.line_to(b.x, b.y);
+    pb.finish()
+}
+
+/// `None` when all points are the same spot.
+fn polyline(pts: &[Pos2]) -> Option<Path> {
+    let (first, rest) = pts.split_first()?;
+    if rest.iter().all(|p| p == first) {
+        return None;
+    }
+    let mut pb = PathBuilder::new();
+    pb.move_to(first.x, first.y);
+    for p in rest {
+        pb.line_to(p.x, p.y);
+    }
+    pb.finish()
+}
+
+/// The path of a shape that is one stroke, and how it is stroked.
+fn stroked(s: &Shape) -> Option<(Path, Stroke)> {
+    let skia = |a: Pos2, b: Pos2| {
+        let r = rect_of(a, b);
+        tiny_skia::Rect::from_ltrb(r.min.x, r.min.y, r.max.x, r.max.y)
+    };
+    Some(match s {
+        Shape::Line { a, b, style } => (line_path(*a, *b)?, stroke(style.width)),
+        Shape::Rect { a, b, style } => {
+            let mut st = stroke(style.width);
+            st.line_join = LineJoin::Miter;
+            (PathBuilder::from_rect(skia(*a, *b)?), st)
+        }
+        Shape::Ellipse { a, b, style } => (PathBuilder::from_oval(skia(*a, *b)?)?, stroke(style.width)),
+        Shape::Pen { pts, style } => (polyline(pts)?, stroke(style.width)),
+        Shape::Highlight { pts, style } => {
+            // Flat ends, so the stroke goes exactly from where it starts to where it ends.
+            let mut st = stroke(highlight_width(style));
+            st.line_cap = LineCap::Butt;
+            (polyline(pts)?, st)
+        }
+        _ => return None,
+    })
+}
+
+fn path_bounds(p: &Path) -> Option<Rect> {
+    let r = p.compute_tight_bounds()?;
+    Some(Rect::from_min_max(pos2(r.left(), r.top()), pos2(r.right(), r.bottom())))
+}
+
+fn stroked_bounds(s: &Shape) -> Option<Rect> {
+    let (path, st) = stroked(s)?;
+    path_bounds(&path.stroke(&st, 1.0)?)
+}
+
+fn arrow_bounds(a: Pos2, b: Pos2, style: &Style) -> Rect {
+    let (end, head) = arrow_geometry(a, b, style);
+    let shaft = line_path(a, end).and_then(|p| path_bounds(&p.stroke(&stroke(arrow_dims(style).0), 1.0)?));
+    head.iter().fold(shaft.unwrap_or(Rect::NOTHING), |mut r, p| {
+        r.extend_with(*p);
+        r
+    })
+}
+
+/// Width of the white ring around a numbered marker of radius `r`.
+fn step_ring_width(r: f32) -> f32 {
+    (r * 0.1).max(1.0)
+}
+
+/// The box around the letters of `text`, drawn with its top-left corner at `origin`.
+pub fn text_ink(font: &FontVec, px: f32, origin: Pos2, text: &str) -> Rect {
+    let sf = font.as_scaled(PxScale::from(px));
+    let line_h = sf.height() + sf.line_gap();
+    let mut ink = Rect::NOTHING;
+    for (li, line) in text.split('\n').enumerate() {
+        let mut x = origin.x;
+        let y = origin.y + sf.ascent() + li as f32 * line_h;
+        let mut prev = None;
+        for c in line.chars() {
+            let id = sf.glyph_id(c);
+            if let Some(p) = prev {
+                x += sf.kern(p, id);
+            }
+            let glyph = id.with_scale_and_position(PxScale::from(px), ab_glyph::point(x, y));
+            if let Some(o) = font.outline_glyph(glyph) {
+                let b = o.px_bounds();
+                ink = ink.union(Rect::from_min_max(pos2(b.min.x, b.min.y), pos2(b.max.x, b.max.y)));
+            }
+            x += sf.h_advance(id);
+            prev = Some(id);
+        }
+    }
+    ink
 }
 
 /// The radius of a numbered marker: it grows with the thickness slider, like text does.
@@ -259,23 +382,7 @@ pub fn next_step(shapes: &[Shape]) -> u32 {
 /// Where to put a number's top-left corner so its digits sit in the middle of the
 /// marker. Uses the glyph outlines, because digits have no descender.
 pub fn step_text_origin(font: &FontVec, px: f32, center: Pos2, text: &str) -> Pos2 {
-    let sf = font.as_scaled(PxScale::from(px));
-    let mut x = 0.0;
-    let mut prev = None;
-    let mut ink = Rect::NOTHING;
-    for c in text.chars() {
-        let id = sf.glyph_id(c);
-        if let Some(p) = prev {
-            x += sf.kern(p, id);
-        }
-        let glyph = id.with_scale_and_position(PxScale::from(px), ab_glyph::point(x, sf.ascent()));
-        if let Some(o) = font.outline_glyph(glyph) {
-            let b = o.px_bounds();
-            ink = ink.union(Rect::from_min_max(pos2(b.min.x, b.min.y), pos2(b.max.x, b.max.y)));
-        }
-        x += sf.h_advance(id);
-        prev = Some(id);
-    }
+    let ink = text_ink(font, px, Pos2::ZERO, text);
     if !ink.is_positive() {
         return center;
     }
@@ -505,10 +612,7 @@ fn draw_arrow(pm: &mut Pixmap, a: Pos2, b: Pos2, style: &Style) {
     let t = Transform::identity();
     let (end, head) = arrow_geometry(a, b, style);
     let line_w = arrow_dims(style).0;
-    let mut pb = PathBuilder::new();
-    pb.move_to(a.x, a.y);
-    pb.line_to(end.x, end.y);
-    if let Some(path) = pb.finish() {
+    if let Some(path) = line_path(a, end) {
         pm.stroke_path(&path, &paint(style.color), &stroke(line_w), t, None);
     }
     let mut pb = PathBuilder::new();
@@ -530,48 +634,18 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec) {
             let r = callout_text_rect(font, *pos, *tip, text, style);
             draw_text(pm, font, style.font_px(), r.min, text, style.color);
         }
-        Shape::Line { a, b, style } => {
-            let mut pb = PathBuilder::new();
-            pb.move_to(a.x, a.y);
-            pb.line_to(b.x, b.y);
-            if let Some(path) = pb.finish() {
-                pm.stroke_path(&path, &paint(style.color), &stroke(style.width), t, None);
-            }
-        }
-        Shape::Rect { a, b, style } => {
-            let r = rect_of(*a, *b);
-            if let Some(rr) = tiny_skia::Rect::from_ltrb(r.min.x, r.min.y, r.max.x, r.max.y) {
-                let path = PathBuilder::from_rect(rr);
-                let mut st = stroke(style.width);
-                st.line_join = LineJoin::Miter;
+        Shape::Line { style, .. } | Shape::Rect { style, .. } | Shape::Ellipse { style, .. } => {
+            if let Some((path, st)) = stroked(s) {
                 pm.stroke_path(&path, &paint(style.color), &st, t, None);
             }
         }
-        Shape::Ellipse { a, b, style } => {
-            let r = rect_of(*a, *b);
-            if let Some(rr) = tiny_skia::Rect::from_ltrb(r.min.x, r.min.y, r.max.x, r.max.y)
-                && let Some(path) = PathBuilder::from_oval(rr)
-            {
-                pm.stroke_path(&path, &paint(style.color), &stroke(style.width), t, None);
-            }
-        }
         Shape::Pen { pts, style } => {
-            if pts.len() == 1 {
-                let p = pts[0];
-                if let Some(path) = PathBuilder::from_circle(p.x, p.y, style.width / 2.0) {
-                    pm.fill_path(&path, &paint(style.color), FillRule::Winding, t, None);
-                }
-                return;
-            }
-            let mut pb = PathBuilder::new();
-            if let Some(f) = pts.first() {
-                pb.move_to(f.x, f.y);
-            }
-            for p in pts.iter().skip(1) {
-                pb.line_to(p.x, p.y);
-            }
-            if let Some(path) = pb.finish() {
-                pm.stroke_path(&path, &paint(style.color), &stroke(style.width), t, None);
+            if let Some((path, st)) = stroked(s) {
+                pm.stroke_path(&path, &paint(style.color), &st, t, None);
+            } else if let Some(p) = pts.first()
+                && let Some(path) = PathBuilder::from_circle(p.x, p.y, stroke(style.width).width / 2.0)
+            {
+                pm.fill_path(&path, &paint(style.color), FillRule::Winding, t, None);
             }
         }
         Shape::Text { pos, text, style } => {
@@ -584,7 +658,7 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec) {
             if let Some(path) = PathBuilder::from_circle(pos.x, pos.y, r) {
                 pm.fill_path(&path, &paint(style.color), FillRule::Winding, t, None);
                 // A thin white ring keeps the marker visible on dark and busy pictures.
-                pm.stroke_path(&path, &paint(Color32::WHITE), &stroke((r * 0.1).max(1.0)), t, None);
+                pm.stroke_path(&path, &paint(Color32::WHITE), &stroke(step_ring_width(r)), t, None);
             }
             let px = step_font_px(style);
             let text = n.to_string();
@@ -596,30 +670,35 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec) {
             let mut p = paint(Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), HIGHLIGHT_ALPHA));
             // Multiply: dark text below stays dark, white paper takes the colour.
             p.blend_mode = BlendMode::Multiply;
-            let w = highlight_width(style);
-            let mut pb = PathBuilder::new();
-            match pts.as_slice() {
-                [] => return,
-                [only] => {
-                    pb.move_to(only.x, only.y);
-                    pb.line_to(only.x + 0.01, only.y);
-                }
-                [first, rest @ ..] => {
-                    pb.move_to(first.x, first.y);
-                    for q in rest {
-                        pb.line_to(q.x, q.y);
-                    }
-                }
-            }
-            if let Some(path) = pb.finish() {
-                let mut st = stroke(w);
-                st.line_cap = LineCap::Square;
+            if let Some((path, st)) = stroked(s) {
                 pm.stroke_path(&path, &p, &st, t, None);
+            } else if !pts.is_empty() {
+                // A single spot: a square dot.
+                let r = dot_bounds(pts, highlight_width(style));
+                if let Some(r) = tiny_skia::Rect::from_ltrb(r.min.x, r.min.y, r.max.x, r.max.y) {
+                    pm.fill_rect(r, &p, t, None);
+                }
             }
         }
     }
 }
 
+/// One shape alone on a transparent ground, drawn by the same code as the final picture
+/// of `size` pixels, and the image pixels it covers. Shown while a shape is being drawn
+/// or moved where egui would draw it differently.
+pub fn patch(s: &Shape, font: &FontVec, size: Vec2) -> Option<(egui::ColorImage, Rect)> {
+    let b = s.bounds(font).expand(2.0);
+    let r = Rect::from_min_max(b.min.floor(), b.max.ceil()).intersect(Rect::from_min_size(Pos2::ZERO, size));
+    if !r.is_positive() {
+        return None;
+    }
+    let mut pm = Pixmap::new(r.width() as u32, r.height() as u32)?;
+    let mut s = s.clone();
+    s.translate(-r.min.to_vec2());
+    draw_shape(&mut pm, &s, font);
+    let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
+    Some((img, r))
+}
 
 /// Draws the base picture with all shapes (optionally leaving one out).
 pub fn render(doc: &Doc, font: &FontVec, skip: Option<usize>) -> RgbaImage {
@@ -788,9 +867,10 @@ mod tests {
     fn resize_handles() {
         let st = Style { color: Color32::RED, width: 4.0 };
         let r = Shape::Rect { a: pos2(10.0, 10.0), b: pos2(50.0, 30.0), style: st };
-        assert_eq!(r.handle_points()[2], pos2(50.0, 30.0));
-        assert_eq!(r.handle_at(pos2(11.0, 9.0), 3.0), Some(0));
-        assert_eq!(r.handle_at(pos2(30.0, 20.0), 3.0), None);
+        let (font, _) = load_font();
+        assert_eq!(r.geometry_points()[2], pos2(50.0, 30.0));
+        assert_eq!(r.handle_at(pos2(9.0, 7.0), 3.0, &font, 0.0), Some(0));
+        assert_eq!(r.handle_at(pos2(30.0, 20.0), 3.0, &font, 0.0), None);
         // Dragging the top-left corner keeps the bottom-right one fixed.
         let Shape::Rect { a, b, .. } = r.with_handle_moved(0, pos2(0.0, 0.0), false) else { panic!() };
         assert_eq!(rect_of(a, b), Rect::from_min_max(pos2(0.0, 0.0), pos2(50.0, 30.0)));
@@ -806,13 +886,36 @@ mod tests {
         let Shape::Arrow { a, b, .. } = l.with_handle_moved(1, pos2(5.0, 5.0), true) else { panic!() };
         assert_eq!((a, b), (pos2(0.0, 0.0), pos2(5.0, 5.0)));
         let bl = Shape::Blur { a: pos2(10.0, 10.0), b: pos2(50.0, 30.0) };
-        assert_eq!(bl.handle_points()[2], pos2(50.0, 30.0));
-        assert_eq!(bl.handle_at(pos2(11.0, 9.0), 3.0), Some(0));
+        assert_eq!(bl.handle_points(&font, 2.0)[2], pos2(50.0, 30.0));
+        assert_eq!(bl.handle_at(pos2(11.0, 9.0), 3.0, &font, 2.0), Some(0));
         let Shape::Blur { a, b } = bl.with_handle_moved(0, pos2(60.0, 50.0), false) else { panic!() };
         assert_eq!((a, b), (pos2(50.0, 30.0), pos2(60.0, 50.0)));
         let Shape::Blur { a, b } = bl.with_handle_moved(2, pos2(70.0, 20.0), true) else { panic!() };
         assert_eq!(rect_of(a, b), Rect::from_min_max(pos2(10.0, 10.0), pos2(70.0, 70.0)));
-        assert!(Shape::Pen { pts: vec![], style: st }.handle_points().is_empty());
+        assert!(Shape::Pen { pts: vec![], style: st }.handle_points(&font, 2.0).is_empty());
+    }
+
+    #[test]
+    fn frame_and_handle_positions() {
+        let (font, _) = load_font();
+        let st = Style { color: Color32::RED, width: 10.0 };
+        let (a, b) = (pos2(100.0, 100.0), pos2(200.0, 160.0));
+        // Outer edge of the stroke plus the air, on every side.
+        let want = Rect::from_min_max(pos2(93.0, 93.0), pos2(207.0, 167.0));
+        for s in [Shape::Rect { a, b, style: st }, Shape::Ellipse { a, b, style: st }] {
+            let f = s.frame(&font, 2.0);
+            assert!((f.min - want.min).length() < 0.05 && (f.max - want.max).length() < 0.05, "{f:?}");
+            assert_eq!(s.handle_points(&font, 2.0), [f.left_top(), f.right_top(), f.right_bottom(), f.left_bottom()]);
+        }
+        for s in [Shape::Line { a, b, style: st }, Shape::Arrow { a, b, style: st }] {
+            assert_eq!(s.handle_points(&font, 2.0), [a, b]);
+        }
+        assert_eq!(Shape::Blur { a, b }.frame(&font, 2.0), rect_of(a, b));
+        // A highlighter ends flat: exactly from its first point to its last one.
+        let h = Shape::Highlight { pts: vec![a, pos2(200.0, 100.0)], style: st };
+        assert_eq!(h.bounds(&font), Rect::from_min_max(pos2(100.0, 75.0), pos2(200.0, 125.0)));
+        let dot = Shape::Highlight { pts: vec![a], style: st };
+        assert_eq!(dot.bounds(&font), Rect::from_center_size(a, Vec2::splat(50.0)));
     }
 
     #[test]

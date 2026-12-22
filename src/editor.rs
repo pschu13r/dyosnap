@@ -51,9 +51,20 @@ pub fn annot_font(font: &FontVec, px: f32) -> FontId {
 enum Drag {
     New { start: Pos2, cur: Pos2, pts: Vec<Pos2> },
     Move { idx: usize, last: Pos2, before: Doc, moved: bool },
-    /// Dragging one handle of the selected shape; `off` is where the press was relative to the handle.
+    /// Dragging one handle of the selected shape; `off` leads from the pointer to the point being moved.
     Resize { idx: usize, handle: usize, off: Vec2, before: Doc, moved: bool },
     Crop { start: Pos2 },
+}
+
+/// Air between the visible ink and the selection frame, in screen points.
+const FRAME_AIR: f32 = 2.0;
+
+/// The preview of a dragged shape that is drawn like the final picture: the shape it
+/// shows, the image pixels it covers and its texture.
+struct Patch {
+    shape: Shape,
+    area: Rect,
+    tex: TextureHandle,
 }
 
 struct TextState {
@@ -77,6 +88,7 @@ pub struct Editor {
     redo: Vec<Doc>,
     tex: Option<TextureHandle>,
     tex_dirty: bool,
+    patch: Option<Patch>,
     skip: Option<usize>,
     pub name: String,
     pub saved: Option<PathBuf>,
@@ -140,6 +152,7 @@ impl Editor {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub fn forget_texture(&mut self) {
         self.tex = None;
+        self.patch = None;
         self.tex_dirty = true;
     }
 
@@ -150,6 +163,7 @@ impl Editor {
             redo: Vec::new(),
             tex: None,
             tex_dirty: true,
+            patch: None,
             skip: None,
             name,
             saved: None,
@@ -430,13 +444,14 @@ impl Editor {
 
         // Handles of the selected shape (only arrows, lines, rectangles and ovals have them).
         let handle_tol = 9.0 / zoom;
+        let air = FRAME_AIR / zoom;
         let handle_hit = |p: Pos2, sel: Option<usize>, doc: &Doc| -> Option<(usize, usize)> {
             let i = sel?;
-            doc.shapes.get(i)?.handle_at(p, handle_tol).map(|h| (i, h))
+            doc.shapes.get(i)?.handle_at(p, handle_tol, font, air).map(|h| (i, h))
         };
         let can_resize = self.text.is_none() && tool != Tool::Crop;
         let handle_cursor = |doc: &Doc, i: usize, h: usize| -> CursorIcon {
-            let pts = doc.shapes[i].handle_points();
+            let pts = doc.shapes[i].geometry_points();
             let (p, q) = if pts.len() == 2 { (pts[h], pts[1 - h]) } else { (pts[h], pts[(h + 2) % 4]) };
             if (p.x - q.x) * (p.y - q.y) >= 0.0 { CursorIcon::ResizeNwSe } else { CursorIcon::ResizeNeSw }
         };
@@ -466,7 +481,9 @@ impl Editor {
                 self.crop = None;
                 self.drag = Some(Drag::Crop { start });
             } else if let Some((i, handle)) = handle_hit(start, self.selected, &self.doc) {
-                let off = self.doc.shapes[i].handle_points()[handle] - start;
+                // From the press to the shape's own point, not to the handle beside it,
+                // so the shape does not jump.
+                let off = self.doc.shapes[i].geometry_points()[handle] - start;
                 self.skip = Some(i);
                 self.tex_dirty = true;
                 self.drag = Some(Drag::Resize { idx: i, handle, off, before: self.doc.clone(), moved: false });
@@ -632,26 +649,34 @@ impl Editor {
                 _ => None,
             };
             if let Some(s) = s {
-                paint_preview(&painter, &s, &to_screen, zoom, font);
+                self.paint_preview(&painter.with_clip_rect(rect.intersect(img_rect)), &s, &to_screen, zoom, font);
             }
         }
-        if let Some(Drag::Move { idx, .. } | Drag::Resize { idx, .. }) = &self.drag && let Some(s) = self.doc.shapes.get(*idx) {
-            paint_preview(&painter, s, &to_screen, zoom, font);
+        if let Some(Drag::Move { idx, .. } | Drag::Resize { idx, .. }) = &self.drag
+            && let Some(s) = self.doc.shapes.get(*idx).cloned()
+        {
+            self.paint_preview(&painter.with_clip_rect(rect.intersect(img_rect)), &s, &to_screen, zoom, font);
+        }
+        if self.drag.is_none() {
+            self.patch = None;
         }
 
         // Selection outline
         if let Some(i) = self.selected && self.text.is_none() && let Some(s) = self.doc.shapes.get(i) {
-            let b = s.bounds(font);
-            let r = Rect::from_min_max(to_screen(b.min), to_screen(b.max));
-            if matches!(s, Shape::Blur { .. }) {
-                // Flush with the blurred area, no extra outline.
-                if !matches!(self.drag, Some(Drag::Move { .. } | Drag::Resize { .. })) {
-                    marquee_rect(&painter, r);
+            let f = s.frame(font, FRAME_AIR / zoom);
+            let r = Rect::from_min_max(to_screen(f.min), to_screen(f.max));
+            match s {
+                // The two end handles say it all.
+                Shape::Arrow { .. } | Shape::Line { .. } => {}
+                Shape::Blur { .. } => {
+                    // Flush with the blurred area, no extra outline.
+                    if !matches!(self.drag, Some(Drag::Move { .. } | Drag::Resize { .. })) {
+                        marquee_rect(&painter, r);
+                    }
                 }
-            } else {
-                dashed_rect(&painter, r.expand(4.0), Color32::from_rgb(90, 140, 255));
+                _ => dashed_rect(&painter, r, Color32::from_rgb(90, 140, 255)),
             }
-            for h in s.handle_points() {
+            for h in s.handle_points(font, FRAME_AIR / zoom) {
                 let hr = Rect::from_center_size(to_screen(h), Vec2::splat(8.0));
                 painter.rect_filled(hr, 1.0, Color32::WHITE);
                 painter.rect_stroke(hr, 1.0, Stroke::new(1.5, Color32::from_rgb(90, 140, 255)), StrokeKind::Inside);
@@ -712,6 +737,32 @@ impl Editor {
         self.text_ui(ui, &to_screen, zoom, font);
     }
 
+    /// Draws a shape while it is being drawn, moved or resized, looking as it will stay.
+    fn paint_preview(&mut self, p: &egui::Painter, s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32, font: &FontVec) {
+        if let Some(shapes) = preview_shapes(s, to_screen, zoom) {
+            p.extend(shapes);
+            return;
+        }
+        if self.patch.as_ref().is_none_or(|c| c.shape != *s) {
+            let Some((img, area)) = doc::patch(s, font, self.doc.size()) else {
+                self.patch = None;
+                return;
+            };
+            let tex = match self.patch.take() {
+                Some(mut c) => {
+                    c.tex.set(img, TextureOptions::LINEAR);
+                    c.tex
+                }
+                None => p.ctx().load_texture("patch", img, TextureOptions::LINEAR),
+            };
+            self.patch = Some(Patch { shape: s.clone(), area, tex });
+        }
+        if let Some(c) = &self.patch {
+            let r = Rect::from_min_max(to_screen(c.area.min), to_screen(c.area.max));
+            p.image(c.tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+    }
+
     fn start_text(&mut self, pos: Pos2, tip: Option<Pos2>, style: Style, replace: Option<usize>) {
         self.text = Some(TextState { pos, tip, text: String::new(), style, replace, focus: true });
         self.selected = None;
@@ -733,7 +784,7 @@ impl Editor {
         }
         let mut text_pos = t.pos;
         if let Some(tip) = t.tip {
-            paint_arrow(&painter, t.pos, tip, &t.style, to_screen, zoom);
+            painter.extend(arrow_shapes(t.pos, tip, &t.style, to_screen, zoom));
             text_pos = doc::callout_text_rect(font, t.pos, tip, &t.text, &t.style).min;
         }
         let text_color = t.style.color;
@@ -772,72 +823,74 @@ pub fn dashed_rect(p: &egui::Painter, r: Rect, color: Color32) {
 
 /// One dashed frame whose dashes alternate black and white, visible on light and dark pictures.
 fn marquee_rect(p: &egui::Painter, r: Rect) {
-    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    p.extend(egui::Shape::dashed_line(&pts, Stroke::new(1.5, Color32::from_black_alpha(220)), 5.0, 5.0));
-    p.extend(egui::Shape::dashed_line_with_offset(&pts, Stroke::new(1.5, Color32::WHITE), &[5.0], &[5.0], 5.0));
+    p.extend(marquee_shapes(r));
 }
 
-fn paint_arrow(p: &egui::Painter, a: Pos2, b: Pos2, style: &Style, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32) {
+fn marquee_shapes(r: Rect) -> Vec<egui::Shape> {
+    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+    let mut v = egui::Shape::dashed_line(&pts, Stroke::new(1.5, Color32::from_black_alpha(220)), 5.0, 5.0);
+    v.extend(egui::Shape::dashed_line_with_offset(&pts, Stroke::new(1.5, Color32::WHITE), &[5.0], &[5.0], 5.0));
+    v
+}
+
+/// A line with round ends as one outline, so a see-through colour has no darker spots.
+fn capsule(a: Pos2, b: Pos2, width: f32, color: Color32) -> egui::Shape {
+    const HALF: usize = 24;
+    let r = width / 2.0;
+    let dir = (b - a).angle();
+    let cap = |c: Pos2, from: f32| {
+        (0..=HALF).map(move |i| c + Vec2::angled(from + std::f32::consts::PI * i as f32 / HALF as f32) * r)
+    };
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let pts = cap(b, dir - quarter).chain(cap(a, dir + quarter)).collect();
+    egui::Shape::convex_polygon(pts, color, Stroke::NONE)
+}
+
+fn arrow_shapes(a: Pos2, b: Pos2, style: &Style, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32) -> Vec<egui::Shape> {
     let (end, head) = doc::arrow_geometry(a, b, style);
     let line_w = doc::arrow_dims(style).0;
-    p.line_segment([to_screen(a), to_screen(end)], Stroke::new((line_w * zoom).max(1.0), style.color));
-    p.add(egui::Shape::convex_polygon(head.iter().map(|q| to_screen(*q)).collect(), style.color, Stroke::NONE));
+    vec![
+        capsule(to_screen(a), to_screen(end), (line_w * zoom).max(1.0), style.color),
+        egui::Shape::convex_polygon(head.iter().map(|q| to_screen(*q)).collect(), style.color, Stroke::NONE),
+    ]
 }
 
-/// Draws a shape with egui while it is being drawn or moved.
-fn paint_preview(p: &egui::Painter, s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32, font: &FontVec) {
-    let stroke = |st: &Style| Stroke::new((st.width * zoom).max(1.0), st.color);
-    match s {
-        Shape::Arrow { a, b, style } => paint_arrow(p, *a, *b, style, to_screen, zoom),
-        Shape::Line { a, b, style } => {
-            p.line_segment([to_screen(*a), to_screen(*b)], stroke(style));
-        }
-        Shape::Rect { a, b, style } => {
-            p.rect_stroke(Rect::from_two_pos(to_screen(*a), to_screen(*b)), 0.0, stroke(style), StrokeKind::Middle);
-        }
+/// The shapes egui can draw with the outline of the final picture. `None` for the others,
+/// which are shown as a patch of that picture: egui's joins, ends and letters differ.
+fn preview_shapes(s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32) -> Option<Vec<egui::Shape>> {
+    let width = |st: &Style| (st.width * zoom).max(1.0);
+    Some(match s {
+        Shape::Arrow { a, b, style } => arrow_shapes(*a, *b, style, to_screen, zoom),
+        Shape::Line { a, b, style } => vec![capsule(to_screen(*a), to_screen(*b), width(style), style.color)],
+        Shape::Rect { a, b, style } => vec![egui::Shape::rect_stroke(
+            Rect::from_two_pos(to_screen(*a), to_screen(*b)),
+            0.0,
+            Stroke::new(width(style), style.color),
+            StrokeKind::Middle,
+        )],
         Shape::Ellipse { a, b, style } => {
+            // Not `Shape::ellipse_stroke`: egui puts that stroke outside the outline.
+            const POINTS: usize = 180;
             let r = Rect::from_two_pos(to_screen(*a), to_screen(*b));
-            p.add(egui::Shape::ellipse_stroke(r.center(), r.size() / 2.0, stroke(style)));
-        }
-        Shape::Pen { pts, style } => {
-            p.add(egui::Shape::line(pts.iter().map(|q| to_screen(*q)).collect(), stroke(style)));
-        }
-        Shape::Text { pos, text, style } => {
-            p.text(to_screen(*pos), egui::Align2::LEFT_TOP, text, annot_font(font, style.font_px() * zoom), style.color);
-        }
-        Shape::Callout { tip, pos, text, style } => {
-            paint_arrow(p, *pos, *tip, style, to_screen, zoom);
-            let r = doc::callout_text_rect(font, *pos, *tip, text, style);
-            p.text(to_screen(r.min), egui::Align2::LEFT_TOP, text, annot_font(font, style.font_px() * zoom), style.color);
+            let (c, h) = (r.center(), r.size() / 2.0);
+            let pts = (0..POINTS)
+                .map(|i| {
+                    let (sin, cos) = (std::f32::consts::TAU * i as f32 / POINTS as f32).sin_cos();
+                    c + vec2(h.x * cos, h.y * sin)
+                })
+                .collect();
+            vec![egui::Shape::closed_line(pts, Stroke::new(width(style), style.color))]
         }
         Shape::Blur { a, b } => {
             let r = Rect::from_two_pos(to_screen(*a), to_screen(*b));
-            p.rect_filled(r, 0.0, Color32::from_white_alpha(30));
-            marquee_rect(p, r);
+            let mut v = vec![egui::Shape::rect_filled(r, 0.0, Color32::from_white_alpha(30))];
+            v.extend(marquee_shapes(r));
+            v
         }
-        Shape::Step { pos, n, style } => {
-            let r = doc::step_radius(style) * zoom;
-            let c = to_screen(*pos);
-            p.circle(c, r, style.color, Stroke::new((r * 0.1).max(1.0), Color32::WHITE));
-            let text = n.to_string();
-            let px = doc::step_font_px(style);
-            let origin = doc::step_text_origin(font, px, *pos, &text);
-            p.text(to_screen(origin), egui::Align2::LEFT_TOP, text, annot_font(font, px * zoom), doc::step_text_color(style.color));
+        Shape::Pen { .. } | Shape::Highlight { .. } | Shape::Text { .. } | Shape::Callout { .. } | Shape::Step { .. } => {
+            return None;
         }
-        Shape::Highlight { pts, style } => {
-            // egui cannot multiply colours. Plain see-through colour comes close while
-            // drawing, and on white paper it looks exactly like the final picture.
-            let c = style.color;
-            let [r, g, b, _] = c.to_srgba_unmultiplied();
-            let st = Stroke::new(doc::highlight_width(style) * zoom, Color32::from_rgba_unmultiplied(r, g, b, doc::HIGHLIGHT_ALPHA));
-            let pts: Vec<Pos2> = pts.iter().map(|q| to_screen(*q)).collect();
-            if pts.len() == 1 {
-                p.rect_filled(Rect::from_center_size(pts[0], Vec2::splat(st.width)), 0.0, st.color);
-            } else {
-                p.add(egui::Shape::line(pts, st));
-            }
-        }
-    }
+    })
 }
 
 #[cfg(test)]
@@ -845,6 +898,77 @@ mod tests {
     use super::*;
 
     const SCREEN: Vec2 = vec2(1512.0, 944.0);
+    const PICTURE: Vec2 = vec2(900.0, 600.0);
+
+    /// The box around the pixels of a picture that are clearly not `ground`.
+    fn ink(w: usize, h: usize, differs: impl Fn(usize, usize) -> bool) -> Rect {
+        let mut r = Rect::NOTHING;
+        for y in 0..h {
+            for x in (0..w).filter(|x| differs(*x, y)) {
+                r.extend_with(pos2(x as f32, y as f32));
+                r.extend_with(pos2(x as f32 + 1.0, y as f32 + 1.0));
+            }
+        }
+        r
+    }
+
+    /// The box around what the drag preview shows, in image pixels.
+    fn preview_extent(s: &Shape, font: &FontVec) -> Rect {
+        let Some(shapes) = preview_shapes(s, &|p| p, 1.0) else {
+            let (img, area) = doc::patch(s, font, PICTURE).unwrap();
+            let [w, h] = img.size;
+            return ink(w, h, |x, y| img.pixels[y * w + x].a() > 80).translate(area.min.to_vec2());
+        };
+        let options = egui::epaint::TessellationOptions {
+            feathering: false,
+            coarse_tessellation_culling: false,
+            round_line_segments_to_pixels: false,
+            round_rects_to_pixels: false,
+            ..Default::default()
+        };
+        let mut t = egui::epaint::Tessellator::new(1.0, options, [1, 1], Vec::new());
+        let mut mesh = egui::Mesh::default();
+        shapes.into_iter().for_each(|s| t.tessellate_shape(s, &mut mesh));
+        mesh.calc_bounds()
+    }
+
+    #[test]
+    fn preview_and_frame_match_the_final_picture() {
+        let (font, _) = doc::load_font();
+        let ground = image::Rgba([128, 128, 128, 255]);
+        let base = Arc::new(image::RgbaImage::from_pixel(PICTURE.x as u32, PICTURE.y as u32, ground));
+        for width in [2.0, 40.0] {
+            let style = Style { color: Color32::BLACK, width };
+            let (a, b) = (pos2(320.0, 230.0), pos2(560.0, 370.0));
+            let pts = vec![a, pos2(400.0, 240.0), pos2(480.0, 300.0), b];
+            let shapes = [
+                Shape::Arrow { a, b, style },
+                Shape::Line { a, b, style },
+                Shape::Line { a, b: pos2(560.0, 230.0), style },
+                Shape::Rect { a, b, style },
+                Shape::Ellipse { a, b, style },
+                Shape::Pen { pts: pts.clone(), style },
+                Shape::Pen { pts: vec![a], style },
+                Shape::Highlight { pts, style },
+                Shape::Highlight { pts: vec![a, pos2(560.0, 230.0)], style },
+                Shape::Highlight { pts: vec![a], style },
+                Shape::Step { pos: a, n: 12, style },
+                Shape::Text { pos: a, text: "Ag j\nsecond".into(), style },
+                Shape::Callout { tip: b, pos: a, text: "Go".into(), style },
+            ];
+            for s in shapes {
+                let out = doc::render(&Doc { base: base.clone(), shapes: vec![s.clone()] }, &font, None);
+                let drawn = ink(out.width() as usize, out.height() as usize, |x, y| {
+                    let p = out.get_pixel(x as u32, y as u32);
+                    (0..3).any(|k| p[k].abs_diff(ground[k]) > 40)
+                });
+                for (what, got) in [("preview", preview_extent(&s, &font)), ("frame", s.bounds(&font))] {
+                    let off = (got.min - drawn.min).abs().max((got.max - drawn.max).abs());
+                    assert!(off.max_elem() <= 1.5, "{what} of {s:?}: {got:?}, final picture {drawn:?}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_picture_that_fits_is_shown_at_its_size() {
