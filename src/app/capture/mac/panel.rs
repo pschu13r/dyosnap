@@ -97,7 +97,8 @@ pub(super) fn show(ui: &mut Ui, look: &Look, p: Panel) -> bool {
     // It takes every click and drag on it: none of them reaches the area below. Not for the
     // keyboard.
     ui.interact(rect, Id::new(("rec_panel", si)), Sense::CLICK | Sense::DRAG);
-    glass(&painter, rect, RADIUS, true);
+    let open_rows = rect.height() > ROW_H;
+    surface(&painter, rect, RADIUS, true, if open_rows { SOLID } else { GLASS });
 
     let label = painter.layout_no_wrap("Record".into(), font(13.0, 600), Color32::WHITE);
     let record = Rect::from_min_size(rect.min + vec2(8.0, 8.0), vec2((12.0 + 10.0 + 8.0 + label.size().x + 16.0).round(), 36.0));
@@ -124,8 +125,10 @@ pub(super) fn show(ui: &mut Ui, look: &Look, p: Panel) -> bool {
         *open = !*open;
     }
 
-    if rect.height() > ROW_H {
-        rows(ui, look, si, rect, settings, devices, has_ff, save);
+    if open_rows {
+        // The menus of the rows have the panel's colour.
+        let look = Look { pop: SOLID, ..*look };
+        rows(ui, &look, si, rect, settings, devices, has_ff, save);
     }
     record_clicked
 }

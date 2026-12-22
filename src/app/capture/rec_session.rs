@@ -201,17 +201,7 @@ impl DyoSnap {
         let r = self.recording.as_mut()?;
         if r.bar_pos.is_none() {
             // Clear of the Dock and the menu bar, wherever they are.
-            let usable = platform::visible_frame(screen);
-            let at = recbar::initial_rect(rect, screen, usable, can_pause);
-            // The Mac's wider bar starts as a pill where only that keeps it out of the area.
-            #[cfg(target_os = "macos")]
-            let at = match recbar::corner_pill(rect, screen, usable, can_pause) {
-                Some(pill) => {
-                    r.bar_collapsed = true;
-                    pill
-                }
-                None => at,
-            };
+            let at = recbar::initial_rect(rect, screen, platform::visible_frame(screen), can_pause);
             #[cfg(target_os = "macos")]
             {
                 r.bar_flat = recbar::gap_shrunk(at, rect);

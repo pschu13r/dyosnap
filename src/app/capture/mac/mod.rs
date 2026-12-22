@@ -24,6 +24,10 @@ pub(super) use overlay::{Overlay, overlay};
 /// solid: rgb(38, 40, 48) at 0.92.
 const GLASS: Color32 = Color32::from_rgba_premultiplied(35, 37, 44, 235);
 
+/// The same colour without the see-through: the panel with its options open and their menus,
+/// where the picture's text would mix with the rows.
+const SOLID: Color32 = Color32::from_rgb(38, 40, 48);
+
 fn white(a: f32) -> Color32 {
     Color32::from_white_alpha((a * 255.0).round() as u8)
 }
@@ -43,10 +47,15 @@ fn drop_shadow(p: &egui::Painter, r: Rect, radius: f32, down: i8, blur: u8, colo
 /// The background of a capsule, the panel or the bar. `shadow`: not in a window of its own,
 /// which would cut it off.
 fn glass(p: &egui::Painter, r: Rect, radius: f32, shadow: bool) {
+    surface(p, r, radius, shadow, GLASS);
+}
+
+/// `glass` with another background.
+fn surface(p: &egui::Painter, r: Rect, radius: f32, shadow: bool, fill: Color32) {
     if shadow {
         drop_shadow(p, r, radius, 12, 36, black(0.35));
     }
-    p.rect_filled(r, radius, GLASS);
+    p.rect_filled(r, radius, fill);
     p.rect_stroke(r, radius, Stroke::new(0.5, white(0.18)), StrokeKind::Inside);
     // The light line inside the upper edge.
     let top = Rect::from_min_size(r.min, vec2(r.width(), radius.min(r.height() / 2.0) / 2.0));
