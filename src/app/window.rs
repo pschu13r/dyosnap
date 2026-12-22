@@ -46,6 +46,34 @@ impl DyoSnap {
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
     }
 
+    /// macOS: the picture editor has native bars (see `platform::EditorBar`).
+    #[cfg(target_os = "macos")]
+    pub(super) fn sync_mac_bar(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+        use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        if self.mac_bar.is_none()
+            && self.ed.is_some()
+            && let Some(RawWindowHandle::AppKit(h)) = frame.winit_window().and_then(|w| w.window_handle().ok()).map(|h| h.as_raw())
+        {
+            let (tx, ctx) = (self._tx.clone(), ctx.clone());
+            // SAFETY: winit's view of the main window, on the main thread.
+            self.mac_bar = unsafe {
+                platform::EditorBar::new(h.ns_view, move |a| {
+                    let _ = tx.send(AppEvent::Bar(a));
+                    crate::wake(&ctx);
+                })
+            };
+        }
+        // A picture closed with the window: it keeps its style while hidden, so it does not
+        // flash on the way out and the next capture finds it ready.
+        if self.ed.is_none() && !self.visible {
+            return;
+        }
+        if let Some(bar) = &mut self.mac_bar {
+            let open = self.ed.as_ref().map(|e| (self.tool, e.can_undo(), e.can_redo()));
+            bar.sync(open);
+        }
+    }
+
     /// Linux: GNOME asks once whether DyoSnap may take screenshots, and only while
     /// DyoSnap's window is in front. This note lets the person do that.
     pub(super) fn permission_prompt(&mut self, ctx: &egui::Context) {

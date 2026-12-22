@@ -432,13 +432,7 @@ impl DyoSnap {
             let sz = vec2(TOOL_W, TOOL_H - 2.0);
             let tool_btn = |ui: &mut Ui, icon: Icon, tool: Tool, this: &mut Self| {
                 if icon_button(ui, icon, this.tool == tool && enabled, enabled, sz, tool.tip()).clicked() {
-                    this.tool = tool;
-                    if let Some(e) = &mut this.ed {
-                        e.commit_text();
-                        if tool != Tool::Crop {
-                            e.crop = None;
-                        }
-                    }
+                    this.choose_tool(tool);
                 }
             };
             group(ui, 6, sz.x, TOOL_H, |ui| {
@@ -486,6 +480,16 @@ impl DyoSnap {
                 }
             });
         });
+    }
+
+    pub(super) fn choose_tool(&mut self, tool: Tool) {
+        self.tool = tool;
+        if let Some(e) = &mut self.ed {
+            e.commit_text();
+            if tool != Tool::Crop {
+                e.crop = None;
+            }
+        }
     }
 
     pub(super) fn home(&mut self, ui: &mut Ui) -> Option<Action> {

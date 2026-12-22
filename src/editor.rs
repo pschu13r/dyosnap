@@ -97,6 +97,9 @@ pub struct Editor {
     pub pan: Vec2,
     /// Set while the base picture is still the one in `latest-capture.png` (see `app/last_edit.rs`).
     latest_base: Option<std::sync::Weak<image::RgbaImage>>,
+    /// Set with native bars: a flat colour around the picture, and a zoomed picture
+    /// goes on under the bars instead of stopping at the canvas.
+    pub backdrop: Option<Color32>,
 }
 
 const MAX_UNDO: usize = 40;
@@ -131,6 +134,7 @@ impl Editor {
             view_zoom: 1.0,
             pan: Vec2::ZERO,
             latest_base: None,
+            backdrop: None,
         }
     }
 
@@ -305,13 +309,20 @@ impl Editor {
     /// Draws the canvas and handles drawing with the current tool.
     pub fn canvas(&mut self, ui: &mut Ui, tool: Tool, style: Style, font: &FontVec, checker: &TextureHandle) {
         let rect = ui.max_rect();
-        let painter = ui.painter_at(rect);
-        painter.image(
-            checker.id(),
-            rect,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(rect.width() / 16.0, rect.height() / 16.0)),
-            Color32::WHITE,
-        );
+        let painter = if let Some(c) = self.backdrop {
+            let painter = ui.ctx().layer_painter(ui.layer_id());
+            painter.rect_filled(painter.clip_rect(), 0.0, c);
+            painter
+        } else {
+            let painter = ui.painter_at(rect);
+            painter.image(
+                checker.id(),
+                rect,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(rect.width() / 16.0, rect.height() / 16.0)),
+                Color32::WHITE,
+            );
+            painter
+        };
 
         if self.tex_dirty {
             self.tex_dirty = false;

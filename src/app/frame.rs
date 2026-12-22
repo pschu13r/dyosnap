@@ -88,6 +88,8 @@ impl eframe::App for DyoSnap {
             self.close_document(ctx);
             self.hide_window(ctx);
         }
+        #[cfg(target_os = "macos")]
+        self.sync_mac_bar(ctx, _frame);
 
         // Linux: nothing wants the window any more (see `hide_window`): close it. Not in the
         // frame that ended a selection, but in the next one: the extra windows of the selection
@@ -317,24 +319,51 @@ impl eframe::App for DyoSnap {
         let out = self.prefs.show(&ctx, &mut self.settings);
         self.handle_prefs_out(&ctx, out);
 
-        egui::Panel::top("top")
-            .exact_size(40.0)
-            .frame(Frame::new().fill(BAR).stroke(Stroke::new(1.0, EDGE)))
-            .show(ui, |ui| {
-                if let Some(a) = self.top_bar(ui) {
-                    action = Some(a);
-                }
-            });
-        egui::Panel::bottom("bottom")
-            .exact_size(40.0)
-            .frame(Frame::new().fill(BAR).stroke(Stroke::new(1.0, EDGE)))
-            .show(ui, |ui| {
-                if self.video.is_some() {
-                    self.video_bar(ui);
-                } else {
-                    self.bottom_bar(ui);
-                }
-            });
+        #[cfg(target_os = "macos")]
+        let native_bars = self.ed.is_some() && self.mac_bar.is_some();
+        #[cfg(not(target_os = "macos"))]
+        let native_bars = false;
+        if let Some(e) = &mut self.ed {
+            e.backdrop = None;
+        }
+        // The native bars lie over these two empty panels.
+        #[cfg(target_os = "macos")]
+        if native_bars {
+            let dark = platform::EditorBar::system_is_dark();
+            if let Some(e) = &mut self.ed {
+                e.backdrop = Some(if dark { STAGE_DARK } else { STAGE_LIGHT });
+            }
+            egui::Panel::top("mac_top")
+                .exact_size(platform::TOP_BAR_H)
+                .frame(Frame::NONE)
+                .show_separator_line(false)
+                .show(ui, |_| {});
+            egui::Panel::bottom("mac_bottom")
+                .exact_size(platform::BOTTOM_STRIP_H)
+                .frame(Frame::NONE)
+                .show_separator_line(false)
+                .show(ui, |_| {});
+        }
+        if !native_bars {
+            egui::Panel::top("top")
+                .exact_size(40.0)
+                .frame(Frame::new().fill(BAR).stroke(Stroke::new(1.0, EDGE)))
+                .show(ui, |ui| {
+                    if let Some(a) = self.top_bar(ui) {
+                        action = Some(a);
+                    }
+                });
+            egui::Panel::bottom("bottom")
+                .exact_size(40.0)
+                .frame(Frame::new().fill(BAR).stroke(Stroke::new(1.0, EDGE)))
+                .show(ui, |ui| {
+                    if self.video.is_some() {
+                        self.video_bar(ui);
+                    } else {
+                        self.bottom_bar(ui);
+                    }
+                });
+        }
         egui::CentralPanel::no_frame().show(ui, |ui| {
             let font = self.font.clone();
             let style = self.style();
@@ -400,6 +429,9 @@ impl eframe::App for DyoSnap {
         if let Some(a) = action {
             self.run_action(&ctx, a);
         }
+        // Again after this frame's changes, so the bars are there before the window shows.
+        #[cfg(target_os = "macos")]
+        self.sync_mac_bar(&ctx, _frame);
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

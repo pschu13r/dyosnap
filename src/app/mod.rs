@@ -77,6 +77,9 @@ enum AppEvent {
     Permission(bool),
     Menu(String),
     Hotkey(String),
+    /// macOS: a click on one of the editor's native bars.
+    #[cfg(target_os = "macos")]
+    Bar(platform::BarAction),
     Dialog(DialogKind, Option<PathBuf>),
     /// Linux: what the GNOME extension check found, or how a click on the hint went.
     #[cfg(target_os = "linux")]
@@ -218,6 +221,9 @@ pub struct DyoSnap {
     /// and whether the selection overlay was open in the last frame.
     cursor_reset_at: Option<Instant>,
     select_was_open: bool,
+    /// macOS: the editor's native bars, made when the first picture opens.
+    #[cfg(target_os = "macos")]
+    mac_bar: Option<platform::EditorBar>,
 }
 
 impl DyoSnap {
@@ -288,6 +294,8 @@ impl DyoSnap {
             perm_asking: false,
             cursor_reset_at: None,
             select_was_open: false,
+            #[cfg(target_os = "macos")]
+            mac_bar: None,
         };
         app.refresh_screen();
         if !quiet && !platform::screenshot_allowed() {
