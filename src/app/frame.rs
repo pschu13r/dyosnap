@@ -321,8 +321,10 @@ impl eframe::App for DyoSnap {
         let out = self.prefs.show(&ctx, &mut self.settings);
         self.handle_prefs_out(&ctx, out);
 
-        // The picture editor's new look is used on macOS only; Linux keeps the older bars.
+        // The new look of the picture editor and the video window is used on macOS only;
+        // Linux keeps the older bars.
         let editor = cfg!(target_os = "macos") && self.ed.is_some();
+        let video = cfg!(target_os = "macos") && self.video.is_some();
         let mut title_double_click = false;
         if editor {
             #[cfg(target_os = "macos")]
@@ -335,6 +337,15 @@ impl eframe::App for DyoSnap {
                 action = out.action.or(action);
                 title_double_click = out.title_double_click;
             });
+        } else if video {
+            // Dark whatever the system says.
+            let look = widgets::begin_style(ui, true);
+            egui::CentralPanel::no_frame().show(ui, |ui| {
+                let out = self.video_window(ui, &look);
+                action = out.action.or(action);
+                title_double_click = out.title_double_click;
+            });
+            widgets::end_style(&ctx);
         } else {
             if let Some(e) = &mut self.ed {
                 e.stage = None;
