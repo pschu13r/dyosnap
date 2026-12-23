@@ -162,6 +162,13 @@ impl DyoSnap {
             self.unregister_hotkeys();
         }
         if out.changed {
+            // Every window takes a newly chosen light or dark with its next frame.
+            #[cfg(target_os = "macos")]
+            {
+                platform::set_appearance(self.settings.appearance.dark());
+                ctx.request_repaint();
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            }
             self.settings.save();
             self.tray_menu_dirty = true;
         }

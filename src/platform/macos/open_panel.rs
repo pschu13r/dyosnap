@@ -58,6 +58,7 @@ pub fn pick_file_alone(types: &[&str], done: impl Fn(Option<PathBuf>) + 'static)
         let _: () = msg_send![&*panel, beginWithCompletionHandler: &*block];
         PANEL.set(Some(panel));
     }
+    super::dress_dialogs();
     front_open_panel();
 }
 

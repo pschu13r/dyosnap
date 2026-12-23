@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::app::widgets::{self, Glyph, Look};
-use crate::settings::key_symbol;
+use crate::settings::{Appearance, key_symbol};
 use egui::epaint::Shadow;
 use egui::scroll_area::ScrollSource;
 use egui::text::{LayoutJob, TextWrapping};
@@ -734,6 +734,10 @@ impl Prefs {
             let r = rows.next(ui, ROW_H);
             page.label(ui, r, "Sound effects");
             out.changed |= page.switch(ui, "sound", right(r), &mut s.sound);
+            let r = rows.next(ui, ROW_H);
+            page.label(ui, r, "Appearance");
+            let options = [Appearance::System, Appearance::Light, Appearance::Dark].map(|a| (a, a.label()));
+            out.changed |= page.choose(ui, "appearance", right(r), &mut s.appearance, &options).0;
         });
 
         page.heading(ui, "File names");
@@ -1298,7 +1302,9 @@ mod tests {
                     let (body, resized) = drawn(&mut p, &ctx, tab, &mut s);
                     let case = (tab.name(), format);
                     assert!(!resized, "{case:?}");
-                    let scrolls = tab == Tab::Screenshots || (tab == Tab::Video && format == VideoFormat::Gif);
+                    // General: by 6 points of the margin at its end, with the Appearance row.
+                    let scrolls = matches!(tab, Tab::General | Tab::Screenshots)
+                        || (tab == Tab::Video && format == VideoFormat::Gif);
                     assert_eq!(body > WINDOW_H - HEADER_H + 0.5, scrolls, "{case:?}: {body}");
                 }
             }

@@ -271,7 +271,7 @@ impl EditorWindow {
             self.sized_for = (serial, px, ppp);
         }
         // egui sets the window to dark when it first paints, so this is checked every
-        // frame: without a look of its own the window follows the system.
+        // frame.
         if VIDEO.get() {
             // The video window is dark whatever the system says.
             if let Some(s) = &mut self.saved
@@ -282,11 +282,10 @@ impl EditorWindow {
             if window.appearance().is_none_or(|a| !a.name().containsString(ns_string!("Dark"))) {
                 window.setAppearance(NSAppearance::appearanceNamed(ns_string!("NSAppearanceNameDarkAqua")).as_deref());
             }
-        } else if let Some(a) = window.appearance() {
-            if let Some(s) = &mut self.saved {
-                s.appearance = Some(a);
-            }
-            window.setAppearance(None);
+        } else if let Some(a) = dress(&window)
+            && let Some(s) = &mut self.saved
+        {
+            s.appearance = Some(a);
         }
         // AppKit puts them back when it lays out the title bar, so check every frame.
         if !window.styleMask().contains(NSWindowStyleMask::FullScreen) {
@@ -428,8 +427,57 @@ pub(super) fn place_window_buttons(window: &NSWindow, height: f64, origins: Opti
     }
 }
 
-/// Whether macOS is set to dark. (The main window's own look is set by egui.)
+thread_local! {
+    /// Light or dark as chosen in Settings; None follows macOS. Main thread only.
+    static CHOSEN: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Takes the choice made in Settings. The windows follow with their next `dress`. It is set
+/// per window and not for the whole app, which would also change the menu-bar menu.
+pub fn set_appearance(dark: Option<bool>) {
+    CHOSEN.set(dark);
+}
+
+/// The look a window is to have: none of its own follows macOS.
+fn chosen_appearance() -> Option<Retained<NSAppearance>> {
+    let name = if CHOSEN.get()? {
+        ns_string!("NSAppearanceNameDarkAqua")
+    } else {
+        ns_string!("NSAppearanceNameAqua")
+    };
+    NSAppearance::appearanceNamed(name)
+}
+
+/// Gives `window` the chosen look. Returns the one it had, if that was another. Cheap when
+/// nothing changes, so it can run every frame.
+pub(super) fn dress(window: &NSWindow) -> Option<Retained<NSAppearance>> {
+    let (had, want) = (window.appearance(), chosen_appearance());
+    if had.as_ref().map(|a| a.name()) == want.as_ref().map(|a| a.name()) {
+        return None;
+    }
+    window.setAppearance(want.as_deref());
+    had
+}
+
+/// Gives the system's open and save dialogs the chosen look. Call right after making one.
+pub fn dress_dialogs() {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    for window in NSApplication::sharedApplication(mtm).windows().iter() {
+        // NSOpenPanel is one of these too.
+        // SAFETY: a plain question about the object's class.
+        let dialog: bool = unsafe { msg_send![&*window, isKindOfClass: class!(NSSavePanel)] };
+        if dialog {
+            dress(&window);
+        }
+    }
+}
+
+/// Whether the app's light windows are to be dark: as chosen in Settings, else as macOS is
+/// set. (The main window's own look is set by egui.)
 pub fn system_is_dark() -> bool {
+    if let Some(dark) = CHOSEN.get() {
+        return dark;
+    }
     let Some(mtm) = MainThreadMarker::new() else { return true };
     let name = NSApplication::sharedApplication(mtm).effectiveAppearance().name();
     name.containsString(ns_string!("Dark"))

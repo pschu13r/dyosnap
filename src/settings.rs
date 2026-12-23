@@ -250,6 +250,47 @@ impl ImageFormat {
     }
 }
 
+/// Light or dark, as chosen in Settings (macOS). A value this version does not know is
+/// `System`, so it never costs the rest of the file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String")]
+pub enum Appearance {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl From<String> for Appearance {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            "Light" => Self::Light,
+            "Dark" => Self::Dark,
+            _ => Self::System,
+        }
+    }
+}
+
+impl Appearance {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::System => "System",
+            Self::Light => "Light",
+            Self::Dark => "Dark",
+        }
+    }
+
+    /// Whether dark is chosen; None follows the system.
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    pub fn dark(self) -> Option<bool> {
+        match self {
+            Self::System => None,
+            Self::Light => Some(false),
+            Self::Dark => Some(true),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AfterCapture {
     OpenEditor,
@@ -354,6 +395,8 @@ pub struct Settings {
     pub width: f32,
     // General
     pub sound: bool,
+    /// macOS only; Linux follows the system.
+    pub appearance: Appearance,
     pub external_editor: String,
     // Advanced
     pub jpeg_quality: u8,
@@ -414,6 +457,7 @@ impl Default for Settings {
             color: [235, 51, 36, 255],
             width: 4.0,
             sound: false,
+            appearance: Appearance::System,
             external_editor: crate::platform::DEFAULT_EDITOR.into(),
             jpeg_quality: 90,
             autosave: false,
@@ -656,6 +700,19 @@ pub fn sanitize(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appearance_is_saved_and_read() {
+        let read = |json: &str| serde_json::from_str::<Settings>(json).unwrap();
+        // A file from before the choice, and one with a value of a later version.
+        assert_eq!(read(r#"{"sound":true}"#).appearance, Appearance::System);
+        let later = read(r#"{"appearance":"Sepia","sound":true}"#);
+        assert_eq!((later.appearance, later.sound), (Appearance::System, true));
+        for appearance in [Appearance::System, Appearance::Light, Appearance::Dark] {
+            let s = Settings { appearance, ..Settings::default() };
+            assert_eq!(read(&serde_json::to_string(&s).unwrap()).appearance, appearance);
+        }
+    }
 
     #[test]
     fn linux_text_shows_super_first() {
