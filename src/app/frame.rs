@@ -175,8 +175,9 @@ impl eframe::App for DyoSnap {
         }
         // Linux: note the size of the normal window, so it opens again in that size. The
         // editor and video windows size themselves and do not change the start page's size.
-        // Not in the last frames of a window that is on its way out.
-        if cfg!(target_os = "linux") && self.select.is_none() && self.visible && !self.remake {
+        // Not in the last frames of a window that is on its way out: after a Save the document
+        // is closed already, but the window still has its size (see `put_away_closed`).
+        if cfg!(target_os = "linux") && self.select.is_none() && self.visible && !self.remake && !self.close_after_save {
             // Wayland gives no window position, so `inner_rect` is empty there; the size of
             // the window's area is known all the same.
             let (r, full, min) = ctx.input(|i| (i.viewport_rect(), i.viewport().fullscreen, i.viewport().minimized));

@@ -196,6 +196,15 @@ pub(in crate::app) fn crop_screens(screens: &[SelScreen], r: Rect) -> Option<Pat
     Some(path)
 }
 
+/// `r` with each edge that is at most one point from the same edge of `screen` put on it.
+pub(in crate::app) fn snap_to_edges(r: Rect, screen: Rect) -> Rect {
+    let snap = |v: f32, edge: f32| if (v - edge).abs() <= 1.0 { edge } else { v };
+    Rect::from_min_max(
+        pos2(snap(r.min.x, screen.min.x), snap(r.min.y, screen.min.y)),
+        pos2(snap(r.max.x, screen.max.x), snap(r.max.y, screen.max.y)),
+    )
+}
+
 pub(in crate::app) fn edges_near(r: Rect, p: Pos2, tol: f32) -> u8 {
     let inside_y = p.y >= r.min.y - tol && p.y <= r.max.y + tol;
     let inside_x = p.x >= r.min.x - tol && p.x <= r.max.x + tol;
@@ -231,6 +240,17 @@ mod tests {
     fn size_of(g: &PixelGrid, r: Rect) -> (u32, u32) {
         let p = g.rect_pixels(r).unwrap();
         (p[2] - p[0], p[3] - p[1])
+    }
+
+    #[test]
+    fn area_ending_on_the_last_pixel_reaches_the_screen_edge() {
+        // A second screen, to the right.
+        let screen = grid(1.0, 100.0).bounds;
+        let r = Rect::from_min_max(pos2(100.5, 1.0), pos2(199.0, 49.3));
+        assert_eq!(snap_to_edges(r, screen), screen);
+        // Farther than one point from the edges it stays as it was drawn.
+        let inside = Rect::from_min_max(pos2(102.0, 1.5), pos2(198.5, 48.5));
+        assert_eq!(snap_to_edges(inside, screen), inside);
     }
 
     #[test]
