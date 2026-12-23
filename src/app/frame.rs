@@ -45,6 +45,11 @@ impl eframe::App for DyoSnap {
         #[cfg(not(target_os = "linux"))]
         self.poll_pending_rec(ctx);
         self.resend_lost_uploads(ctx);
+        // Before the events: one of them may ask for it, and it is for the next frame.
+        #[cfg(target_os = "macos")]
+        if std::mem::take(&mut self.show_after_paint) {
+            self.show_window(ctx);
+        }
         self.handle_events(ctx);
         self.reset_cursor_after_capture(ctx);
         if test_env("LS_TEST_AUTOREC") {

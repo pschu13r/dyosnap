@@ -11,6 +11,19 @@ impl DyoSnap {
         self.raise = true;
     }
 
+    /// Shows the window with what was just opened. macOS: a hidden window still holds its
+    /// old contents (the start page), so it is painted once before it is shown.
+    pub(super) fn show_document(&mut self, ctx: &egui::Context) {
+        #[cfg(target_os = "macos")]
+        if !self.visible && (self.ed.is_some() || self.video.is_some()) {
+            self.show_after_paint = true;
+            ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
+            ctx.request_repaint();
+            return;
+        }
+        self.show_window(ctx);
+    }
+
     /// An extra window lost a frame after drawing it, so pictures and letters sent in that
     /// frame never reached the graphics card (a black record area with missing letters).
     /// Send them again: the screen pictures, and all letters by rebuilding the fonts.

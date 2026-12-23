@@ -225,7 +225,7 @@ impl DyoSnap {
                 // even if it was never saved.
                 if let Some(ed) = last_edit::load(self.unknown_ppp()) {
                     self.set_editor(ctx, ed);
-                    self.show_window(ctx);
+                    self.show_document(ctx);
                     return;
                 }
                 let latest = latest_capture_path().filter(|p| p.is_file()).and_then(|p| image::open(&p).ok());
@@ -241,13 +241,9 @@ impl DyoSnap {
                 } else {
                     self.toast("No screenshot taken yet", None);
                 }
-                self.show_window(ctx);
+                self.show_document(ctx);
             }
-            Action::OpenImage => {
-                self.show_window(ctx);
-                let d = rfd::AsyncFileDialog::new().add_filter("Pictures", &["png", "jpg", "jpeg", "mp4", "mov"]);
-                self.spawn_dialog(ctx, DialogKind::OpenImage, d.pick_file());
-            }
+            Action::OpenImage => self.open_image(ctx),
             Action::OpenFolder => {
                 let _ = std::fs::create_dir_all(&self.settings.save_dir);
                 platform::open_path(&self.settings.save_dir);
@@ -389,7 +385,35 @@ impl DyoSnap {
             self.toast("There is no picture on the clipboard", None);
         }
         let _ = std::fs::remove_file(&tmp);
+        self.show_document(ctx);
+    }
+
+    /// Asks for a picture or video to open. macOS: with no window open, the system's dialog
+    /// comes on its own, without the start page behind it.
+    fn open_image(&mut self, ctx: &egui::Context) {
+        const TYPES: &[&str] = &["png", "jpg", "jpeg", "mp4", "mov"];
+        #[cfg(target_os = "macos")]
+        {
+            if self.picking {
+                // One dialog is enough: bring it forward.
+                if !platform::front_open_panel() {
+                    self.show_window(ctx);
+                }
+                return;
+            }
+            self.picking = true;
+            if !self.visible {
+                let (tx, ctx) = (self._tx.clone(), ctx.clone());
+                platform::pick_file_alone(TYPES, move |path| {
+                    let _ = tx.send(AppEvent::Dialog(DialogKind::OpenImage, path));
+                    crate::wake(&ctx);
+                });
+                return;
+            }
+        }
         self.show_window(ctx);
+        let d = rfd::AsyncFileDialog::new().add_filter("Pictures", TYPES);
+        self.spawn_dialog(ctx, DialogKind::OpenImage, d.pick_file());
     }
 
     /// The frozen pictures of a capture job as screens to choose an area on.
@@ -546,11 +570,15 @@ impl DyoSnap {
     pub(super) fn handle_events(&mut self, ctx: &egui::Context) {
         while let Ok(ev) = self.events.try_recv() {
             if let AppEvent::Dialog(kind, path) = &ev {
+                #[cfg(target_os = "macos")]
+                if matches!(kind, DialogKind::OpenImage) {
+                    self.picking = false;
+                }
                 let Some(p) = path.clone() else { continue };
                 match kind {
                     DialogKind::OpenImage => {
                         self.open_file(ctx, &p);
-                        self.show_window(ctx);
+                        self.show_document(ctx);
                     }
                     DialogKind::SaveAs => {
                         self.save_picture_at(Some(p), true);
@@ -592,7 +620,7 @@ impl DyoSnap {
             if let AppEvent::Menu(id) = &ev && let Some(path) = id.strip_prefix("recent:") {
                 let p = PathBuf::from(path);
                 self.open_file(ctx, &p);
-                self.show_window(ctx);
+                self.show_document(ctx);
                 continue;
             }
             // Linux: the tray host went away or came (see `Sni::watcher_offline`).

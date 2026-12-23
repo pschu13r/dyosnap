@@ -207,6 +207,12 @@ pub struct DyoSnap {
     egui_ctx: egui::Context,
     shot: Option<Screenshot>,
     visible: bool,
+    /// macOS: an "open" dialog is on the screen.
+    #[cfg(target_os = "macos")]
+    picking: bool,
+    /// macOS: show the window once its new contents are painted (see `show_document`).
+    #[cfg(target_os = "macos")]
+    show_after_paint: bool,
     /// Linux: the open main window was made only to show Preferences (see `prefs_only`).
     #[cfg(target_os = "linux")]
     root_prefs: bool,
@@ -305,6 +311,10 @@ impl DyoSnap {
             egui_ctx: ctx.clone(),
             shot: screenshot.map(|path| Screenshot { path, frames: 0, sent: false }),
             visible: !background,
+            #[cfg(target_os = "macos")]
+            picking: false,
+            #[cfg(target_os = "macos")]
+            show_after_paint: false,
             #[cfg(target_os = "linux")]
             root_prefs: false,
             #[cfg(target_os = "linux")]
