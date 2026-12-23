@@ -271,6 +271,8 @@ impl From<String> for Appearance {
     }
 }
 
+// Only the Mac has this setting.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 impl Appearance {
     pub fn label(self) -> &'static str {
         match self {
@@ -281,7 +283,6 @@ impl Appearance {
     }
 
     /// Whether dark is chosen; None follows the system.
-    #[cfg_attr(target_os = "linux", allow(dead_code))]
     pub fn dark(self) -> Option<bool> {
         match self {
             Self::System => None,
