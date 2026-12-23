@@ -1,16 +1,16 @@
 # DyoSnap
 
 A light screenshot and screen-recording app that saves you unnecessary clicks, for the macOS menu bar and Linux desktops.
-Nothing is uploaded: captures are saved locally and copied to the clipboard.
+Nothing is uploaded: captures are saved locally, and screenshots are copied to the clipboard.
 
 **[Download the latest release](https://github.com/pschu13r/dyosnap/releases/latest)**
 for macOS (Apple Silicon) and Linux (Wayland, x86_64 and arm64).
 
-<img width="960" alt="DyoSnap demo: take a screenshot, add an arrow and paste it into a GitHub issue, then record the screen and paste the video" src="docs/hero.gif" />
+<img width="960" alt="DyoSnap demo: take a screenshot, add an arrow and paste it into a ticket, then record the screen and paste the video" src="docs/hero.webp" />
 
 ## Features
 
-- **Fewer clicks:** every capture goes to the clipboard right away, and every edit
+- **Fewer clicks:** every screenshot goes to the clipboard right away, and every edit
   updates it. No extra copy step after you annotate.
 - **Small, sharp videos:** you choose the frame rate and quality. Text stays readable,
   and the files are small enough to send right away, with no detour through HandBrake.
