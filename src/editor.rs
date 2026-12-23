@@ -24,25 +24,6 @@ pub enum Tool {
     Crop,
 }
 
-impl Tool {
-    #[cfg(target_os = "linux")]
-    pub fn tip(self) -> &'static str {
-        match self {
-            Tool::Arrow => "Arrow (A)",
-            Tool::Rect => "Rectangle (R)",
-            Tool::Line => "Line (L)",
-            Tool::Ellipse => "Oval (O)",
-            Tool::Pen => "Pen (P)",
-            Tool::Highlight => "Highlighter: Shift draws a straight line (H)",
-            Tool::Text => "Text (T)",
-            Tool::Callout => "Arrow with text: drag onto the object, then type (C)",
-            Tool::Step => "Numbered marker: each click places the next number (N)",
-            Tool::Blur => "Blur (B)",
-            Tool::Crop => "Crop (X)",
-        }
-    }
-}
-
 /// The egui font for annotation text of `px` image pixels (already scaled to the screen).
 /// The factor makes egui's em-based size match the size the final picture is drawn with.
 pub fn annot_font(font: &FontVec, px: f32) -> FontId {

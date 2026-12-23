@@ -13,18 +13,16 @@
 //! - `editor_view`: the picture editor's new look (`editor_style` its colours and fonts,
 //!   `vector_icons` its icons)
 //! - `widgets`: the new design's look and widgets, shared by all windows
-//! - `home_view`: macOS, the start page in the new design (`home_art` its tile pictures)
+//! - `home_view`: the start page in the new design (`home_art` its tile pictures)
 //! - `video_view`: the video window's new look
 //! - `views`: the toast, the resize dialog and the editor's shortcuts
-//! - `linux_views`: Linux only, the older start page with its bars
+//! - `linux_views`: Linux only, the recording options of the capture overlay
 
 use crate::platform::{self, CaptureKind};
 use crate::doc::Style;
 use crate::editor::{Editor, ResizeDlg, Tool};
 #[cfg(target_os = "linux")]
 use crate::icons::{self, Icon};
-#[cfg(target_os = "linux")]
-use egui::Layout;
 use crate::platform::Devices;
 use crate::record::{self, RecordOptions, Recorder};
 use crate::settings::{AfterCapture, ImageFormat, Quality, Settings};
@@ -49,9 +47,7 @@ mod editor_view;
 mod events;
 mod files;
 mod frame;
-#[cfg(target_os = "macos")]
 mod home_art;
-#[cfg(target_os = "macos")]
 mod home_view;
 mod last_edit;
 #[cfg(target_os = "linux")]
@@ -273,8 +269,7 @@ pub struct DyoSnap {
     /// macOS: the main window's editor shape, made when the first picture opens.
     #[cfg(target_os = "macos")]
     mac_window: Option<platform::EditorWindow>,
-    /// macOS: the start page's textures and title bar (see `home_view`).
-    #[cfg(target_os = "macos")]
+    /// The start page's textures (macOS: and title bar), see `home_view`.
     home_ui: home_view::HomeUi,
 }
 
@@ -372,7 +367,6 @@ impl DyoSnap {
             clip_watch: None,
             #[cfg(target_os = "macos")]
             mac_window: None,
-            #[cfg(target_os = "macos")]
             home_ui: Default::default(),
         };
         app.refresh_screen();

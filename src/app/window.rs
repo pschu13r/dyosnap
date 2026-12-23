@@ -66,11 +66,8 @@ impl DyoSnap {
         // stays as it was: empty, eframe adds none on desktop.
         ctx.set_glyph_rasterizers(Vec::new());
         widgets::forget_icons(ctx);
-        #[cfg(target_os = "macos")]
-        {
-            self.home_ui.forget();
-            self.recent_dirty = true;
-        }
+        self.home_ui.forget();
+        self.recent_dirty = true;
         // The main window is hidden; let it paint so the new letters reach the card.
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
     }
@@ -111,42 +108,64 @@ impl DyoSnap {
         if !self.perm_prompt || self.select.is_some() {
             return;
         }
+        const TITLE: &str = "Allow screenshots";
+        const TEXT_BODY: &str = "Full-screen and timed captures and screen recordings need your permission once. \
+                                 Your desktop asks for it only while this window is in front.";
         let mut later = false;
-        // At the top, so it stays off the home card's no-tray hint further down.
+        let mut allow = false;
         let id = Id::new("perm_prompt");
-        let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, 12.0));
-        egui::Modal::new(id).area(area).show(ctx, |ui| {
-            ui.set_width(380.0);
-            let title = egui::RichText::new("Allow screenshots").size(16.0).strong();
-            // Linux: over a light editor the near-white of the dark windows would not show.
-            let light = cfg!(target_os = "linux") && !ui.visuals().dark_mode;
-            ui.label(if light { title } else { title.color(TEXT) });
-            ui.add_space(6.0);
-            ui.label(
-                "Full-screen and timed captures and screen recordings need your permission once. \
-                 Your desktop asks for it only while this window is in front.",
-            );
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                let ask = ui.add_enabled(
-                    !self.perm_asking,
-                    egui::Button::new(egui::RichText::new("Allow…").color(Color32::WHITE)).fill(BLUE),
-                );
-                if ask.clicked() {
-                    self.perm_asking = true;
-                    let tx = self._tx.clone();
-                    let ctx = ctx.clone();
-                    std::thread::spawn(move || {
-                        let ok = platform::ask_screenshot_permission() && platform::screenshot_allowed();
-                        let _ = tx.send(AppEvent::Permission(ok));
-                        ctx.request_repaint();
-                    });
-                }
-                if ui.button("Later").clicked() {
-                    later = true;
-                }
+
+        // Linux: the new design's popup, light or dark like the window under it.
+        #[cfg(target_os = "linux")]
+        {
+            use widgets::{Button, Look, Tone, font};
+            let look = Look::new(self.window_theme() == egui::Theme::Dark);
+            egui::Modal::new(id).frame(look.popup_frame(18, 20)).show(ctx, |ui| {
+                let style = look.style(ui.style());
+                ui.set_style(style);
+                ui.set_width(380.0);
+                ui.label(egui::RichText::new(TITLE).font(font(16.0, 600)).color(look.fg));
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new(TEXT_BODY).font(font(13.0, 400)).color(look.sub));
+                ui.add_space(16.0);
+                let ask = Button::new("Allow…").tone(Tone::Blue).enabled(!self.perm_asking);
+                let no = Button::new("Later").tone(Tone::Soft);
+                let (ask_w, no_w) = (ask.size(ui).x, no.size(ui).x);
+                let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
+                let at = |right: f32, w: f32| Rect::from_min_size(pos2(right - w, row.min.y), vec2(w, row.height()));
+                later = no.at(ui, &look, at(row.max.x - ask_w - 8.0, no_w)).clicked();
+                allow = ask.at(ui, &look, at(row.max.x, ask_w)).clicked();
             });
-        });
+        }
+
+        #[cfg(not(target_os = "linux"))]
+        {
+            // At the top, so it stays off the middle of the window.
+            let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, 12.0));
+            egui::Modal::new(id).area(area).show(ctx, |ui| {
+                ui.set_width(380.0);
+                ui.label(egui::RichText::new(TITLE).size(16.0).strong().color(TEXT));
+                ui.add_space(6.0);
+                ui.label(TEXT_BODY);
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    let ask = egui::Button::new(egui::RichText::new("Allow…").color(Color32::WHITE)).fill(BLUE);
+                    allow = ui.add_enabled(!self.perm_asking, ask).clicked();
+                    later = ui.button("Later").clicked();
+                });
+            });
+        }
+
+        if allow {
+            self.perm_asking = true;
+            let tx = self._tx.clone();
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                let ok = platform::ask_screenshot_permission() && platform::screenshot_allowed();
+                let _ = tx.send(AppEvent::Permission(ok));
+                ctx.request_repaint();
+            });
+        }
         if later {
             self.perm_prompt = false;
         }

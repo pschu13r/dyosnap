@@ -63,7 +63,7 @@ P.append('<text x="40" y="1225" font-size="13" fill="#555">[Container: desktop a
 box(80, 220, 580, 125, "Main window & control", "Component: egui · app/ (mod, frame, window, events, views, video_view, home_*, theme, widgets)",
     ["Main window, start page, bars. Handles the tray menu and",
      "global shortcuts, runs the screenshot and recording flow.",
-     "Linux: app/linux*.rs (old look, state without a window), icons.rs."])
+     "Linux: app/linux*.rs (state without a window), icons.rs."])
 box(760, 220, 300, 125, "Settings window", "Component: egui · prefs.rs, about.rs",
     ["Own window with General,", "Screenshots, Video and About tabs.", "macOS look: prefs_view.rs."])
 box(1160, 220, 300, 125, "Settings", "Component: serde_json · settings.rs",

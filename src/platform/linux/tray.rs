@@ -392,7 +392,8 @@ fn tidy_trigger(s: &str) -> String {
             "Shift" => shift = true,
             "Super" | "Meta" => sup = true,
             "" => {}
-            other => key = if other.chars().count() == 1 { other.to_uppercase() } else { other.to_string() },
+            // "Page_Up" reads as "Page Up".
+            other => key = if other.chars().count() == 1 { other.to_uppercase() } else { other.replace('_', " ") },
         }
     }
     let mut out = String::new();

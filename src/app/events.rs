@@ -648,7 +648,8 @@ impl DyoSnap {
                 self.no_tray = id != platform::TRAY_ONLINE;
                 if id == platform::TRAY_ONLINE {
                     self.ext = None;
-                } else if id == platform::TRAY_OFFLINE {
+                } else {
+                    // Also when the icon goes while DyoSnap runs (the extension turned off).
                     self.detect_ext(ctx);
                 }
                 if id == platform::TRAY_OFFLINE {
