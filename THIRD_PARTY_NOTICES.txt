@@ -3354,8 +3354,8 @@ MIT License (MIT)
 
 Used by:
   - byteorder-lite 0.1.0  https://crates.io/crates/byteorder-lite/0.1.0
-  - jiff-core 1.0.2  https://crates.io/crates/jiff-core/1.0.2
-  - jiff 1.0.3  https://crates.io/crates/jiff/1.0.3
+  - jiff-core 1.1.1  https://crates.io/crates/jiff-core/1.1.1
+  - jiff 1.1.1  https://crates.io/crates/jiff/1.1.1
   - memchr 2.8.3  https://crates.io/crates/memchr/2.8.3
 
 The MIT License (MIT)
