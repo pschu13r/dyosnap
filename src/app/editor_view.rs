@@ -37,6 +37,8 @@ pub(super) const NEW_CAPTURE_X: f32 = 88.0;
 const PILL_H: f32 = 50.0;
 const PILL_W: f32 = 742.0;
 const PILL_MARGIN: f32 = 7.0;
+/// Linux writes its shortcuts out ("Super+Shift+G"), so the menus are wider there.
+const MENU_W: f32 = if cfg!(target_os = "linux") { 290.0 } else { 250.0 };
 
 const fn line(d: &'static str, view: f32, size: f32, width: f32) -> Glyph {
     Glyph::line(d, view, size, width)
@@ -173,7 +175,7 @@ impl DyoSnap {
 
     /// Opens or closes a menu at `button` and draws it below `anchor`.
     fn menu(&mut self, look: &Look, button: &Response, anchor: Rect, align: egui::RectAlign, rows: impl FnOnce(&mut Self, &mut Ui)) {
-        widgets::menu(look, button, anchor, align, 250.0, |ui| rows(self, ui));
+        widgets::menu(look, button, anchor, align, MENU_W, |ui| rows(self, ui));
     }
 
     /// One line of a menu, blue under the pointer or the keyboard.

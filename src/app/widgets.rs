@@ -151,7 +151,12 @@ pub(crate) fn text_width(p: &egui::Painter, text: &str, font: FontId) -> f32 {
 
 /// The part of a top bar that moves the window, like a title bar; true on a double click.
 /// Call it before the buttons in the bar, so they lie on top of it. One per `ui`.
+/// Nothing on Linux, where the window's own title bar is above the bar: after a move started
+/// from here egui never sees the button come up, and the next drag is lost.
 pub(crate) fn drag_area(ui: &Ui, r: Rect) -> bool {
+    if cfg!(target_os = "linux") {
+        return false;
+    }
     let resp = ui.interact(r, ui.id().with("dyo_drag_area"), Sense::CLICK | Sense::DRAG);
     if resp.drag_started_by(egui::PointerButton::Primary) {
         ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);

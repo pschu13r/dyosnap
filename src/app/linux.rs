@@ -210,6 +210,7 @@ impl DyoSnap {
     pub fn window_opening(&mut self) -> Option<(Vec2, String)> {
         self.root_prefs = self.prefs_only();
         self.root_closing = false;
+        self.remake = false;
         if self.root_prefs {
             // There is no main window whose focus there is to wait for.
             self.prefs.skip_wait();

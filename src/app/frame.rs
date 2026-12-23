@@ -10,7 +10,8 @@ impl eframe::App for DyoSnap {
             if let Some(w) = _frame.winit_window() {
                 platform::attach_clipboard(w);
                 let focused = ctx.input(|i| i.viewport().focused) == Some(true);
-                if std::mem::take(&mut self.raise) && !focused {
+                // Not on a window that is about to be made again: the new one needs it.
+                if !self.remake && std::mem::take(&mut self.raise) && !focused {
                     platform::activate(w);
                 }
             }
@@ -87,7 +88,8 @@ impl eframe::App for DyoSnap {
         let can_hide = self.tray.is_some() || self.no_tray;
         #[cfg(not(target_os = "linux"))]
         let can_hide = self.tray.is_some();
-        if ctx.input(|i| i.viewport().close_requested()) && can_hide && !prefs_root {
+        // `remake` closes the window too, but the picture stays.
+        if ctx.input(|i| i.viewport().close_requested()) && can_hide && !prefs_root && !self.remake {
             #[cfg(not(target_os = "linux"))]
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             self.close_document(ctx);
@@ -108,7 +110,7 @@ impl eframe::App for DyoSnap {
         // winit has removed the main window, and it stays on the screen as it was. Which
         // window winit handles first is random.
         #[cfg(target_os = "linux")]
-        if !self.visible && self.select.is_none() && !self.root_prefs {
+        if self.remake || (!self.visible && self.select.is_none() && !self.root_prefs) {
             ctx.send_viewport_cmd(ViewportCommand::Close);
         }
 
@@ -167,13 +169,14 @@ impl eframe::App for DyoSnap {
             let img = ColorImage::new([2, 2], vec![a, b, b, a]);
             self.checker = Some(ctx.load_texture("checker", img, TextureOptions::NEAREST_REPEAT));
         }
-        if let Some(sz) = self.pending_size.take() {
+        // With `remake` the size is for the next window.
+        if !self.remake && let Some(sz) = self.pending_size.take() {
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(sz));
         }
         // Linux: note the size of the normal window, so it opens again in that size. The
         // editor and video windows size themselves and do not change the start page's size.
         // Not in the last frames of a window that is on its way out.
-        if cfg!(target_os = "linux") && self.select.is_none() && self.visible {
+        if cfg!(target_os = "linux") && self.select.is_none() && self.visible && !self.remake {
             // Wayland gives no window position, so `inner_rect` is empty there; the size of
             // the window's area is known all the same.
             let (r, full, min) = ctx.input(|i| (i.viewport_rect(), i.viewport().fullscreen, i.viewport().minimized));
