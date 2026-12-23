@@ -40,6 +40,7 @@ pub enum MicStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pane {
     ScreenRecording,
+    #[cfg(target_os = "macos")]
     Microphone,
 }
 
