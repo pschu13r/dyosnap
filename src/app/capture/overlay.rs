@@ -1,9 +1,6 @@
-//! The record-area overlay: the selection windows and what Linux draws in them (its countdown,
-//! crosshair and loupe are in `linux_overlay`; macOS draws with `mac`).
+//! The record-area overlay: the selection windows. What is drawn in them is in `look`.
 
 use super::*;
-#[cfg(target_os = "linux")]
-use super::linux_overlay::{countdown_overlay, draw_crosshair, draw_loupe};
 
 /// The title of the area overlay windows, with the position of the screen after it (macOS finds
 /// them by it, see `platform::raise_overlay`). Every window has a title of its own, so one that
@@ -177,14 +174,11 @@ impl DyoSnap {
                     return SelectOut::None;
                 }
                 #[cfg(target_os = "linux")]
-                let to_local = |r: Rect| r.translate(-offset);
-                #[cfg(target_os = "linux")]
                 if let (Some(t0), Some(r)) = (*countdown, *rect) {
-                    return countdown_overlay(ui, &painter, full, to_local(r), t0, r, si == main_i);
+                    return look::countdown(ui, &painter, full, r.translate(-offset), t0, r, si == main_i);
                 }
-                // macOS: the keyboard goes to the panel's buttons only, not to the picture.
-                let sense = if cfg!(target_os = "macos") { Sense::CLICK | Sense::DRAG } else { Sense::click_and_drag() };
-                let resp = ui.interact(full, Id::new(("sel_bg", si)), sense);
+                // The keyboard goes to the panel's buttons only, not to the picture.
+                let resp = ui.interact(full, Id::new(("sel_bg", si)), Sense::CLICK | Sense::DRAG);
                 let pointer = global.or_else(|| resp.interact_pointer_pos().map(|p| p + offset));
 
                 if resp.drag_started() {
@@ -281,228 +275,35 @@ impl DyoSnap {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
                 }
 
-                // The Mac has its own look (see `mac`). The block below is the Linux one.
-                #[cfg(target_os = "macos")]
-                {
-                    let Some(img) = &scr.img else { return SelectOut::None };
-                    let local_mouse = ctx.input(|i| i.pointer.latest_pos()).map(|p| p + offset);
-                    mac::overlay(ui, &painter, mac::Overlay {
-                        si,
-                        rect: &mut *rect,
-                        before_full: &mut *before_full,
-                        options_open: &mut *settings_open,
-                        settings: &mut *settings,
-                        devices,
-                        has_ff,
-                        save: true,
-                        drag: *drag,
-                        shot: shot_mode,
-                        bounds: scr.bounds,
-                        offset,
-                        scale: scr.scale,
-                        grid: grids[si],
-                        img,
-                        tex: scr.tex.as_ref(),
-                        has_area: si == main_i,
-                        has_mouse: si == mouse_i,
-                        mouse_screen: bounds_list[mouse_i],
-                        local_mouse,
-                        drag_mouse: global,
-                        real_mouse,
-                        shot_taken,
-                    })
-                }
-
-                #[cfg(target_os = "linux")]
-                {
-                    // The pointer is on a button of the record area: no crosshair there.
-                    let mut over_ui = false;
-
-                    // Dim everything outside the area, but only on the screen with the mouse or the
-                    // area. The other screens show their picture as it is (macOS: one window each).
-                    let dim = Color32::from_black_alpha(120);
-                    let gray = match hovered_window.or(*rect) {
-                        Some(r) => r.intersect(scr.bounds).is_positive() || (drag.is_none() && si == mouse_i),
-                        None => si == mouse_i,
-                    };
-                    let mut out = SelectOut::None;
-                    match hovered_window.or(*rect) {
-                        Some(r) => {
-                            let lr = to_local(r);
-                            for d in gray.then_some([
-                                Rect::from_min_max(full.min, pos2(full.max.x, lr.min.y)),
-                                Rect::from_min_max(pos2(full.min.x, lr.max.y), full.max),
-                                Rect::from_min_max(pos2(full.min.x, lr.min.y), pos2(lr.min.x, lr.max.y)),
-                                Rect::from_min_max(pos2(lr.max.x, lr.min.y), pos2(full.max.x, lr.max.y)),
-                            ]).into_iter().flatten() {
-                                let d = d.intersect(full);
-                                if d.is_positive() {
-                                    painter.rect_filled(d, 0.0, dim);
-                                }
-                            }
-                            if shot_mode {
-                                // One pixel wide, on the outer pixels of the area: the last row and
-                                // column are the ones the crosshair runs through.
-                                painter.rect_stroke(lr, 0.0, Stroke::new(1.0 / grids[si].scale, Color32::WHITE), StrokeKind::Inside);
-                            } else {
-                                painter.rect_stroke(lr, 0.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Outside);
-                            }
-                            let handles = if shot_mode { Vec::new() } else {
-                                vec![lr.left_top(), lr.right_top(), lr.left_bottom(), lr.right_bottom(), lr.center_top(), lr.center_bottom(), lr.left_center(), lr.right_center()]
-                            };
-                            for c in handles {
-                                painter.circle_filled(c, 5.0, Color32::WHITE);
-                                painter.circle_stroke(c, 5.0, Stroke::new(1.0, Color32::from_gray(60)));
-                            }
-                            if si == main_i && drag.is_none() && !shot_mode {
-                                // Top right: the size, and a button for a full-screen recording.
-                                let fs = Rect::from_min_size(lr.right_top() + vec2(-8.0 - 26.0, 8.0), vec2(26.0, 26.0));
-                                let fs_resp = ui.interact(fs, Id::new(("fullscreen_btn", si)), Sense::click());
-                                over_ui |= fs_resp.hovered();
-                                let is_full = (r.min - scr.bounds.min).length() < 1.0 && (r.max - scr.bounds.max).length() < 1.0;
-                                painter.rect_filled(fs, 4.0, if fs_resp.hovered() || is_full { BLUE } else { Color32::from_black_alpha(190) });
-                                icons::draw(&painter, fs.shrink(5.0), Icon::Resize, Color32::WHITE);
-                                if fs_resp
-                                    .on_hover_text(if is_full { "Back to the chosen area" } else { "Record the whole screen" })
-                                    .clicked()
-                                {
-                                    if is_full {
-                                        *rect = Some(before_full.take().unwrap_or_else(|| {
-                                            Rect::from_center_size(scr.bounds.center(), scr.bounds.size() * 0.75)
-                                        }));
-                                    } else {
-                                        *before_full = Some(r);
-                                        *rect = Some(scr.bounds);
-                                    }
-                                    ctx.request_repaint();
-                                }
-                                let label = format!("{} x {}", (r.width() * scr.scale).round(), (r.height() * scr.scale).round());
-                                let galley = painter.layout_no_wrap(label, FontId::proportional(13.0), Color32::WHITE);
-                                let lrect = Rect::from_min_size(
-                                    pos2(fs.min.x - galley.size().x - 16.0 - 4.0, fs.min.y),
-                                    vec2(galley.size().x + 16.0, 26.0),
-                                );
-                                painter.rect_filled(lrect, 4.0, Color32::from_black_alpha(190));
-                                painter.galley(pos2(lrect.min.x + 8.0, lrect.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
-                            }
-                        }
-                        None => {
-                            if gray {
-                                painter.rect_filled(full, 0.0, dim);
-                            }
-                            if si == mouse_i {
-                                let msg = if shot_mode && !windows.is_empty() {
-                                    "Click a window   ·   Drag for an area   ·   Esc: cancel"
-                                } else if shot_mode {
-                                    "Drag to choose the area   ·   Enter: whole screen   ·   Esc: cancel"
-                                } else {
-                                    "Drag to choose the area to record   ·   Enter: whole screen   ·   Esc: cancel"
-                                };
-                                let galley = painter.layout_no_wrap(msg.into(), FontId::proportional(13.0), Color32::WHITE);
-                                let r = Rect::from_center_size(full.center(), galley.size() + vec2(32.0, 20.0));
-                                painter.rect_filled(r, 10.0, Color32::from_black_alpha(200));
-                                painter.galley(r.min + vec2(16.0, 10.0), galley, Color32::WHITE);
-                            }
-                        }
-                    }
-
-                    // Record button and options, on the screen that holds the area.
-                    if let (Some(r), None, true, false) = (*rect, *drag, si == main_i, shot_mode) {
-                        let lr = to_local(r);
-                        let c = lr.center();
-                        let rec_rect = Rect::from_center_size(c - vec2(15.0, 0.0), vec2(84.0, 26.0));
-                        let gear_rect = Rect::from_min_size(pos2(rec_rect.max.x + 4.0, rec_rect.min.y), vec2(26.0, 26.0));
-                        let rec_resp = ui.interact(rec_rect, Id::new(("rec_btn", si)), Sense::click());
-                        over_ui |= rec_resp.hovered();
-                        let fill = if rec_resp.hovered() { Color32::from_rgb(240, 58, 58) } else { RED };
-                        painter.rect_filled(rec_rect, 4.0, fill);
-                        painter.text(rec_rect.center(), Align2::CENTER_CENTER, "Record", FontId::proportional(13.0), Color32::WHITE);
-                        if rec_resp.clicked() {
-                            out = SelectOut::Record(r);
-                        }
-                        let gear_resp = ui.interact(gear_rect, Id::new(("gear_btn", si)), Sense::click());
-                        over_ui |= gear_resp.hovered();
-                        painter.rect_filled(gear_rect, 4.0, if gear_resp.hovered() { Color32::from_gray(95) } else { Color32::from_gray(70) });
-                        icons::draw(&painter, gear_rect.shrink(5.0), Icon::Gear, Color32::WHITE);
-                        if gear_resp.clicked() {
-                            *settings_open = !*settings_open;
-                        }
-                        // Linux: the area stays on its screen.
-                        let hint = "Drag to move or resize";
-                        let galley = painter.layout_no_wrap(hint.into(), FontId::proportional(13.0), Color32::WHITE);
-                        let hr = Rect::from_center_size(pos2(c.x, rec_rect.min.y - 20.0), galley.size() + vec2(16.0, 8.0));
-                        painter.rect_filled(hr, 6.0, Color32::from_black_alpha(170));
-                        painter.galley(hr.min + vec2(8.0, 4.0), galley, Color32::WHITE);
-                        if *settings_open {
-                            let pos = pos2(gear_rect.center().x - 130.0, gear_rect.max.y + 8.0);
-                            egui::Area::new(Id::new(("rec_opts", si)))
-                                .fixed_pos(pos)
-                                .order(egui::Order::Foreground)
-                                .show(&ctx, |ui| {
-                                    Frame::popup(ui.style()).inner_margin(Margin::same(10)).show(ui, |ui| {
-                                        ui.set_width(250.0);
-                                        video_options(ui, settings, devices, has_ff);
-                                    });
-                                });
-                        }
-                    }
-                    // The crosshair and the loupe: wherever a drag would start a new area.
-                    let local_mouse = ctx.input(|i| i.pointer.latest_pos()).map(|p| p + offset);
-                    let mouse = match drag.is_some() {
-                        true => global.or(local_mouse),
-                        false => local_mouse,
-                    }
-                    .filter(|p| scr.bounds.contains(*p))
-                    // A window the mouse just left does not always hear of it (macOS, GNOME): its last
-                    // position stays, and so would the crosshair and the loupe. The real mouse decides,
-                    // and where there is none (Linux) the screen with the pointer.
-                    .filter(|_| {
-                        drag.is_some()
-                            || real_mouse.map_or(!cfg!(target_os = "linux") || si == mouse_i, |m| scr.bounds.contains(m))
-                    });
-                    let grid = grids[si];
-                    let cross = mouse.filter(|&m| match (shot_mode, *rect) {
-                        (true, _) => windows.is_empty(),
-                        (false, None) => true,
-                        (false, Some(r)) => {
-                            let panel = ctx.memory(|mem| mem.area_rect(Id::new(("rec_opts", si))));
-                            matches!(drag, Some(SelDrag::New(_)))
-                                || (drag.is_none()
-                                    && !over_ui
-                                    && edges_near(r, m, 8.0) == 0
-                                    && !r.contains(m)
-                                    && !(*settings_open && panel.is_some_and(|p| p.contains(m))))
-                        }
-                    });
-                    if let (Some(m), Some(img)) = (cross, &scr.img) {
-                        ctx.set_cursor_icon(egui::CursorIcon::None);
-                        let px = grid.pixel_at(m);
-                        let origin = screen_rect.min;
-                        draw_crosshair(&painter, full, origin, grid.scale, px);
-                        let [cx, cy] = [px[0] as usize, px[1] as usize];
-                        let (w, h) = match (*drag, *rect) {
-                            (Some(_), Some(r)) => grid.rect_pixels(r).map_or((0, 0), |p| (p[2] - p[0], p[3] - p[1])),
-                            _ => (px[0], px[1]),
-                        };
-                        let c = img.pixels.get(cy * img.size[0] + cx).map_or([0; 4], |c| c.to_srgba_unmultiplied());
-                        let info = format!("{w} x {h}   #{:02X}{:02X}{:02X}", c[0], c[1], c[2]);
-                        if let Some(t) = &scr.tex {
-                            draw_loupe(&painter, full, origin, t, img.size, px, grid.scale, &info);
-                        }
-                    }
-                    let (enter, esc) = ctx.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
-                    if esc || ctx.input(|i| i.viewport().close_requested()) {
-                        out = SelectOut::Cancel;
-                    } else if let Some(r) = shot_taken {
-                        out = SelectOut::Shot(r);
-                    } else if enter && shot_mode {
-                        // The screen with the pointer, not that of the window with the key focus.
-                        out = SelectOut::Shot(bounds_list[mouse_i]);
-                    } else if enter {
-                        out = SelectOut::Record(rect.unwrap_or(bounds_list[mouse_i]));
-                    }
-                    out
-                }
+                let Some(img) = &scr.img else { return SelectOut::None };
+                let local_mouse = ctx.input(|i| i.pointer.latest_pos()).map(|p| p + offset);
+                look::overlay(ui, &painter, look::Overlay {
+                    si,
+                    rect: &mut *rect,
+                    before_full: &mut *before_full,
+                    options_open: &mut *settings_open,
+                    settings: &mut *settings,
+                    devices,
+                    has_ff,
+                    save: true,
+                    drag: *drag,
+                    shot: shot_mode,
+                    windows: shot_mode && !windows.is_empty(),
+                    window: hovered_window,
+                    bounds: scr.bounds,
+                    offset,
+                    scale: scr.scale,
+                    grid: grids[si],
+                    img,
+                    tex: scr.tex.as_ref(),
+                    has_area: si == main_i,
+                    has_mouse: si == mouse_i,
+                    mouse_screen: bounds_list[mouse_i],
+                    local_mouse,
+                    drag_mouse: global,
+                    real_mouse,
+                    shot_taken,
+                })
             };
             let res = match root.as_deref_mut() {
                 Some(ui) if si == shown => {

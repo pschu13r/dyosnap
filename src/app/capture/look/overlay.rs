@@ -1,6 +1,6 @@
 //! What the overlay shows over the frozen picture: the area and its handles, the crosshair and
 //! the loupe, the size and full-screen buttons, the record panel and the hint at the bottom.
-//! The drags that change the area are handled by `capture::overlay`, before this.
+//! On Linux also the window under the mouse, for "Capture Window". The drags that change the area are handled by `capture::overlay`, before this.
 
 use super::*;
 use crate::app::widgets::{self, Glyph, begin_style, end_style, font};
@@ -36,6 +36,10 @@ pub(in crate::app::capture) struct Overlay<'a> {
     pub drag: Option<SelDrag>,
     /// Choosing the area of a screenshot, not of a recording.
     pub shot: bool,
+    /// Linux "Capture Window": a click takes a window, so there is no crosshair and no loupe.
+    pub windows: bool,
+    /// The window under the mouse, cut to this screen.
+    pub window: Option<Rect>,
     pub bounds: Rect,
     pub offset: Vec2,
     /// Pixels per point of the screen, for the size of a recording.
@@ -74,15 +78,21 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
         false => o.local_mouse,
     }
     .filter(|p| o.bounds.contains(*p))
-    // A window the mouse just left does not always hear of it: the real mouse decides.
-    .filter(|_| o.drag.is_some() || o.real_mouse.is_none_or(|m| o.bounds.contains(m)));
+    // A window the mouse just left does not always hear of it (macOS, GNOME): its last position
+    // stays, and so would the crosshair and the loupe. The real mouse decides, and where there
+    // is none (Linux) the screen with the pointer.
+    .filter(|_| {
+        o.drag.is_some() || o.real_mouse.map_or(!cfg!(target_os = "linux") || o.has_mouse, |m| o.bounds.contains(m))
+    });
 
-    // Dim everything outside the area, but only on the screen with the mouse or the area.
-    let gray = match *o.rect {
+    // The window that a click takes, else the area.
+    let area = o.window.or(*o.rect);
+    // Dim everything outside it, but only on the screen with the mouse or the area.
+    let gray = match area {
         Some(r) => r.intersect(o.bounds).is_positive() || (o.drag.is_none() && o.has_mouse),
         None => o.has_mouse,
     };
-    match *o.rect {
+    match area {
         Some(r) => {
             let lr = to_local(r);
             if gray {
@@ -107,13 +117,12 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
     let mut over_ui = false;
     if let (Some(r), true) = (*o.rect, buttons) {
         let lr = to_local(r);
-        hint(
-            painter,
-            full,
-            10.0,
-            ["Drag to move or resize, also onto another screen", "Enter: record", "Esc: cancel"],
-            Color32::from_rgb(0xdf, 0xe1, 0xe7),
-        );
+        // Linux records one screen: the area stays on the one it is on.
+        let drag = match cfg!(target_os = "linux") {
+            true => "Drag to move or resize",
+            false => "Drag to move or resize, also onto another screen",
+        };
+        hint(painter, full, 10.0, &[drag, "Enter: record", "Esc: cancel"], Color32::from_rgb(0xdf, 0xe1, 0xe7));
         let panel_rect = panel::place(lr, full, panel::height(*o.options_open, o.has_ff));
 
         // Size and "whole screen", at the top right inside the area; above the panel where a
@@ -199,7 +208,7 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
 
     // The crosshair and the loupe: wherever a drag would start a new area.
     let cross = mouse.filter(|&m| match (o.shot, *o.rect) {
-        (true, _) => true,
+        (true, _) => !o.windows,
         (false, None) => !over_ui,
         (false, Some(r)) => {
             matches!(o.drag, Some(SelDrag::New(_))) || (o.drag.is_none() && !over_ui && edges_near(r, m, 8.0) == 0 && !r.contains(m))
@@ -210,15 +219,17 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
         ctx.set_cursor_icon(egui::CursorIcon::None);
         crosshair(painter, full, screen_rect.min, o.grid.scale, px);
     }
-    let choose = if o.shot && o.has_mouse {
-        Some("Drag to choose the area")
+    let choose = if o.shot && o.windows && o.has_mouse {
+        Some(["Click a window", "Drag for an area", "Esc: cancel"])
+    } else if o.shot && o.has_mouse {
+        Some(["Drag to choose the area", "Enter: whole screen", "Esc: cancel"])
     } else if !o.shot && o.rect.is_none() && o.has_mouse {
-        Some("Drag to choose the area to record")
+        Some(["Drag to choose the area to record", "Enter: whole screen", "Esc: cancel"])
     } else {
         None
     };
-    if let Some(first) = choose {
-        hint(painter, full, 34.0, [first, "Enter: whole screen", "Esc: cancel"], Color32::from_rgb(0xd3, 0xd6, 0xdd));
+    if let Some(parts) = choose {
+        hint(painter, full, 34.0, &parts, Color32::from_rgb(0xd3, 0xd6, 0xdd));
     }
     if let (Some(px), Some(tex)) = (px, o.tex) {
         // The size of the area while dragging, else the position of the pixel.
@@ -232,9 +243,11 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
         readout(painter, full, mouse, &format!("{w} × {h}"), [c[0], c[1], c[2]]);
     }
 
-    // The other screens' lines go when the mouse leaves; nothing else wakes a window the
-    // mouse is not on.
-    ctx.request_repaint_after(Duration::from_millis(16));
+    // macOS: the other screens' lines go when the mouse leaves; nothing else wakes a window
+    // the mouse is not on. Linux asks for that repaint when the pointer changes screens.
+    if cfg!(target_os = "macos") {
+        ctx.request_repaint_after(Duration::from_millis(16));
+    }
     let (enter, esc) = ctx.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
     // Esc closes an open menu first. Enter goes to the button the keyboard is on, if any.
     if (esc && !menu_open) || ctx.input(|i| i.viewport().close_requested()) {
@@ -251,7 +264,7 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
     out
 }
 
-fn dim_around(painter: &egui::Painter, full: Rect, lr: Rect) {
+pub(super) fn dim_around(painter: &egui::Painter, full: Rect, lr: Rect) {
     for d in [
         Rect::from_min_max(full.min, pos2(full.max.x, lr.min.y)),
         Rect::from_min_max(pos2(full.min.x, lr.max.y), full.max),

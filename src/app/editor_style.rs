@@ -36,14 +36,11 @@ pub(crate) struct Look {
     /// Around the chosen colour, between it and the blue ring.
     pub gap_ring: Color32,
     /// Background of the start window and Settings.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub window: Color32,
     /// Grouped rows and tiles on that background (see `widgets::raised`).
     pub card: Color32,
     /// Secondary text, stronger than `dim`.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub sub: Color32,
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub link: Color32,
 }
 

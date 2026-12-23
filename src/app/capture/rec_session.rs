@@ -147,9 +147,7 @@ impl DyoSnap {
                 Rect::from_min_size(pos2(o.min.x, o.min.y + t), vec2(t, o.height() - 2.0 * t)),
                 Rect::from_min_size(pos2(o.max.x - t, o.min.y + t), vec2(t, o.height() - 2.0 * t)),
             ];
-            let color = if paused { Color32::from_rgb(255, 170, 0) } else { RED };
-            #[cfg(target_os = "macos")]
-            let color = if cfg!(target_os = "macos") { mac::tone(paused) } else { color };
+            let color = look::tone(paused);
             for (bi, b) in bars.iter().enumerate() {
                 let builder = ViewportBuilder::default()
                     .with_app_id(crate::platform::APP_ID)

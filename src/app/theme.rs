@@ -8,6 +8,7 @@ pub(super) const BAR: Color32 = Color32::from_rgb(44, 44, 46);
 pub(super) const BTN: Color32 = Color32::from_rgb(58, 58, 60);
 pub(super) const BTN_HOVER: Color32 = Color32::from_rgb(72, 72, 76);
 pub(super) const BLUE: Color32 = Color32::from_rgb(40, 76, 186);
+#[cfg(target_os = "linux")]
 pub(super) const RED: Color32 = Color32::from_rgb(226, 38, 38);
 pub(super) const TEXT: Color32 = Color32::from_rgb(235, 235, 240);
 pub(super) const PALETTE: [Color32; 10] = [
@@ -26,8 +27,8 @@ pub(super) const PALETTE: [Color32; 10] = [
 #[cfg(target_os = "linux")]
 impl DyoSnap {
     /// The theme of the window, and with it of its title bar. The start page and the picture
-    /// editor follow the desktop. The video window is always dark, and Settings and the
-    /// capture overlay only have a dark look so far.
+    /// editor follow the desktop. The video window and the capture overlay are always dark,
+    /// and Settings only has a dark look so far.
     pub(super) fn window_theme(&self) -> egui::Theme {
         let follows = self.ed.is_some() || (self.video.is_none() && self.select.is_none() && !self.root_prefs);
         if follows && !platform::system_is_dark() { egui::Theme::Light } else { egui::Theme::Dark }

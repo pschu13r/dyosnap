@@ -300,14 +300,6 @@ pub enum Quality {
 }
 
 impl Quality {
-    #[cfg(target_os = "linux")]
-    pub fn label(self) -> &'static str {
-        match self {
-            Quality::Low => "Low recording quality (half size)",
-            Quality::Medium => "Medium recording quality",
-            Quality::High => "High recording quality",
-        }
-    }
     /// The short name for the Preferences dropdown.
     pub fn short_label(self) -> &'static str {
         match self {

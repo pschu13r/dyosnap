@@ -7,8 +7,8 @@
 //! - `theme`: colours, sizes and the egui style
 //! - `events`: menu-bar items, global shortcuts and the actions they start
 //! - `capture`: screenshots and recordings; `capture::select` (the area and its pixels),
-//!   `capture::overlay` (the selection overlay; `capture::linux_overlay` its countdown, loupe
-//!   and crosshair on Linux), `capture::rec_session` (a running recording and its bar)
+//!   `capture::overlay` (the selection windows), `capture::look` (what the overlay shows),
+//!   `capture::rec_session` (a running recording), `capture::mac` (the Mac's recording bar)
 //! - `files`: opening, saving and copying pictures and videos
 //! - `editor_view`: the picture editor's new look (`editor_style` its colours and fonts,
 //!   `vector_icons` its icons)
@@ -16,13 +16,10 @@
 //! - `home_view`: the start page in the new design (`home_art` its tile pictures)
 //! - `video_view`: the video window's new look
 //! - `views`: the toast, the resize dialog and the editor's shortcuts
-//! - `linux_views`: Linux only, the recording options of the capture overlay
 
 use crate::platform::{self, CaptureKind};
 use crate::doc::Style;
 use crate::editor::{Editor, ResizeDlg, Tool};
-#[cfg(target_os = "linux")]
-use crate::icons::{self, Icon};
 use crate::platform::Devices;
 use crate::record::{self, RecordOptions, Recorder};
 use crate::settings::{AfterCapture, ImageFormat, Quality, Settings};
@@ -52,8 +49,6 @@ mod home_view;
 mod last_edit;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(target_os = "linux")]
-mod linux_views;
 mod theme;
 mod vector_icons;
 mod video_view;
@@ -66,8 +61,6 @@ use editor_style::*;
 use events::*;
 use files::*;
 use theme::*;
-#[cfg(target_os = "linux")]
-use linux_views::*;
 
 #[cfg(target_os = "linux")]
 pub use linux::Shared;

@@ -31,11 +31,6 @@ pub(in crate::app::capture) fn finish_bar_window(title: &str, tips: &[Tip]) {
     super::corners::window_tips(title, tips);
 }
 
-/// The colour of the dot and of the frame around the area.
-pub(in crate::app::capture) fn tone(paused: bool) -> Color32 {
-    if paused { Color32::from_rgb(0xff, 0xaa, 0x00) } else { Color32::from_rgb(0xe8, 0x29, 0x1f) }
-}
-
 /// The tooltip of a button: where it is, and its text.
 pub(in crate::app::capture) type Tip = (Rect, String);
 

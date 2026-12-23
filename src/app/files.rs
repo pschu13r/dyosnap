@@ -552,6 +552,7 @@ impl DyoSnap {
         };
         let (path, ff) = (v.path.clone(), v.ffmpeg.clone());
         let (tx, rx) = channel();
+        let ctx = self.egui_ctx.clone();
         std::thread::spawn(move || {
             let res = VideoView::export(path, ff, opts, dest.clone());
             if res.is_err() {
@@ -559,6 +560,8 @@ impl DyoSnap {
                 let _ = std::fs::remove_file(&dest);
             }
             let _ = tx.send(res);
+            // Nothing else asks for a frame: without this the result waits for the next event.
+            crate::wake(&ctx);
         });
         self.video_saving = Some(rx);
         self.copy_after_save = then_copy;
