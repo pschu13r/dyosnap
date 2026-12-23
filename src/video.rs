@@ -120,6 +120,8 @@ pub struct VideoView {
     frame: Arc<Mutex<Option<ColorImage>>>,
     pub tex: Option<egui::TextureHandle>,
     generation: Arc<AtomicU64>,
+    /// ffmpeg gave no still picture for the last one asked for.
+    failed: Arc<AtomicBool>,
     play_started: Option<(Instant, f32)>,
     has_audio: bool,
     /// The ffmpeg that plays the sound while the picture plays.
@@ -166,6 +168,7 @@ impl VideoView {
             frame: Arc::new(Mutex::new(None)),
             tex: None,
             generation: Arc::new(AtomicU64::new(0)),
+            failed: Arc::new(AtomicBool::new(false)),
             play_started: None,
             has_audio,
             sound: None,
@@ -291,10 +294,18 @@ impl VideoView {
         false
     }
 
+    /// Stops playing. A still picture that is being decoded still arrives: saving the video
+    /// stops it too, right after a recording asked for the first picture.
     pub fn stop(&mut self) {
-        self.generation.fetch_add(1, Ordering::SeqCst);
-        self.play_started = None;
+        if self.play_started.take().is_some() {
+            self.generation.fetch_add(1, Ordering::SeqCst);
+        }
         self.stop_sound();
+    }
+
+    /// Whether the still picture could not be decoded.
+    pub fn preview_failed(&self) -> bool {
+        self.failed.load(Ordering::SeqCst)
     }
 
     fn stop_sound(&mut self) {
@@ -351,6 +362,8 @@ impl VideoView {
         let gen_id = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let generation = self.generation.clone();
         let slot = self.frame.clone();
+        let failed = self.failed.clone();
+        failed.store(false, Ordering::SeqCst);
         let path = self.path.clone();
         let [w, h] = self.preview_size;
         let ctx = ctx.clone();
@@ -373,8 +386,16 @@ impl VideoView {
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null());
-            let Ok(mut child) = cmd.spawn() else { return };
-            let Some(mut out) = child.stdout.take() else { return };
+            // A still picture that never came, and was not replaced by a later request.
+            let give_up = |shown: bool| {
+                if play_for.is_none() && !shown && generation.load(Ordering::SeqCst) == gen_id {
+                    failed.store(true, Ordering::SeqCst);
+                    ctx.request_repaint();
+                }
+            };
+            let Ok(mut child) = cmd.spawn() else { return give_up(false) };
+            let Some(mut out) = child.stdout.take() else { return give_up(false) };
+            let mut shown = false;
             let mut buf = vec![0u8; (w * h * 4) as usize];
             loop {
                 if generation.load(Ordering::SeqCst) != gen_id {
@@ -389,11 +410,13 @@ impl VideoView {
                 let img = ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &buf);
                 if let Ok(mut s) = slot.lock() {
                     *s = Some(img);
+                    shown = true;
                 }
                 ctx.request_repaint();
             }
             let _ = child.kill();
             let _ = child.wait();
+            give_up(shown);
         });
     }
 
@@ -489,6 +512,44 @@ impl Drop for VideoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A video view whose "ffmpeg" is `program`.
+    #[cfg(unix)]
+    fn still(program: &str) -> VideoView {
+        let mut v = VideoView::new(PathBuf::new(), None, String::new(), 1.0);
+        v.ffmpeg = Some(PathBuf::from(program));
+        v.preview_size = [2, 2];
+        v
+    }
+
+    #[cfg(unix)]
+    fn wait_for(done: impl Fn() -> bool) -> bool {
+        let start = Instant::now();
+        while !done() && start.elapsed().as_secs() < 10 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        done()
+    }
+
+    /// Saving a recording right after it ended stops the video; its first picture was lost.
+    #[cfg(unix)]
+    #[test]
+    fn stopping_keeps_the_still_picture_on_its_way() {
+        // `echo` answers with its arguments: more than the 16 bytes of a 2 x 2 picture.
+        let mut v = still("/bin/echo");
+        v.seek(&egui::Context::default(), 0.0);
+        v.stop();
+        assert!(wait_for(|| v.frame.lock().is_ok_and(|f| f.is_some())));
+        assert!(!v.preview_failed());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_picture_from_ffmpeg_is_not_loading_for_ever() {
+        let mut v = still(if cfg!(target_os = "macos") { "/usr/bin/true" } else { "/bin/true" });
+        v.seek(&egui::Context::default(), 0.0);
+        assert!(wait_for(|| v.preview_failed()));
+    }
 
     #[test]
     fn a_recording_is_as_large_in_points_as_its_area() {

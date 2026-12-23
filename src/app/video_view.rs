@@ -199,7 +199,9 @@ impl DyoSnap {
             let min = pos2((r.min.x * ppp).round() / ppp, (r.min.y * ppp).round() / ppp);
             p.image(t.id(), Rect::from_min_size(min, r.size()), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         } else {
-            let text = if v.can_preview() {
+            let text = if v.preview_failed() {
+                format!("The preview could not be made. You can still save the video or open it in {}.", platform::VIDEO_PLAYER)
+            } else if v.can_preview() {
                 "Loading preview…".to_string()
             } else {
                 format!(
