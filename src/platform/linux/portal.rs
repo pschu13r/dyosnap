@@ -3,15 +3,34 @@
 use ashpd::desktop::settings::{ColorScheme, Settings};
 use futures_util::StreamExt;
 use std::sync::Once;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
 /// Whether the desktop asks for dark windows. Dark until the portal says otherwise.
 static DARK: AtomicBool = AtomicBool::new(true);
 
+/// What was chosen in Settings instead of the desktop's look: 1 light, 2 dark, 0 neither.
+static CHOSEN: AtomicU8 = AtomicU8::new(0);
+
+/// Whether DyoSnap's light windows are to be dark: as chosen in Settings, else as the
+/// desktop asks.
 pub fn system_is_dark() -> bool {
-    DARK.load(Ordering::Relaxed)
+    match CHOSEN.load(Ordering::Relaxed) {
+        1 => false,
+        2 => true,
+        _ => DARK.load(Ordering::Relaxed),
+    }
+}
+
+/// Takes the choice made in Settings; None follows the desktop.
+pub fn set_appearance(dark: Option<bool>) {
+    let chosen = match dark {
+        None => 0,
+        Some(false) => 1,
+        Some(true) => 2,
+    };
+    CHOSEN.store(chosen, Ordering::Relaxed);
 }
 
 /// Takes what the portal says; true if that changed the look. "No preference" is light, as

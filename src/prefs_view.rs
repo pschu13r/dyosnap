@@ -1,6 +1,7 @@
-//! The macOS look of the settings window: a header with the tab's name and the four tabs,
-//! and under it grouped rows that scroll, light or dark as the system is set. Sizes and
-//! colours are those of the design. The state and what every look shares are in `prefs.rs`.
+//! The look of the settings window: a header with the tab's name and the four tabs, and
+//! under it grouped rows that scroll, light or dark as the system is set or as chosen here.
+//! Sizes and colours are those of the design. Linux has the window's own title bar above,
+//! which names the tab, and none of the macOS permissions. The state is in `prefs.rs`.
 
 use super::*;
 use crate::app::widgets::{self, Glyph, Look};
@@ -17,7 +18,8 @@ use std::sync::Arc;
 pub(super) const WIN_W: f32 = 480.0;
 /// The title, then the tabs, then the gap above the body.
 const HEADER_H: f32 = TITLE_H + TABS_H + 16.0;
-const TITLE_H: f32 = 48.0;
+/// Linux: the window's title bar names the tab, so there is only room above the tabs.
+const TITLE_H: f32 = if cfg!(target_os = "macos") { 48.0 } else { 10.0 };
 const TABS_H: f32 = 62.0;
 const TAB_W: f32 = 98.0;
 /// The height of the window, the same for every tab; a taller tab scrolls below the header.
@@ -27,6 +29,9 @@ const CARD_W: f32 = WIN_W - 2.0 * PAD_X;
 const ROW_H: f32 = 39.0;
 /// A row with a second, small line under its label.
 const TALL_ROW_H: f32 = 50.0;
+/// A row with a small note and nothing else.
+#[cfg(target_os = "linux")]
+const NOTE_ROW_H: f32 = 30.0;
 const HAIR: f32 = 0.5;
 /// Height of buttons, popup buttons and keycaps.
 const BUTTON_H: f32 = 26.0;
@@ -77,7 +82,10 @@ struct Colors {
     dim: Color32,
     sub: Color32,
     link: Color32,
+    /// `ok` and `warn` are the permissions' (macOS).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     ok: Color32,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     warn: Color32,
     /// The chosen tab.
     sel: Color32,
@@ -284,6 +292,26 @@ impl Page {
         }
         widgets::text_at(&p, r.center(), label, self.font(13.0, 400), self.c.fg);
         resp
+    }
+
+    /// The width of each keycap, and of all of them side by side.
+    fn cap_widths(&self, ui: &Ui, caps: &[String]) -> (Vec<f32>, f32) {
+        let widths: Vec<f32> = caps.iter().map(|k| (self.width(ui, k, 510) + 12.0).max(26.0)).collect();
+        let all = widths.iter().sum::<f32>() + 4.0 * caps.len().saturating_sub(1) as f32;
+        (widths, all)
+    }
+
+    /// Keycaps side by side, the first at `min`.
+    fn caps(&self, p: &Painter, min: Pos2, caps: &[String], widths: &[f32]) {
+        let mut x = min.x;
+        for (cap, w) in caps.iter().zip(widths) {
+            let k = Rect::from_min_size(pos2(x, min.y), vec2(*w, BUTTON_H));
+            p.rect_filled(k.translate(vec2(0.0, 1.5)), 7.0, self.c.key_shadow);
+            p.rect_filled(k, 7.0, self.c.key);
+            p.rect_stroke(k, 7.0, Stroke::new(0.5, self.c.key_ring), StrokeKind::Outside);
+            widgets::text_at(p, k.center(), cap, self.font(13.0, 510), self.c.fg);
+            x += w + 4.0;
+        }
     }
 
     fn button_width(&self, ui: &Ui, label: &str) -> f32 {
@@ -516,7 +544,7 @@ type Texts = (&'static str, &'static str);
 
 const FOLDER_BLUE: Color32 = Color32::from_rgb(0x5b, 0x9b, 0xee);
 
-/// The name of a shortcut's row on macOS.
+/// The name of a shortcut's row.
 fn row_name(id: &str, fallback: &str, delay_secs: u32) -> String {
     match id {
         "area" => "Capture area",
@@ -535,15 +563,38 @@ fn row_name(id: &str, fallback: &str, delay_secs: u32) -> String {
     .to_string()
 }
 
-/// The keycaps of a shortcut, in the order macOS writes them.
+/// The keycaps of a shortcut, in the order the system writes them: symbols on macOS, names
+/// on Linux.
 fn keycaps(k: &Hotkey) -> Vec<String> {
-    let mut caps: Vec<String> = [(k.ctrl, "⌃"), (k.alt, "⌥"), (k.shift, "⇧"), (k.cmd, "⌘")]
-        .into_iter()
-        .filter(|(on, _)| *on)
-        .map(|(_, cap)| cap.to_string())
-        .collect();
-    caps.push(key_symbol(&k.code));
+    let linux = cfg!(target_os = "linux");
+    let modifiers = if linux {
+        [(k.super_key, "Super"), (k.cmd || k.ctrl, "Ctrl"), (k.alt, "Alt"), (k.shift, "Shift")]
+    } else {
+        [(k.ctrl, "⌃"), (k.alt, "⌥"), (k.shift, "⇧"), (k.cmd, "⌘")]
+    };
+    let mut caps: Vec<String> =
+        modifiers.into_iter().filter(|(on, _)| *on).map(|(_, cap)| cap.to_string()).collect();
+    caps.push(if linux { linux_key(&k.code) } else { key_symbol(&k.code) });
     caps
+}
+
+/// A key as a Linux keyboard names it, where `key_symbol` has a macOS symbol.
+fn linux_key(code: &str) -> String {
+    match code {
+        "Enter" | "Tab" | "Backspace" | "Delete" => code.to_string(),
+        "Escape" => "Esc".to_string(),
+        _ => key_symbol(code),
+    }
+}
+
+/// The keycaps of a shortcut as the desktop words it ("Super+Shift+C"). Anything else it
+/// may say, such as two shortcuts, stays in one piece.
+fn worded_caps(text: &str) -> Vec<String> {
+    let parts: Vec<&str> = text.split('+').collect();
+    if text.contains(", ") || parts.iter().any(|p| p.is_empty()) {
+        return vec![text.to_string()];
+    }
+    parts.into_iter().map(str::to_string).collect()
 }
 
 /// When the body last scrolled, for the scroll bar that shows only then.
@@ -603,8 +654,9 @@ impl Prefs {
         let ctx = ui.ctx().clone();
         let close = self.begin_frame(&ctx);
         let full = ui.max_rect();
-        let h = self.height(&ctx, s);
+        let h = Self::height(ctx.input(|i| i.viewport().monitor_size));
         self.measure_embedding(&ctx, h, full.height());
+        #[cfg(target_os = "macos")]
         if !ctx.embed_viewports() {
             crate::platform::dress_settings_window(&self.title());
         }
@@ -628,8 +680,10 @@ impl Prefs {
         let c = page.c;
         widgets::drag_area(ui, Rect::from_min_size(full.min, vec2(full.width(), HEADER_H)));
         let middle = full.center().x;
-        let title = pos2(middle, full.min.y + TITLE_H / 2.0);
-        widgets::text_at(ui.painter(), title, self.tab.name(), page.font(13.5, 650), c.fg);
+        if cfg!(target_os = "macos") {
+            let title = pos2(middle, full.min.y + TITLE_H / 2.0);
+            widgets::text_at(ui.painter(), title, self.tab.name(), page.font(13.5, 650), c.fg);
+        }
 
         let width = TABS.len() as f32 * TAB_W + 8.0;
         let bar = Rect::from_min_size(pos2(middle - width / 2.0, full.min.y + TITLE_H), vec2(width, TABS_H));
@@ -757,8 +811,11 @@ impl Prefs {
             "%Y 4-digit year, %y 2-digit year, %m month, %d day, %H hour, %M minutes, %S seconds, %R 5 random symbols, %T file type",
         );
 
-        page.heading(ui, "Permissions");
-        self.permission_card(ui, page);
+        #[cfg(target_os = "macos")]
+        {
+            page.heading(ui, "Permissions");
+            self.permission_card(ui, page);
+        }
 
         ui.add_space(12.0);
         page.card(ui, |ui, rows| {
@@ -775,6 +832,7 @@ impl Prefs {
 
     /// What DyoSnap may do, read from the system. The status is read again when the window
     /// gets the focus back (the person comes from System Settings), not every frame.
+    #[cfg(target_os = "macos")]
     fn permission_card(&mut self, ui: &mut Ui, page: &Page) {
         use crate::platform::{MicStatus, Pane};
         let (screen, mic) = *self
@@ -861,10 +919,13 @@ impl Prefs {
         page.card(ui, |ui, rows| {
             let r = rows.next(ui, ROW_H);
             page.label(ui, r, "Copy the image");
-            let options = [(ClipFormat::Png, "PNG"), (ClipFormat::Tiff, "TIFF")];
-            // The popup is left of the switch, and comes first for Tab too.
-            let end = pos2(right(r).x - 38.0 - 12.0, right(r).y);
-            out.changed |= page.choose(ui, "clip_format", end, &mut s.clip_format, &options).0;
+            // Linux copies PNG only: TIFF is a macOS clipboard format.
+            if !cfg!(target_os = "linux") {
+                let options = [(ClipFormat::Png, "PNG"), (ClipFormat::Tiff, "TIFF")];
+                // The popup is left of the switch, and comes first for Tab too.
+                let end = pos2(right(r).x - 38.0 - 12.0, right(r).y);
+                out.changed |= page.choose(ui, "clip_format", end, &mut s.clip_format, &options).0;
+            }
             out.changed |= page.switch(ui, "copy_image", right(r), &mut s.copy_image);
             let r = rows.next(ui, ROW_H);
             page.label(ui, r, "Copy the path");
@@ -934,6 +995,12 @@ impl Prefs {
             page.label(ui, r, "Recording quality");
             let options = [Quality::High, Quality::Medium, Quality::Low].map(|q| (q, q.short_label()));
             out.changed |= page.choose(ui, "quality", right(r), &mut s.quality, &options).0;
+            #[cfg(target_os = "linux")]
+            if let Some(note) = crate::platform::encoder_note() {
+                let r = rows.next(ui, NOTE_ROW_H);
+                let at = pos2(r.min.x + 16.0, r.center().y);
+                page.text(ui, at, note, page.font(12.0, 400), page.c.dim, r.width() - 32.0);
+            }
             let r = rows.next(ui, ROW_H);
             page.label(ui, r, "Save as");
             let options = [VideoFormat::Mp4, VideoFormat::Mov, VideoFormat::Gif].map(|f| (f, f.label()));
@@ -971,6 +1038,30 @@ impl Prefs {
         actions: &[(String, String)],
         out: &mut PrefsOut,
     ) {
+        // Linux: the desktop owns global shortcuts. Show what it has; changes happen there.
+        if let Some(live) = s.live_keys.clone() {
+            self.cancel_capture(out);
+            page.card(ui, |ui, rows| {
+                for (id, fallback) in actions {
+                    let r = rows.next(ui, ROW_H);
+                    let keys = live.get(id).map(String::as_str).filter(|k| !k.is_empty());
+                    desktop_row(ui, page, r, s, id, &row_name(id, fallback, s.delay_secs), keys);
+                }
+            });
+            page.hint(
+                ui,
+                "Your desktop manages global shortcuts. Change them in GNOME Settings › Apps › DyoSnap or KDE System Settings › Shortcuts.",
+            );
+            if self.can_configure_keys {
+                ui.add_space(10.0);
+                let (_, r) = ui.allocate_space(vec2(WIN_W, BUTTON_H));
+                let right = pos2(r.max.x - PAD_X, r.center().y);
+                if page.button_at(ui, "configure_keys", right, "Change Shortcuts…", true).clicked() {
+                    out.configure_keys = true;
+                }
+            }
+            return;
+        }
         page.card(ui, |ui, rows| {
             for (id, fallback) in actions {
                 let r = rows.next(ui, ROW_H);
@@ -997,13 +1088,9 @@ impl Prefs {
         let capturing = self.capturing.as_deref() == Some(id);
         let key = s.hotkey(id);
         let caps = key.as_ref().filter(|_| !capturing).map(keycaps).unwrap_or_default();
-        let cap_widths: Vec<f32> = caps.iter().map(|k| (page.width(ui, k, 510) + 12.0).max(26.0)).collect();
+        let (cap_widths, caps_w) = page.cap_widths(ui, &caps);
         let word = if capturing { "Press keys…" } else { "Not set" };
-        let width = if caps.is_empty() {
-            page.width(ui, word, 400) + 20.0
-        } else {
-            cap_widths.iter().sum::<f32>() + 4.0 * (caps.len() - 1) as f32
-        };
+        let width = if caps.is_empty() { page.width(ui, word, 400) + 20.0 } else { caps_w };
         let right = pos2(row.max.x - 12.0, row.center().y);
         let r = Rect::from_min_size(pos2(right.x - width, right.y - BUTTON_H / 2.0), vec2(width, BUTTON_H));
         let key_id = Id::new(("prefs_key", id));
@@ -1012,9 +1099,7 @@ impl Prefs {
 
         let max_w = clear_at.x - 12.0 - row.min.x - 16.0;
         let at = page.text(ui, pos2(row.min.x + 16.0, right.y), label, page.font(13.0, 400), c.fg, max_w);
-        if let Some(path) = folder_path(s, id) {
-            ui.interact(at, Id::new(("prefs_key_label", id)), Sense::hover()).on_hover_text(path);
-        }
+        label_hover(ui, page, at, s, id, label, max_w);
 
         // Nothing to clear without keys, unless new ones are being recorded.
         let mut refocus = false;
@@ -1045,15 +1130,7 @@ impl Prefs {
             if caps.is_empty() {
                 widgets::text_at(p, r.center(), word, page.font(13.0, 400), c.dim);
             }
-            let mut x = r.min.x;
-            for (cap, w) in caps.iter().zip(&cap_widths) {
-                let k = Rect::from_min_size(pos2(x, r.min.y), vec2(*w, BUTTON_H));
-                p.rect_filled(k.translate(vec2(0.0, 1.5)), 7.0, c.key_shadow);
-                p.rect_filled(k, 7.0, c.key);
-                p.rect_stroke(k, 7.0, Stroke::new(0.5, c.key_ring), StrokeKind::Outside);
-                widgets::text_at(p, k.center(), cap, page.font(13.0, 510), c.fg);
-                x += w + 4.0;
-            }
+            page.caps(p, r.min, &caps, &cap_widths);
         }
         widgets::focus_ring(p, &page.look, r, 8.0, &resp);
         let resp = resp.on_hover_text("Click, then press the new shortcut");
@@ -1093,6 +1170,49 @@ impl Prefs {
             }
         });
     }
+}
+
+/// The hover text of a shortcut's name: the folder's path, else the whole name where long
+/// keys (Linux) cut it short.
+fn label_hover(ui: &Ui, page: &Page, at: Rect, s: &Settings, id: &str, label: &str, max_w: f32) {
+    let cut = || (page.width(ui, label, 400) > max_w).then(|| label.to_string());
+    if let Some(text) = folder_path(s, id).or_else(cut) {
+        ui.interact(at, Id::new(("prefs_key_label", id)), Sense::hover()).on_hover_text(text);
+    }
+}
+
+/// Linux: one action and the keys the desktop has for it, which are changed there.
+fn desktop_row(ui: &mut Ui, page: &Page, row: Rect, s: &Settings, id: &str, label: &str, keys: Option<&str>) {
+    let c = page.c;
+    let right = pos2(row.max.x - 12.0, row.center().y);
+    // What the name keeps at least.
+    let room = row.width() - 28.0 - 110.0;
+    let caps = keys.map(worded_caps).unwrap_or_default();
+    let (widths, caps_w) = page.cap_widths(ui, &caps);
+    let text = keys.unwrap_or("Not set");
+    // Words the caps have no room for go into one, cut short.
+    let cut = caps_w > room;
+    let width = if cut {
+        room
+    } else if caps.is_empty() {
+        page.width(ui, text, 400) + 20.0
+    } else {
+        caps_w
+    };
+    let r = Rect::from_min_size(pos2(right.x - width, right.y - BUTTON_H / 2.0), vec2(width, BUTTON_H));
+    if cut {
+        ui.painter().rect_filled(r, 7.0, c.key);
+        ui.painter().rect_stroke(r, 7.0, Stroke::new(0.5, c.key_ring), StrokeKind::Outside);
+        page.text(ui, pos2(r.min.x + 8.0, right.y), text, page.font(13.0, 510), c.fg, width - 16.0);
+        ui.interact(r, Id::new(("prefs_desktop_keys", id)), Sense::hover()).on_hover_text(text);
+    } else if caps.is_empty() {
+        widgets::text_at(ui.painter(), r.center(), text, page.font(13.0, 400), c.dim);
+    } else {
+        page.caps(ui.painter(), r.min, &caps, &widths);
+    }
+    let max_w = r.min.x - 12.0 - row.min.x - 16.0;
+    let at = page.text(ui, pos2(row.min.x + 16.0, right.y), label, page.font(13.0, 400), c.fg, max_w);
+    label_hover(ui, page, at, s, id, label, max_w);
 }
 
 /// The filename template's field, ending at `right`. True when the text changed.
@@ -1256,13 +1376,17 @@ fn app_icon(p: &Painter, center: Pos2, dark: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::MicStatus;
 
-    /// The app's font families with the system font, so that texts wrap as in the window.
+    /// The app's font families with the system font (Linux: the one shipped), so that texts
+    /// wrap as in the window.
     fn fonts() -> egui::FontDefinitions {
         let mut fonts = egui::FontDefinitions::default();
         let mut list = fonts.families[&egui::FontFamily::Proportional].clone();
-        if let Some(bytes) = crate::platform::UI_FONT.and_then(|p| std::fs::read(p).ok()) {
+        #[cfg(target_os = "macos")]
+        let system = crate::platform::UI_FONT.and_then(|p| std::fs::read(p).ok());
+        #[cfg(not(target_os = "macos"))]
+        let system = Some(include_bytes!("../linux/fonts/InterVariable.ttf").to_vec());
+        if let Some(bytes) = system {
             fonts.font_data.insert("system".into(), std::sync::Arc::new(egui::FontData::from_owned(bytes)));
             list.insert(0, "system".into());
         }
@@ -1272,8 +1396,21 @@ mod tests {
         fonts
     }
 
-    /// Draws `tab` once. The permissions are given, so nothing is asked of the system.
-    /// Returns the height of its contents and whether it asked for another window size.
+    /// Settings that are open. macOS: the permissions are given (all allowed or not), so
+    /// nothing is asked of the system.
+    fn opened(_allowed: bool) -> Prefs {
+        #[cfg(target_os = "macos")]
+        use crate::platform::MicStatus;
+        Prefs {
+            open: true,
+            #[cfg(target_os = "macos")]
+            perms: Some((_allowed, if _allowed { MicStatus::Allowed } else { MicStatus::NotAsked })),
+            ..Prefs::default()
+        }
+    }
+
+    /// Draws `tab` once. Returns the height of its contents and whether it asked for another
+    /// window size.
     fn drawn(p: &mut Prefs, ctx: &egui::Context, tab: Tab, s: &mut Settings) -> (f32, bool) {
         p.tab = tab;
         let mut out = PrefsOut::default();
@@ -1297,8 +1434,8 @@ mod tests {
     fn switching_tabs_keeps_the_window_size() {
         let ctx = egui::Context::default();
         ctx.set_fonts(fonts());
-        for perms in [(true, MicStatus::Allowed), (false, MicStatus::NotAsked)] {
-            let mut p = Prefs { open: true, perms: Some(perms), ..Prefs::default() };
+        for allowed in [true, false] {
+            let mut p = opened(allowed);
             for format in [VideoFormat::Mp4, VideoFormat::Gif] {
                 let mut s = Settings { video_format: format, ..Settings::default() };
                 for tab in TABS {
@@ -1306,9 +1443,31 @@ mod tests {
                     let case = (tab.name(), format);
                     assert!(!resized, "{case:?}");
                     let scrolls = tab == Tab::Screenshots || (tab == Tab::Video && format == VideoFormat::Gif);
+                    // Linux: a note about the encoder adds a row to the Video tab.
+                    #[cfg(target_os = "linux")]
+                    if tab == Tab::Video && crate::platform::encoder_note().is_some() {
+                        continue;
+                    }
                     assert_eq!(body > WINDOW_H - HEADER_H + 0.5, scrolls, "{case:?}: {body}");
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_shortcut_in_words_becomes_keycaps() {
+        assert_eq!(worded_caps("Super+Shift+C"), ["Super", "Shift", "C"]);
+        assert_eq!(worded_caps("F5"), ["F5"]);
+        assert_eq!(worded_caps("Ctrl+Page Up"), ["Ctrl", "Page Up"]);
+        // Two shortcuts, or a key that is the plus itself, stay as they are.
+        assert_eq!(worded_caps("Super+C, Print"), ["Super+C, Print"]);
+        assert_eq!(worded_caps("Ctrl++"), ["Ctrl++"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn keycaps_are_linux_key_names() {
+        let k = Hotkey { cmd: true, alt: true, ctrl: false, shift: true, super_key: true, code: "Backspace".into() };
+        assert_eq!(keycaps(&k), ["Super", "Ctrl", "Alt", "Shift", "Backspace"]);
     }
 }

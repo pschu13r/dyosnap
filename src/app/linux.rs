@@ -186,7 +186,7 @@ impl DyoSnap {
         if self.root_prefs {
             // There is no main window whose focus there is to wait for.
             self.prefs.skip_wait();
-            Some((self.prefs.window_size(&self.settings), self.prefs.window_title()))
+            Some((self.prefs.window_size(self.monitor), self.prefs.window_title()))
         } else {
             None
         }
@@ -206,12 +206,13 @@ impl DyoSnap {
             // then goes on as its own window.
             if !self.root_closing {
                 self.root_closing = true;
-                self.prefs.refit();
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
             return true;
         }
         self.prefs.skip_wait();
+        // This frame ends early, before the one that sets the theme (see `frame`).
+        ctx.set_theme(self.window_theme());
         self.prefs.can_configure_keys = self.hotkeys.as_ref().is_some_and(|h| h.can_configure());
         let mut out = crate::prefs::PrefsOut::default();
         let mut close = false;
@@ -230,9 +231,17 @@ impl DyoSnap {
     /// The size the window opens in: the one a just opened picture or video asks for, or the
     /// last one. On Linux the window is made anew each time it shows, and Wayland ignores a
     /// resize sent before the window is on screen, so the size has to be right from the start.
+    /// Never larger than the screen has room for.
     #[cfg(target_os = "linux")]
     pub fn open_size(&self) -> Vec2 {
-        self.pending_size.unwrap_or_else(|| self.window_size())
+        self.pending_size.unwrap_or_else(|| self.window_size()).min(self.usable_screen())
+    }
+
+    /// Linux: the largest window content the screen has room for. Wayland tells no app what
+    /// the panels leave free, so a margin is taken off the screen's size.
+    #[cfg(target_os = "linux")]
+    pub fn usable_screen(&self) -> Vec2 {
+        self.monitor - Vec2::splat(SCREEN_MARGIN)
     }
 
     /// Linux: the record area is being chosen; the window opens full screen for it.
@@ -260,6 +269,8 @@ impl DyoSnap {
             egui::Theme::Light => egui::SystemTheme::Light,
             egui::Theme::Dark => egui::SystemTheme::Dark,
         }));
+        // Preferences' own window is new too.
+        self.prefs.new_window();
         self.checker = None;
         // The start page's pictures and thumbnails.
         self.home_ui.forget();

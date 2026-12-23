@@ -92,8 +92,8 @@ through its portals. Your desktop asks you once for each:
 | While recording      | Red frame and recording pill   | Red frame and control bar      | Tray icon only                       |
 | Capture mouse clicks | Yes                            | No                             | No                                   |
 
-The new design is for macOS; Linux keeps its look and names (**Preferences**, where macOS
-says **Settings**).
+The windows have the same design on macOS and Linux. The tray menu says **Preferences…**
+where macOS says **Settings…**.
 
 Capture Area works as on macOS: the screen freezes, you drag a frame, and when you let go
 the picture is taken (and copied). No button, no Enter.
