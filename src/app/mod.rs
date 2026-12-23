@@ -168,6 +168,8 @@ pub struct DyoSnap {
     recording: Option<RecState>,
     finishing: Option<Receiver<Result<PathBuf, String>>>,
     rec_started_name: String,
+    /// The area of that recording (global points) and the scale of its screen.
+    rec_from: Option<(Rect, f32)>,
     video_saving: Option<Receiver<Result<PathBuf, String>>>,
     copy_after_save: bool,
     /// The video whose editor closes when its export is done (Save or Copy was clicked).
@@ -269,6 +271,7 @@ impl DyoSnap {
             recording: None,
             finishing: None,
             rec_started_name: String::new(),
+            rec_from: None,
             video_saving: None,
             copy_after_save: false,
             close_video_after_save: None,

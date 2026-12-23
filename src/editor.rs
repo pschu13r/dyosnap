@@ -146,8 +146,13 @@ const SCREEN_SHARE: f32 = 0.75;
 #[derive(Clone, Copy)]
 pub struct Stage {
     pub color: Color32,
-    /// Screen pixels per point: a picture is never shown larger than one pixel per pixel.
-    pub screen_ppp: f32,
+}
+
+/// The size in points of a picture of `px` pixels taken at `ppp` pixels per point. It comes
+/// from the picture alone, so it looks equally large on every screen.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Linux keeps its window for now
+pub fn natural_size(px: [u32; 2], ppp: f32) -> Vec2 {
+    vec2(px[0] as f32, px[1] as f32) / ppp
 }
 
 /// The editor window for a picture of `natural` points on a screen with `screen` points
@@ -406,7 +411,7 @@ impl Editor {
         let margin = if self.stage.is_some() { 0.0 } else { 24.0 };
         let avail = (rect.size() - vec2(margin, margin) * 2.0).max(vec2(50.0, 50.0));
         // Big pictures shrink to fit the window; small ones show at their real size.
-        let real = 1.0 / self.stage.map_or(self.ppp, |s| self.ppp.max(s.screen_ppp));
+        let real = 1.0 / self.ppp;
         let (fx, fy) = (avail.x / size.x, avail.y / size.y);
         let mut fit = fx.min(fy).min(real);
         // A window made for the picture is whole points: cover the rounding, so no thin
@@ -1055,6 +1060,15 @@ mod tests {
         assert!(size.x <= SCREEN.x * 0.75 + 0.5 && size.y <= SCREEN.y * 0.75 + 0.5, "{size:?}");
         let shape = (size.y - TOP_BAR_H - BOTTOM_STRIP_H) / size.x;
         assert!((shape - 1964.0 / 3024.0).abs() < 0.002, "{size:?}");
+    }
+
+    #[test]
+    fn a_picture_is_as_large_in_points_as_where_it_was_taken() {
+        // The same 900 x 500 point area from a 1x and a 2x screen; the screen it is shown on
+        // has no say in it.
+        let one = natural_size([900, 500], 1.0);
+        assert_eq!(one, natural_size([1800, 1000], 2.0));
+        assert_eq!(window_for(one, SCREEN), (vec2(900.0, 624.0), true));
     }
 
     #[test]

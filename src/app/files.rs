@@ -121,6 +121,15 @@ pub(super) enum ClipStatus {
     Missing,
 }
 
+/// What `latest-capture.txt` says: the name and, unless it is from an older version, the
+/// picture's scale.
+pub(super) fn latest_note(text: &str) -> (String, Option<f32>) {
+    let mut lines = text.lines().map(str::trim);
+    let name = lines.next().unwrap_or_default().to_string();
+    let ppp = lines.next().and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite() && *v >= 1.0);
+    (name, ppp)
+}
+
 pub(super) fn is_picture(p: &Path) -> bool {
     p.extension()
         .and_then(|e| e.to_str())
@@ -151,7 +160,7 @@ impl DyoSnap {
                 } else {
                     p.file_stem().and_then(|s| s.to_str()).unwrap_or("Picture").to_string()
                 };
-                let mut ed = Editor::new(img.to_rgba8(), name.clone(), self.native_ppp);
+                let mut ed = Editor::new(img.to_rgba8(), name.clone(), self.unknown_ppp());
                 if p.starts_with(&self.settings.save_dir) {
                     ed.saved = Some(p.to_path_buf());
                     ed.saved_name = name;
@@ -190,6 +199,12 @@ impl DyoSnap {
         self.refresh_screen();
         let sz = vec2(size[0] as f32, size[1] as f32) / self.native_ppp;
         self.fit_window(vec2((sz.x + 60.0).max(900.0), (sz.y + 52.0 + 64.0 + 40.0).max(480.0)));
+    }
+
+    /// The scale of a picture that does not say (from a file or the clipboard). macOS: one
+    /// pixel is one point, on every screen.
+    pub(super) fn unknown_ppp(&self) -> f32 {
+        if cfg!(target_os = "macos") { 1.0 } else { self.native_ppp }
     }
 
     pub(super) fn set_editor(&mut self, ctx: &egui::Context, ed: Editor) {
@@ -535,5 +550,16 @@ impl DyoSnap {
         self.video = None;
         self.recent_dirty = true;
         self.close_after_save = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_latest_capture_keeps_its_scale() {
+        assert_eq!(latest_note("Screenshot 1\n2"), ("Screenshot 1".into(), Some(2.0)));
+        assert_eq!(latest_note("Screenshot 1"), ("Screenshot 1".into(), None));
     }
 }

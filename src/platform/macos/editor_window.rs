@@ -4,7 +4,7 @@
 //! freely; the video window keeps the video's shape while it is resized. Everything goes
 //! back when the editor closes.
 
-use crate::editor::{MIN_WINDOW, TOP_BAR_H, window_for};
+use crate::editor::{MIN_WINDOW, TOP_BAR_H, natural_size, window_for};
 use crate::video;
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -219,7 +219,7 @@ pub struct EditorWindow {
     view: Retained<NSView>,
     saved: Option<Saved>,
     /// The picture the window was sized for: its number, size in pixels and pixels per
-    /// point. Not the screen: moved to one of another scale, the window keeps its size.
+    /// point. Nothing of the screen: moved to another one, the window keeps its size.
     sized_for: (u64, [u32; 2], f32),
     /// Full screen or zoom kept the window from being sized for that picture.
     unplaced: bool,
@@ -265,8 +265,7 @@ impl EditorWindow {
         if changed || (self.unplaced && LEFT_FULL.take()) {
             // A new picture opens in the middle of the screen; a changed one keeps its place.
             let centre = entering || !changed || self.sized_for.0 != serial;
-            let scale = ppp.max(window.backingScaleFactor() as f32);
-            self.unplaced = !self.place(&window, [px[0] as f32 / scale, px[1] as f32 / scale], centre);
+            self.unplaced = !self.place(&window, natural_size(px, ppp).into(), centre);
             LEFT_FULL.set(false);
             self.sized_for = (serial, px, ppp);
         }

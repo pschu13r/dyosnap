@@ -223,20 +223,18 @@ impl DyoSnap {
             Action::OpenLatest => {
                 // The picture just edited, with its shapes; else the last screenshot taken,
                 // even if it was never saved.
-                if let Some(ed) = last_edit::load(self.native_ppp) {
+                if let Some(ed) = last_edit::load(self.unknown_ppp()) {
                     self.set_editor(ctx, ed);
                     self.show_window(ctx);
                     return;
                 }
                 let latest = latest_capture_path().filter(|p| p.is_file()).and_then(|p| image::open(&p).ok());
                 if let Some(img) = latest {
-                    let name = latest_capture_path()
-                        .map(|p| p.with_extension("txt"))
-                        .and_then(|p| std::fs::read_to_string(p).ok())
-                        .map(|n| n.trim().to_string())
-                        .filter(|n| !n.is_empty())
-                        .unwrap_or_else(|| self.settings.make_name("Screenshot"));
-                    let ed = Editor::new(img.to_rgba8(), name, self.native_ppp);
+                    let (name, ppp) = latest_capture_path()
+                        .and_then(|p| std::fs::read_to_string(p.with_extension("txt")).ok())
+                        .map_or((String::new(), None), |t| latest_note(&t));
+                    let name = if name.is_empty() { self.settings.make_name("Screenshot") } else { name };
+                    let ed = Editor::new(img.to_rgba8(), name, ppp.unwrap_or_else(|| self.unknown_ppp()));
                     self.set_editor(ctx, ed);
                 } else if let Some(p) = recent_files(&self.settings.save_dir, 20).into_iter().find(|p| is_picture(p)) {
                     self.open_file(ctx, &p);
@@ -380,7 +378,7 @@ impl DyoSnap {
         if platform::clipboard_png_to_file(&tmp) {
             match image::open(&tmp) {
                 Ok(img) => {
-                    let ed = Editor::new(img.to_rgba8(), self.settings.make_name("Screenshot"), self.native_ppp);
+                    let ed = Editor::new(img.to_rgba8(), self.settings.make_name("Screenshot"), self.unknown_ppp());
                     self.set_editor(ctx, ed);
                     // It came from there.
                     self.note_clipboard(OnClipboard::Picture);
@@ -486,7 +484,13 @@ impl DyoSnap {
         };
         match (file, !pictures.is_empty(), for_record || select_shot) {
             _ if retried => {}
-            (Some(p), _, false) => self.handle_capture(ctx, p, job_target),
+            (Some(p), _, false) => {
+                #[cfg(target_os = "macos")]
+                let area = platform::taken_area();
+                #[cfg(not(target_os = "macos"))]
+                let area = None;
+                self.handle_capture(ctx, p, job_target, area)
+            }
             (_, true, true) if select_shot => {
                 let screens = self.sel_screens(pictures, &indices);
                 let previous = if kind == CaptureKind::Previous { self.last_area } else { None };
@@ -649,6 +653,9 @@ impl DyoSnap {
             match res {
                 Ok(path) => {
                     let mut v = VideoView::new(path, self.ffmpeg.clone(), self.rec_started_name.clone(), 0.0);
+                    if let Some((area, scale)) = self.rec_from {
+                        v.set_recorded_area(area.width(), scale);
+                    }
                     v.seek(ctx, 0.0);
                     self.fit_video_window(v.size);
                     self.ed = None;

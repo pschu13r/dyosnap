@@ -72,9 +72,8 @@ impl DyoSnap {
         }
         if let Some(w) = &mut self.mac_window {
             w.set_video(self.video.is_some());
-            let ppp = self.native_ppp;
-            let open = match &mut self.video {
-                Some(v) => Some(v.window_shape(ppp)),
+            let open = match &self.video {
+                Some(v) => Some(v.window_shape()),
                 None => self.ed.as_ref().map(|e| (self.ed_serial, [e.doc.base.width(), e.doc.base.height()], e.ppp)),
             };
             w.sync(open);

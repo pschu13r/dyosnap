@@ -108,9 +108,8 @@ impl DyoSnap {
         let font = self.font.clone();
         let style = self.style();
         let tool = self.tool;
-        let screen_ppp = self.native_ppp;
         if let (Some(ed), Some(checker)) = (&mut self.ed, &self.checker) {
-            ed.stage = Some(Stage { color: look.stage, screen_ppp });
+            ed.stage = Some(Stage { color: look.stage });
             let zoom = ed.zoom;
             ui.scope_builder(egui::UiBuilder::new().max_rect(mid), |ui| {
                 ui.set_clip_rect(mid);
@@ -352,9 +351,8 @@ impl DyoSnap {
             ClipStatus::Path => ("Path on the clipboard", &CHECK, look.ok),
             ClipStatus::Missing => ("Not on the clipboard", &MISSING, look.dim),
         };
-        let screen_ppp = self.native_ppp;
         let size = self.ed.as_ref().map_or(String::new(), |e| {
-            let percent = (e.zoom * e.ppp.max(screen_ppp) * 100.0).round();
+            let percent = (e.zoom * e.ppp * 100.0).round();
             format!("{} × {} · {percent}%", e.doc.base.width(), e.doc.base.height())
         });
         let small = font(11.5, 400);

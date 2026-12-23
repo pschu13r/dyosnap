@@ -64,11 +64,12 @@ fn sck_each(indices: &[usize], each: impl FnMut(usize, Result<ColorImage, String
 #[cfg(not(target_os = "macos"))]
 fn sck_each(_indices: &[usize], _each: impl FnMut(usize, Result<ColorImage, String>)) {}
 
-/// Pixels per point of the screen under the mouse, where a capture just ended.
-/// Wayland gives no mouse position; there it is the first screen.
-pub(super) fn capture_scale() -> Option<f32> {
+/// Pixels per point of the screen a capture came from: the one at `at`, the middle of what
+/// was taken, else the one under the mouse. Wayland gives no mouse position; there it is
+/// the first screen.
+pub(super) fn capture_scale(at: Option<Pos2>) -> Option<f32> {
     let displays = platform::displays();
-    let i = platform::mouse_position().map_or(0, |m| platform::display_index_at(&displays, m));
+    let i = at.or_else(platform::mouse_position).map_or(0, |m| platform::display_index_at(&displays, m));
     displays.get(i).map(|d| d.scale.max(1.0))
 }
 
@@ -303,12 +304,13 @@ impl DyoSnap {
     }
 
     /// A new picture. `target`: an extra folder to save it into (and copy it), whatever
-    /// "After screenshot" says: no editor opens.
-    pub(super) fn handle_capture(&mut self, ctx: &egui::Context, path: PathBuf, target: Option<PathBuf>) {
+    /// "After screenshot" says: no editor opens. `area`: what was taken, in global points,
+    /// where it is known.
+    pub(super) fn handle_capture(&mut self, ctx: &egui::Context, path: PathBuf, target: Option<PathBuf>, area: Option<Rect>) {
         let name = self.settings.make_name("Screenshot");
         // The scale of the screen the picture came from, not of the screen the window was
         // last on: a snap from a normal screen shows at its real size, one from Retina too.
-        let mut ppp = capture_scale().unwrap_or(self.native_ppp);
+        let mut ppp = capture_scale(area.map(|a| a.center())).unwrap_or(self.native_ppp);
         // "Shrink Retina snaps": store at normal (non-Retina) size.
         if self.settings.shrink_retina && ppp > 1.01 && let Ok(img) = image::open(&path) {
             let w = (img.width() as f32 / ppp).round().max(1.0) as u32;
@@ -324,7 +326,8 @@ impl DyoSnap {
             }
             last_edit::forget();
             if std::fs::copy(&path, &latest).is_ok() {
-                let _ = std::fs::write(latest.with_extension("txt"), &name);
+                // The name and, for reopening, the scale.
+                let _ = std::fs::write(latest.with_extension("txt"), format!("{name}\n{ppp}"));
             }
             // An editor still open from an earlier capture no longer holds the latest file.
             if let Some(ed) = &mut self.ed {

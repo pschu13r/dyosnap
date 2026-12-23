@@ -11,6 +11,14 @@ use std::time::Duration;
 /// The area of the last "Capture Area", in global points, for "Capture Previous Area".
 static LAST_AREA: Mutex<Option<Rect>> = Mutex::new(None);
 
+/// What the last `run_capture` took, in global points (see `taken_area`).
+static TAKEN: Mutex<Option<Rect>> = Mutex::new(None);
+
+/// The area or screen the last `run_capture` took, once. None for a window.
+pub fn taken_area() -> Option<Rect> {
+    TAKEN.lock().ok().and_then(|mut a| a.take())
+}
+
 /// The `screencapture` that runs now, to stop it from another thread (`cancel_capture`).
 static RUNNING: Mutex<Option<u32>> = Mutex::new(None);
 
@@ -95,6 +103,7 @@ pub fn run_capture(kind: CaptureKind, sound: bool) -> Option<PathBuf> {
         _ => None,
     };
     let choose_area = matches!(kind, CaptureKind::Area) || (kind == CaptureKind::Previous && previous.is_none());
+    let mut taken = previous;
     match kind {
         CaptureKind::Area | CaptureKind::Previous => match previous {
             Some(r) => {
@@ -109,11 +118,13 @@ pub fn run_capture(kind: CaptureKind, sound: bool) -> Option<PathBuf> {
         CaptureKind::Window => {
             cmd.args(["-i", "-w"]);
         }
-        CaptureKind::FullScreen => {
-            cmd.args(["-D", &mouse_screen().to_string()]);
-        }
-        CaptureKind::Timed(s) => {
-            cmd.args(["-D", &mouse_screen().to_string(), "-T", &s.to_string()]);
+        CaptureKind::FullScreen | CaptureKind::Timed(_) => {
+            let screen = mouse_screen();
+            taken = super::displays().get(screen - 1).map(|d| d.bounds);
+            cmd.args(["-D", &screen.to_string()]);
+            if let CaptureKind::Timed(s) = kind {
+                cmd.args(["-T", &s.to_string()]);
+            }
         }
     }
     cmd.arg(&out);
@@ -122,7 +133,7 @@ pub fn run_capture(kind: CaptureKind, sound: bool) -> Option<PathBuf> {
         register(&child);
         let (ok, drag) = wait_watching_mouse(child);
         if ok && out.exists() {
-            remember_area(drag, &out);
+            taken = remember_area(drag, &out);
         }
         ok
     } else {
@@ -136,7 +147,13 @@ pub fn run_capture(kind: CaptureKind, sound: bool) -> Option<PathBuf> {
             Err(_) => false,
         }
     };
-    if ok && out.exists() { Some(out) } else { None }
+    if !(ok && out.exists()) {
+        return None;
+    }
+    if let Ok(mut a) = TAKEN.lock() {
+        *a = taken;
+    }
+    Some(out)
 }
 
 /// The screen under the mouse as `screencapture -D` counts it: 1 is the main screen, then
@@ -174,18 +191,19 @@ fn wait_watching_mouse(mut child: Child) -> (bool, Option<(Pos2, Pos2)>) {
     (ok, start.zip(end))
 }
 
-fn remember_area(drag: Option<(Pos2, Pos2)>, file: &std::path::Path) {
+fn remember_area(drag: Option<(Pos2, Pos2)>, file: &std::path::Path) -> Option<Rect> {
     let Some((start, end)) = drag else {
         log::info!("area capture: no drag seen");
-        return;
+        return None;
     };
-    let Ok((w, h)) = image::image_dimensions(file) else { return };
+    let Ok((w, h)) = image::image_dimensions(file) else { return None };
     let displays = super::displays();
     let area = area_from_drag(start, end, (w, h), &displays);
     log::info!("area capture: drag {start:?} to {end:?}, picture {w}x{h}, area {area:?}");
     if let (Some(a), Ok(mut last)) = (area, LAST_AREA.lock()) {
         *last = Some(a);
     }
+    area
 }
 
 /// The chosen area in global points. The picture gives the exact size; the corner where

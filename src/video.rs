@@ -127,8 +127,8 @@ pub struct VideoView {
     /// Tells videos (and, by the high bit, pictures) apart for the window's size.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     serial: u64,
-    /// Pixels per point of the screen the window was first sized on.
-    ppp: Option<f32>,
+    /// Video pixels per point of the recorded area; 1 for a video from a file.
+    ppp: f32,
     /// `None` until the timeline asks for its pictures.
     thumbnails: Option<Arc<Thumbnails>>,
     pub thumbs: [Option<egui::TextureHandle>; THUMBNAILS],
@@ -170,7 +170,7 @@ impl VideoView {
             has_audio,
             sound: None,
             serial: (1 << 63) | SERIAL.fetch_add(1, Ordering::Relaxed),
-            ppp: None,
+            ppp: 1.0,
             thumbnails: None,
             thumbs: Default::default(),
             naming: false,
@@ -178,21 +178,25 @@ impl VideoView {
         }
     }
 
-    /// What the video window is sized for, as `EditorWindow::sync` takes it: a number for
-    /// this video, its pixels and the pixels per point. `screen_ppp` counts only the first
-    /// time, so that moving to another screen keeps the window's size.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub fn window_shape(&mut self, screen_ppp: f32) -> (u64, [u32; 2], f32) {
-        let ppp = *self.ppp.get_or_insert(screen_ppp.max(1.0));
-        // Unknown without ffmpeg: a plain 16 : 9 window.
-        let px = if self.size[0] > 0 { self.size } else { [(800.0 * ppp) as u32, (450.0 * ppp) as u32] };
-        (self.serial, px, ppp)
+    /// A recording of an area `width` points wide on a screen of `scale`: the video is then
+    /// as large in points as that area. The pixels say more than the screen does (a low
+    /// quality recording is half as large).
+    pub fn set_recorded_area(&mut self, width: f32, scale: f32) {
+        self.ppp = if self.size[0] > 0 && width > 0.0 { self.size[0] as f32 / width } else { scale.max(1.0) };
     }
 
-    /// The size in points at which one video pixel is one screen pixel.
-    pub fn natural_size(&self, screen_ppp: f32) -> Vec2 {
-        let ppp = self.ppp.unwrap_or(1.0).max(screen_ppp).max(1.0);
-        vec2(self.size[0] as f32, self.size[1] as f32) / ppp
+    /// What the video window is sized for, as `EditorWindow::sync` takes it: a number for
+    /// this video, its pixels and the pixels per point.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn window_shape(&self) -> (u64, [u32; 2], f32) {
+        // Unknown without ffmpeg: a plain 16 : 9 window.
+        let px = if self.size[0] > 0 { self.size } else { [(800.0 * self.ppp) as u32, (450.0 * self.ppp) as u32] };
+        (self.serial, px, self.ppp)
+    }
+
+    /// The video's size in points, as recorded.
+    pub fn natural_size(&self) -> Vec2 {
+        vec2(self.size[0] as f32, self.size[1] as f32) / self.ppp
     }
 
     /// The timeline pictures made since the last call, with their places. The first call
@@ -485,6 +489,17 @@ impl Drop for VideoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recording_is_as_large_in_points_as_its_area() {
+        let mut v = VideoView::new(PathBuf::new(), None, String::new(), 1.0);
+        // Full quality on a 2x screen, then low quality, which halves the pixels.
+        for size in [[1600, 900], [800, 450]] {
+            v.size = size;
+            v.set_recorded_area(800.0, 2.0);
+            assert_eq!(v.natural_size(), vec2(800.0, 450.0));
+        }
+    }
 
     #[test]
     fn the_video_window_has_the_higher_strip() {

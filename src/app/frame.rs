@@ -223,7 +223,7 @@ impl eframe::App for DyoSnap {
                             self.last_area = Some(r);
                             platform::set_last_area(r);
                         }
-                        self.handle_capture(&ctx, p, target);
+                        self.handle_capture(&ctx, p, target, Some(r));
                     }
                     None => {
                         self.show_window(&ctx);

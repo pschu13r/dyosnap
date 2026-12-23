@@ -126,6 +126,7 @@ impl DyoSnap {
                 #[cfg(target_os = "linux")]
                 let can_pause = rec.can_pause();
                 self.rec_started_name = self.settings.make_name("Screencast");
+                self.rec_from = Some((rect, scale));
                 self.recording = Some(RecState {
                     rec,
                     rect,

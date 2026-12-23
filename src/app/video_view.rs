@@ -181,13 +181,12 @@ impl DyoSnap {
         });
     }
 
-    /// The picture between the bars: never larger than one pixel per screen pixel.
+    /// The picture between the bars: never larger than the area it shows was.
     fn video_picture(&mut self, ui: &mut Ui, look: &Look, mid: Rect) {
-        let screen_ppp = self.native_ppp;
         let Some(v) = &self.video else { return };
         let p = ui.painter().with_clip_rect(mid);
         if let Some(t) = &v.tex {
-            let natural = v.natural_size(screen_ppp);
+            let natural = v.natural_size();
             let (fx, fy) = (mid.width() / natural.x, mid.height() / natural.y);
             let mut k = fx.min(fy).min(1.0);
             // A window made for the video is whole points: cover the rounding, so no thin
