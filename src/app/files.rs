@@ -182,7 +182,8 @@ impl DyoSnap {
 
     /// Sizes the window for a video of `size` pixels (after `seek` knows it).
     pub(super) fn fit_video_window(&mut self, size: [u32; 2]) {
-        if size[0] == 0 {
+        // macOS: the video window sizes itself (see `sync_editor_window`).
+        if size[0] == 0 || cfg!(target_os = "macos") {
             return;
         }
         // The scale comes from the system on Linux, so refresh before using it.

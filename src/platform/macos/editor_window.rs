@@ -4,6 +4,7 @@
 //! shape. Everything goes back when the editor closes.
 
 use crate::editor::{BOTTOM_STRIP_H, MIN_WINDOW, TOP_BAR_H, window_for};
+use crate::video;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
@@ -44,15 +45,22 @@ thread_local! {
     static PENDING: Cell<Option<NSRect>> = const { Cell::new(None) };
     /// The window has come back from full screen since a picture could not be placed.
     static LEFT_FULL: Cell<bool> = const { Cell::new(false) };
+    /// The window shows a video, not a picture: its strip is higher and it is always dark.
+    static VIDEO: Cell<bool> = const { Cell::new(false) };
 }
 
 /// How close to an edge the pointer is when that edge is dragged.
 const EDGE_REACH: f64 = 12.0;
 const BARS: f64 = (TOP_BAR_H + BOTTOM_STRIP_H) as f64;
 
+/// The height of the bars above and below the picture.
+fn bars() -> f64 {
+    if VIDEO.get() { (TOP_BAR_H + video::STRIP_H) as f64 } else { BARS }
+}
+
 /// The height that belongs to `width`.
 fn height_for(width: f64, ratio: f64) -> f64 {
-    (width * ratio + BARS).max(MIN_WINDOW.y as f64).round()
+    (width * ratio + bars()).max(MIN_WINDOW.y as f64).round()
 }
 
 /// How large a live resize may make the window: up to the edges of the screen's visible
@@ -80,21 +88,21 @@ fn room(grab: Grab, area: NSRect) -> NSSize {
 /// window stays within `room`.
 fn keep_shape(proposed: NSSize, grab: Grab, ratio: f64, room: NSSize) -> NSSize {
     let by_width = proposed.width;
-    let by_height = (proposed.height - BARS) / ratio;
+    let by_height = (proposed.height - bars()) / ratio;
     // At a corner the edge that moved further leads.
     let width = match (grab.sideways, grab.upright) {
         (true, false) => by_width,
         (false, true) => by_height,
         _ => {
             let was = grab.frame.size;
-            if (by_width - was.width).abs() >= (by_height - (was.height - BARS) / ratio).abs() {
+            if (by_width - was.width).abs() >= (by_height - (was.height - bars()) / ratio).abs() {
                 by_width
             } else {
                 by_height
             }
         }
     };
-    let widest = room.width.min((room.height - BARS) / ratio).floor();
+    let widest = room.width.min((room.height - bars()) / ratio).floor();
     let width = width.round().min(widest).max(MIN_WINDOW.x as f64);
     NSSize::new(width, height_for(width, ratio).min(room.height))
 }
@@ -246,6 +254,11 @@ impl EditorWindow {
         Some(Self { view, saved: None, sized_for: (0, [0; 2], 0.0), unplaced: false, _observers: observers })
     }
 
+    /// Whether `sync` is given a video. Call it before `sync`.
+    pub fn set_video(&mut self, video: bool) {
+        VIDEO.set(video);
+    }
+
     /// Call every frame. `open` is the picture in the editor: its number (a new one for
     /// every picture opened), size in pixels and pixels per point. Cheap when nothing
     /// changed.
@@ -272,7 +285,17 @@ impl EditorWindow {
         }
         // egui sets the window to dark when it first paints, so this is checked every
         // frame: without a look of its own the window follows the system.
-        if let Some(a) = window.appearance() {
+        if VIDEO.get() {
+            // The video window is dark whatever the system says.
+            if let Some(s) = &mut self.saved
+                && s.appearance.is_none()
+            {
+                s.appearance = window.appearance();
+            }
+            if window.appearance().is_none_or(|a| !a.name().containsString(ns_string!("Dark"))) {
+                window.setAppearance(NSAppearance::appearanceNamed(ns_string!("NSAppearanceNameDarkAqua")).as_deref());
+            }
+        } else if let Some(a) = window.appearance() {
             if let Some(s) = &mut self.saved {
                 s.appearance = Some(a);
             }
@@ -311,7 +334,8 @@ impl EditorWindow {
         let Some(screen) = window.screen().or_else(|| NSScreen::mainScreen(mtm)) else { return false };
         let area = screen.visibleFrame();
         let free = egui::vec2(area.size.width as f32, area.size.height as f32);
-        let (size, flush) = window_for(egui::vec2(natural[0], natural[1]), free);
+        let fit = if VIDEO.get() { video::window_for } else { window_for };
+        let (size, flush) = fit(egui::vec2(natural[0], natural[1]), free);
         SHAPE.set(flush.then(|| Shape {
             window: std::ptr::from_ref(window) as usize,
             ratio: (natural[1] / natural[0]) as f64,

@@ -828,7 +828,9 @@ impl DyoSnap {
         if self.video.is_none() {
             return;
         }
-        let typing = ctx.egui_wants_keyboard_input();
+        // In the new video window the keyboard can rest on a button (Tab); only the name
+        // field takes ⌘C then.
+        let typing = if cfg!(target_os = "macos") { ctx.text_edit_focused() } else { ctx.egui_wants_keyboard_input() };
         let (save, copy) = ctx.input_mut(|i| {
             (i.consume_key(Modifiers::COMMAND, Key::S), !typing && i.events.iter().any(|e| matches!(e, egui::Event::Copy)))
         });

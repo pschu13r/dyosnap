@@ -2,12 +2,13 @@
 //! Frames are decoded by an ffmpeg child process at reduced size, only while
 //! playing or scrubbing, so the app stays idle otherwise.
 
+use crate::editor::{MIN_WINDOW, TOP_BAR_H};
 use crate::settings::VideoFormat;
-use egui::ColorImage;
+use egui::{ColorImage, Vec2, vec2};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -18,6 +19,38 @@ use std::time::Instant;
 // files. We only open mp4/mov/m4v, and ffmpeg's "mov" demuxer covers all of them. (GIF is
 // only an export format here, never an input.)
 const INPUT_FORMATS: &str = "mov";
+
+/// Height of the strip below the picture in the new video window; it holds the timeline.
+pub const STRIP_H: f32 = 78.0;
+/// Small pictures along the timeline.
+pub const THUMBNAILS: usize = 8;
+
+/// The video window for a video of `natural` points on a screen with `screen` points free:
+/// `editor::window_for` with the higher strip.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Linux keeps its window for now
+pub fn window_for(natural: Vec2, screen: Vec2) -> (Vec2, bool) {
+    let bars = TOP_BAR_H + STRIP_H;
+    let max = screen * 0.75 - vec2(0.0, bars);
+    let k = (max.x / natural.x).min(max.y / natural.y).min(1.0);
+    let pic = (natural * k).round();
+    let size = vec2(pic.x.max(MIN_WINDOW.x), (pic.y + bars).max(MIN_WINDOW.y));
+    let flush = (size.x - pic.x).abs() < 1.0 && (size.y - bars - pic.y).abs() < 1.0;
+    (size, flush)
+}
+
+/// Size of a timeline picture: 96 pixels high, in the video's shape within limits.
+fn thumbnail_size(video: [u32; 2]) -> [usize; 2] {
+    let w = (video[0] as f32 * 96.0 / video[1].max(1) as f32).round();
+    [(w as usize).clamp(16, 384), 96]
+}
+
+/// What the thread that makes the timeline's pictures shares with the window.
+#[derive(Default)]
+struct Thumbnails {
+    new: Mutex<Vec<(usize, ColorImage)>>,
+    /// The video view is gone: no more pictures.
+    dropped: AtomicBool,
+}
 
 pub struct Probe {
     pub duration: f32,
@@ -91,6 +124,17 @@ pub struct VideoView {
     has_audio: bool,
     /// The ffmpeg that plays the sound while the picture plays.
     sound: Option<Child>,
+    /// Tells videos (and, by the high bit, pictures) apart for the window's size.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    serial: u64,
+    /// Pixels per point of the screen the window was first sized on.
+    ppp: Option<f32>,
+    /// `None` until the timeline asks for its pictures.
+    thumbnails: Option<Arc<Thumbnails>>,
+    pub thumbs: [Option<egui::TextureHandle>; THUMBNAILS],
+    /// The file name is a text field right now.
+    pub naming: bool,
+    pub focus_name: bool,
 }
 
 impl VideoView {
@@ -107,6 +151,7 @@ impl VideoView {
         } else {
             size
         };
+        static SERIAL: AtomicU64 = AtomicU64::new(0);
         Self {
             path,
             ffmpeg: if pr.is_some() { ffmpeg } else { None },
@@ -124,7 +169,89 @@ impl VideoView {
             play_started: None,
             has_audio,
             sound: None,
+            serial: (1 << 63) | SERIAL.fetch_add(1, Ordering::Relaxed),
+            ppp: None,
+            thumbnails: None,
+            thumbs: Default::default(),
+            naming: false,
+            focus_name: false,
         }
+    }
+
+    /// What the video window is sized for, as `EditorWindow::sync` takes it: a number for
+    /// this video, its pixels and the pixels per point. `screen_ppp` counts only the first
+    /// time, so that moving to another screen keeps the window's size.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn window_shape(&mut self, screen_ppp: f32) -> (u64, [u32; 2], f32) {
+        let ppp = *self.ppp.get_or_insert(screen_ppp.max(1.0));
+        // Unknown without ffmpeg: a plain 16 : 9 window.
+        let px = if self.size[0] > 0 { self.size } else { [(800.0 * ppp) as u32, (450.0 * ppp) as u32] };
+        (self.serial, px, ppp)
+    }
+
+    /// The size in points at which one video pixel is one screen pixel.
+    pub fn natural_size(&self, screen_ppp: f32) -> Vec2 {
+        let ppp = self.ppp.unwrap_or(1.0).max(screen_ppp).max(1.0);
+        vec2(self.size[0] as f32, self.size[1] as f32) / ppp
+    }
+
+    /// The timeline pictures made since the last call, with their places. The first call
+    /// starts the thread that makes them.
+    pub fn new_thumbnails(&mut self, ctx: &egui::Context) -> Vec<(usize, ColorImage)> {
+        match &self.thumbnails {
+            Some(t) => t.new.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default(),
+            None => {
+                self.thumbnails = Some(self.make_thumbnails(ctx));
+                Vec::new()
+            }
+        }
+    }
+
+    fn make_thumbnails(&self, ctx: &egui::Context) -> Arc<Thumbnails> {
+        let shared = Arc::new(Thumbnails::default());
+        let Some(ffmpeg) = self.ffmpeg.clone().filter(|_| self.can_preview() && self.duration > 0.0) else {
+            return shared;
+        };
+        let out = shared.clone();
+        let (path, duration) = (self.path.clone(), self.duration);
+        let [w, h] = thumbnail_size(self.size);
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let filter = format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}");
+            let grab = |at: f32| {
+                let frame = Command::new(&ffmpeg)
+                    .args(["-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"])
+                    .args(["-format_whitelist", INPUT_FORMATS, "-ss", &format!("{at:.3}"), "-i"])
+                    .arg(&path)
+                    .args(["-frames:v", "1", "-an", "-vf", &filter, "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
+                    .stdin(Stdio::null())
+                    .stderr(Stdio::null())
+                    .output()
+                    .ok()?;
+                (frame.stdout.len() == w * h * 4).then(|| ColorImage::from_rgba_unmultiplied([w, h], &frame.stdout))
+            };
+            // A very short video may have no frame at a later time: the one before stays.
+            let mut last = None;
+            for i in 0..THUMBNAILS {
+                if out.dropped.load(Ordering::SeqCst) {
+                    return;
+                }
+                let at = (i as f32 + 0.5) / THUMBNAILS as f32 * duration;
+                if let Some(img) = grab(at) {
+                    last = Some(img);
+                } else if last.is_none() {
+                    // A single frame lies before the first time asked for.
+                    last = grab(0.0);
+                }
+                if let Some(img) = &last
+                    && let Ok(mut v) = out.new.lock()
+                {
+                    v.push((i, img.clone()));
+                    ctx.request_repaint();
+                }
+            }
+        });
+        shared
     }
 
     pub fn can_preview(&self) -> bool {
@@ -347,7 +474,10 @@ pub struct ExportOptions {
 
 impl Drop for VideoView {
     fn drop(&mut self) {
-        // Ends the picture thread and the sound.
+        // Ends the picture threads and the sound.
+        if let Some(t) = &self.thumbnails {
+            t.dropped.store(true, Ordering::SeqCst);
+        }
         self.stop();
     }
 }
@@ -355,6 +485,24 @@ impl Drop for VideoView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_video_window_has_the_higher_strip() {
+        let screen = vec2(1600.0, 1000.0);
+        // Small enough: the picture at its real size between the bars.
+        assert_eq!(window_for(vec2(900.0, 500.0), screen), (vec2(900.0, 638.0), true));
+        // Too large: 75% of the screen, the picture keeps its shape.
+        let (size, flush) = window_for(vec2(3200.0, 1800.0), screen);
+        assert!(flush && size.y == 750.0 && (size.x - 612.0 * 16.0 / 9.0).abs() < 1.0, "{size}");
+        assert_eq!(window_for(vec2(200.0, 120.0), screen), (MIN_WINDOW, false));
+    }
+
+    #[test]
+    fn timeline_pictures_stay_within_limits() {
+        assert_eq!(thumbnail_size([1920, 1080]), [171, 96]);
+        assert_eq!(thumbnail_size([4000, 200]), [384, 96]);
+        assert_eq!(thumbnail_size([10, 2000]), [16, 96]);
+    }
 
     #[test]
     fn fps_is_read_from_the_stream_line() {

@@ -14,6 +14,7 @@
 //!   `vector_icons` its icons)
 //! - `widgets`: the new design's look and widgets, shared by all windows
 //! - `home_view`: macOS, the start page in the new design (`home_art` its tile pictures)
+//! - `video_view`: the video window's new look
 //! - `views`: the older bars, Linux's start page, the video view and shared widgets
 
 use crate::platform::{self, CaptureKind};
@@ -51,6 +52,7 @@ mod last_edit;
 mod linux;
 mod theme;
 mod vector_icons;
+mod video_view;
 mod views;
 pub(crate) mod widgets;
 mod window;

@@ -52,7 +52,7 @@ impl DyoSnap {
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
     }
 
-    /// macOS: gives the main window the editor's shape and size while a picture is open
+    /// macOS: gives the main window the editor's shape and size while a picture or video is open
     /// (see `platform::EditorWindow`).
     #[cfg(target_os = "macos")]
     pub(super) fn sync_editor_window(&mut self, frame: &eframe::Frame) {
@@ -67,11 +67,16 @@ impl DyoSnap {
         }
         // A picture closed with the window: the window keeps its shape while hidden, so it
         // does not flash on the way out and the next capture finds it ready.
-        if self.ed.is_none() && !self.visible {
+        if self.ed.is_none() && self.video.is_none() && !self.visible {
             return;
         }
         if let Some(w) = &mut self.mac_window {
-            let open = self.ed.as_ref().map(|e| (self.ed_serial, [e.doc.base.width(), e.doc.base.height()], e.ppp));
+            w.set_video(self.video.is_some());
+            let ppp = self.native_ppp;
+            let open = match &mut self.video {
+                Some(v) => Some(v.window_shape(ppp)),
+                None => self.ed.as_ref().map(|e| (self.ed_serial, [e.doc.base.width(), e.doc.base.height()], e.ppp)),
+            };
             w.sync(open);
         }
         // After the editor, which gives the window back as it found it.
