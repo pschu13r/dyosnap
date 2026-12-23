@@ -79,7 +79,7 @@ w2 = 285
 c = [x + w2 / 2 for x in xs]
 box(xs[0], 435, w2, 130, "Capture flow", "Component: egui · app/capture/",
     ["Screenshot jobs, record area,", "overlays, recording bar (recbar.rs);", "the macOS design in capture/mac/."])
-box(xs[1], 435, w2, 130, "Files", "Component: Rust · app/files.rs",
+box(xs[1], 435, w2, 130, "Files", "Component: Rust · app/files.rs, picture_scale.rs",
     ["Opens, saves and copies", "pictures and videos; keeps", "the last edit (local only)."])
 box(xs[2], 435, w2, 130, "Image editor", "Component: egui · editor.rs, vector_icons.rs",
     ["Canvas: draw, select, move,", "type text, crop. Top bar, tool",

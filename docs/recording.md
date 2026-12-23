@@ -13,7 +13,7 @@ sequenceDiagram
     actor U as User
     participant App as DyoSnap UI<br/>(egui)
     participant Rec as Recorder<br/>(record.rs)
-    participant Mac as macOS<br/>(screencapture)
+    participant Mac as macOS<br/>(ScreenCaptureKit)
     participant Portal as xdg-desktop-portal<br/>(Linux)
     participant PW as PipeWire and writer threads<br/>(Linux, inside DyoSnap)
     participant FF as ffmpeg<br/>(child process)
@@ -23,7 +23,7 @@ sequenceDiagram
 
     Note over App,FF: Step 1: freeze the screen to choose the area on
     alt macOS
-        App->>Mac: screencapture -x, one PNG per screen
+        App->>Mac: One picture per screen (screencapture -x if this fails)
         Mac-->>App: Still pictures
     else Linux
         App->>Portal: ScreenCast: share a screen (with restore token)
@@ -51,7 +51,7 @@ sequenceDiagram
         end
     end
     alt macOS
-        App->>U: Red frame around the area, control bar with timer
+        App->>U: Red frame around the area, recording pill with timer, Pause, Stop and X
     else Linux
         App->>U: Red frame around the area (not on GNOME), control by tray and shortcuts
     end
@@ -166,10 +166,12 @@ quality settings). Linux cannot record without ffmpeg.
 - **The clipboard on GNOME goes through plain Wayland.** GNOME has no data-control
   protocol, so copying (pictures, text, file references) and reading ("Open from
   Clipboard") need DyoSnap's focus; reading waits for the window to get it.
-- **The control bar is one more layer surface, below the area.** Same place, buttons and
-  colors as on macOS, drawn with tiny-skia and ab_glyph; it takes clicks (the frame
-  doesn't) and hands them to the app (`RecFrame::take_action`). GNOME has none: the tray
-  and the shortcuts control the recording there.
+- **The control bar is one more layer surface, below the area.** It sits where the Mac's
+  recording pill does and has Pause, Stop and Cancel too, but looks different and can
+  collapse to dot and time (by itself in a full-screen recording). It is drawn with
+  tiny-skia and ab_glyph; it takes clicks (the frame doesn't) and hands them to the app
+  (`RecFrame::take_action`). GNOME has none: the tray and the shortcuts control the
+  recording there.
 - **No mouse clicks in the video on Linux.** Wayland tells no app about clicks in other
   apps' windows; the ScreenCast portal gives the pointer, not its buttons.
 - **The red frame is four layer surfaces outside the area.** The wlr-layer-shell protocol

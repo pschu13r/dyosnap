@@ -17,8 +17,8 @@ for macOS (Apple Silicon) and Linux (Wayland, x86_64 and arm64).
   Built-in recorders make huge files.
 - **Pixel-exact:** while you pick an area, a crosshair and a loupe show the pixels under
   the mouse, with the size and the colour. Let go and the picture is taken.
-- **Extra folders:** add up to 9 more save folders in Preferences and give each its own
-  shortcut. Press it, pick an area, and the picture lands in that folder.
+- **Extra folders:** add up to 9 more save folders in Settings (Preferences on Linux) and
+  give each its own shortcut. Press it, pick an area, and the picture lands in that folder.
 - **Fast and light:** while it waits in the menu bar, it uses 0% CPU and about 100 MB of
   memory (M1 Pro, macOS 27). The download is about 7 MB on macOS, about 17 MB installed,
   ffmpeg included.
