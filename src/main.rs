@@ -7,6 +7,7 @@ mod about;
 mod app;
 mod doc;
 mod editor;
+#[cfg(target_os = "linux")]
 mod icons;
 mod platform;
 mod prefs;

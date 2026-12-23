@@ -88,11 +88,6 @@ pub fn video_encoder_args(quality: u32, _width: u32, _height: u32, _fps: u32) ->
     ["-c:v", "h264_videotoolbox", "-q:v", &q, "-pix_fmt", "yuv420p"].iter().map(|s| s.to_string()).collect()
 }
 
-/// A note for the recording settings about the encoder. None on macOS.
-pub fn encoder_note() -> Option<&'static str> {
-    None
-}
-
 /// Encode sound with Apple's AAC encoder.
 pub fn audio_encoder_args() -> Vec<String> {
     ["-c:a", "aac_at", "-b:a", "128k"].iter().map(|s| s.to_string()).collect()

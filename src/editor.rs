@@ -25,6 +25,7 @@ pub enum Tool {
 }
 
 impl Tool {
+    #[cfg(target_os = "linux")]
     pub fn tip(self) -> &'static str {
         match self {
             Tool::Arrow => "Arrow (A)",

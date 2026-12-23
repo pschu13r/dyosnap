@@ -1,9 +1,7 @@
-//! Toolbar icons drawn with simple shapes (no image files needed).
+//! Linux: toolbar icons drawn with simple shapes (no image files needed).
 
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
-// macOS: the settings window draws its own icons, so some of these are Linux only there.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
     Undo,

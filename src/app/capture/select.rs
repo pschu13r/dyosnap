@@ -163,6 +163,7 @@ impl Select {
 }
 
 /// Linux: how long the chosen area is shown before the recording starts.
+#[cfg(target_os = "linux")]
 pub(in crate::app) const COUNTDOWN_SECS: u64 = 3;
 
 #[derive(Default)]

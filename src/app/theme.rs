@@ -7,21 +7,9 @@ use super::*;
 pub(super) const BAR: Color32 = Color32::from_rgb(44, 44, 46);
 pub(super) const BTN: Color32 = Color32::from_rgb(58, 58, 60);
 pub(super) const BTN_HOVER: Color32 = Color32::from_rgb(72, 72, 76);
-pub(super) const EDGE: Color32 = Color32::from_rgb(24, 24, 26);
 pub(super) const BLUE: Color32 = Color32::from_rgb(40, 76, 186);
-pub(super) const BLUE_HOVER: Color32 = Color32::from_rgb(54, 92, 206);
 pub(super) const RED: Color32 = Color32::from_rgb(226, 38, 38);
 pub(super) const TEXT: Color32 = Color32::from_rgb(235, 235, 240);
-pub(super) const DIM_TEXT: Color32 = Color32::from_rgb(150, 150, 156);
-/// Height of every control in the top bar (fields, buttons, button groups).
-pub(super) const BAR_ITEM_H: f32 = TOOL_H;
-/// Height of every control in the bottom tool bar.
-pub(super) const TOOL_H: f32 = 26.0;
-/// Width of every icon button, top and bottom.
-pub(super) const TOOL_W: f32 = 36.0;
-/// Text size inside the top bar, kept small so the buttons look as tall as the tool buttons.
-pub(super) const BAR_FONT: f32 = 13.0;
-
 pub(super) const PALETTE: [Color32; 10] = [
     Color32::from_rgb(235, 51, 36),
     Color32::from_rgb(255, 149, 0),

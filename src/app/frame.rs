@@ -374,41 +374,9 @@ impl eframe::App for DyoSnap {
             });
             widgets::end_style(&ctx);
         } else {
-            if let Some(e) = &mut self.ed {
-                e.stage = None;
-            }
-            egui::Panel::top("top")
-                .exact_size(40.0)
-                .frame(Frame::new().fill(BAR).stroke(Stroke::new(1.0, EDGE)))
-                .show(ui, |ui| {
-                    if let Some(a) = self.top_bar(ui) {
-                        action = Some(a);
-                    }
-                });
-            egui::Panel::bottom("bottom")
-                .exact_size(40.0)
-                .frame(Frame::new().fill(BAR).stroke(Stroke::new(1.0, EDGE)))
-                .show(ui, |ui| {
-                    if self.video.is_some() {
-                        self.video_bar(ui);
-                    } else {
-                        self.bottom_bar(ui);
-                    }
-                });
-            egui::CentralPanel::no_frame().show(ui, |ui| {
-                let font = self.font.clone();
-                let style = self.style();
-                let tool = self.tool;
-                if self.video.is_some() {
-                    self.video_view(ui);
-                } else if let (Some(ed), Some(ch)) = (&mut self.ed, &self.checker) {
-                    ed.canvas(ui, tool, style, &font, ch);
-                } else if let Some(a) = self.home(ui) {
-                    action = Some(a);
-                }
-
-                self.draw_toast(ui, ui.max_rect(), egui::FontFamily::Proportional);
-            });
+            // Unreachable on macOS: one of the views above is always the one.
+            #[cfg(target_os = "linux")]
+            self.linux_window(ui, &mut action);
         }
 
         self.permission_prompt(&ctx);

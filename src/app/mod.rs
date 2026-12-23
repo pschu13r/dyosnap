@@ -7,27 +7,31 @@
 //! - `theme`: colours, sizes and the egui style
 //! - `events`: menu-bar items, global shortcuts and the actions they start
 //! - `capture`: screenshots and recordings; `capture::select` (the area and its pixels),
-//!   `capture::overlay` (the selection overlay, loupe, crosshair), `capture::rec_session`
-//!   (a running recording and its bar)
+//!   `capture::overlay` (the selection overlay; `capture::linux_overlay` its countdown, loupe
+//!   and crosshair on Linux), `capture::rec_session` (a running recording and its bar)
 //! - `files`: opening, saving and copying pictures and videos
 //! - `editor_view`: the picture editor's new look (`editor_style` its colours and fonts,
 //!   `vector_icons` its icons)
 //! - `widgets`: the new design's look and widgets, shared by all windows
 //! - `home_view`: macOS, the start page in the new design (`home_art` its tile pictures)
 //! - `video_view`: the video window's new look
-//! - `views`: the older bars, Linux's start page, the video view and shared widgets
+//! - `views`: the toast, the resize dialog and the editor's shortcuts
+//! - `linux_views`: Linux only, the older bars, start page and video view
 
 use crate::platform::{self, CaptureKind};
 use crate::doc::Style;
 use crate::editor::{Editor, ResizeDlg, Tool};
+#[cfg(target_os = "linux")]
 use crate::icons::{self, Icon};
+#[cfg(target_os = "linux")]
+use egui::Layout;
 use crate::platform::Devices;
 use crate::record::{self, RecordOptions, Recorder};
 use crate::settings::{AfterCapture, ImageFormat, Quality, Settings};
 use crate::video::VideoView;
 use ab_glyph::FontVec;
 use egui::{
-    Align, Align2, Color32, ColorImage, CornerRadius, FontId, Frame, Id, Key, Layout, Margin, Modifiers,
+    Align, Align2, Color32, ColorImage, CornerRadius, FontId, Frame, Id, Key, Margin, Modifiers,
     Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder,
     ViewportCommand, ViewportId, WindowLevel, pos2, vec2,
 };
@@ -52,6 +56,8 @@ mod home_view;
 mod last_edit;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod linux_views;
 mod theme;
 mod vector_icons;
 mod video_view;
@@ -64,7 +70,8 @@ use editor_style::*;
 use events::*;
 use files::*;
 use theme::*;
-use views::*;
+#[cfg(target_os = "linux")]
+use linux_views::*;
 
 #[cfg(target_os = "linux")]
 pub use linux::Shared;

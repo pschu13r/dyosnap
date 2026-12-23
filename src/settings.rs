@@ -300,6 +300,7 @@ pub enum Quality {
 }
 
 impl Quality {
+    #[cfg(target_os = "linux")]
     pub fn label(self) -> &'static str {
         match self {
             Quality::Low => "Low recording quality (half size)",

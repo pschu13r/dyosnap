@@ -6,19 +6,20 @@
 //! collapses to a small pill (red dot and time) that expands again with a click; the Mac's
 //! is a small pill that stays as it is.
 
-// Dragging by hand is for Linux only; on macOS the system drags the window.
-#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
-
-use egui::{Pos2, Rect, Vec2, pos2, vec2};
+#[cfg(any(test, target_os = "linux"))]
+use egui::Pos2;
+use egui::{Rect, Vec2, pos2, vec2};
 
 // The Mac's bar has the new design (app/capture/mac/bar.rs).
 pub const BAR_H: f32 = if cfg!(target_os = "macos") { 44.0 } else { 40.0 };
 /// The collapsed bar.
+#[cfg(target_os = "linux")]
 pub const PILL: Vec2 = vec2(80.0, 28.0);
 /// The collapse button, and the gap before it.
 pub const COLLAPSE_W: f32 = 22.0;
 pub const COLLAPSE_GAP: f32 = 6.0;
 /// A full-screen recording collapses its bar after this many seconds.
+#[cfg(target_os = "linux")]
 pub const AUTO_COLLAPSE_SECS: u64 = 3;
 /// Distance to the area the bar keeps.
 const GAP: f32 = 12.0;
@@ -31,8 +32,10 @@ const EDGE: f32 = 4.0;
 /// of the usable part of the screen (without the Dock, the menu bar or a panel).
 const FULL_INSET: f32 = 16.0;
 /// Where the system does not say how much a panel takes: room left for it at the bottom.
+#[cfg(any(test, target_os = "linux"))]
 const PANEL_GUESS: f32 = 54.0;
 /// A press that moves more than this many points is a drag, not a click.
+#[cfg(any(test, target_os = "linux"))]
 const DRAG_MIN: f32 = 3.0;
 
 /// The bar. Linux, expanded: dot and timer, then the collapse button, Stop, Pause and Cancel.
@@ -44,6 +47,7 @@ pub fn bar_size(can_pause: bool) -> Vec2 {
     vec2(if can_pause { 256.0 } else { 214.0 } + COLLAPSE_W + COLLAPSE_GAP, BAR_H)
 }
 
+#[cfg(target_os = "linux")]
 pub fn size(collapsed: bool, can_pause: bool) -> Vec2 {
     if collapsed { PILL } else { bar_size(can_pause) }
 }
@@ -71,6 +75,7 @@ pub fn clamp_to_screen(r: Rect, screen: Rect) -> Rect {
 
 /// The usable part of `screen` where the system does not tell (Linux): all but a strip at
 /// the bottom for a panel or dock.
+#[cfg(any(test, target_os = "linux"))]
 pub fn usable_guess(screen: Rect) -> Rect {
     Rect::from_min_max(screen.min, pos2(screen.max.x, screen.max.y - PANEL_GUESS))
 }
@@ -78,6 +83,7 @@ pub fn usable_guess(screen: Rect) -> Rect {
 /// Where the bar starts: at the bottom right for a full-screen recording; else below the
 /// area, or above it, or at the bottom of the screen. `usable`: the part of the screen
 /// that no Dock, menu bar or panel covers.
+#[cfg(any(test, target_os = "linux"))]
 pub fn initial_rect(area: Rect, screen: Rect, usable: Rect, can_pause: bool) -> Rect {
     place(area, screen, usable, bar_size(can_pause))
 }
@@ -118,17 +124,20 @@ pub fn resized(cur: Rect, new_size: Vec2, screen: Rect) -> Rect {
 }
 
 /// The bar `start` after the pointer moved by `delta`, kept on the screen.
+#[cfg(any(test, target_os = "linux"))]
 pub fn dragged(start: Rect, delta: Vec2, screen: Rect) -> Rect {
     clamp_to_screen(start.translate(delta), screen)
 }
 
 /// Whether a press at `press` that is now at `now` is a drag.
+#[cfg(any(test, target_os = "linux"))]
 pub fn is_drag(press: Pos2, now: Pos2) -> bool {
     (now - press).length() > DRAG_MIN
 }
 
 /// The collapse button of a bar `w` wide, left of the buttons that sit at `first_x`
 /// (the left edge of the leftmost one).
+#[cfg(target_os = "linux")]
 pub fn collapse_button(first_x: f32) -> Rect {
     let h = 26.0;
     Rect::from_min_size(pos2(first_x - COLLAPSE_GAP - COLLAPSE_W, (BAR_H - h) / 2.0), vec2(COLLAPSE_W, h))
