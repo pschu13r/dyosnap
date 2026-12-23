@@ -77,7 +77,11 @@ pub fn usable_guess(screen: Rect) -> Rect {
 /// area, or above it, or at the bottom of the screen. `usable`: the part of the screen
 /// that no Dock, menu bar or panel covers.
 pub fn initial_rect(area: Rect, screen: Rect, usable: Rect, can_pause: bool) -> Rect {
-    let size = bar_size(can_pause);
+    place(area, screen, usable, bar_size(can_pause))
+}
+
+/// `initial_rect` for a bar of `size`: the Mac's starts as the pill.
+pub fn place(area: Rect, screen: Rect, usable: Rect, size: Vec2) -> Rect {
     let corner = pos2(usable.max.x - FULL_INSET - size.x, usable.max.y - FULL_INSET - size.y);
     if is_full_screen(area, screen) {
         return clamp_to_screen(Rect::from_min_size(corner, size), usable);
@@ -194,6 +198,17 @@ mod tests {
         assert_eq!(size_for(false, true, "59:59".len()), bar_size(true));
         assert_eq!(size_for(false, true, "1:00:00".len()).x, bar_size(true).x + 20.0);
         assert_eq!(size_for(true, true, "00:07".len()), PILL);
+    }
+
+    #[test]
+    fn the_pill_is_placed_like_the_bar() {
+        let mid = Rect::from_min_size(pos2(500.0, 200.0), vec2(400.0, 300.0));
+        let pill = place(mid, screen(), screen(), PILL);
+        assert_eq!((pill.center().x, pill.min.y, pill.size()), (mid.center().x, 512.0, PILL));
+        let full = place(screen(), screen(), screen(), PILL);
+        assert_eq!(full.max, pos2(1920.0 - 16.0, 1080.0 - 16.0));
+        // Opened it stays on the screen.
+        assert!(screen().contains_rect(resized(full, bar_size(true), screen())));
     }
 
     #[test]

@@ -31,7 +31,7 @@ pub(in crate::app) struct RecState {
     pub(in crate::app) last_secs: u64,
     /// The control bar (macOS; see `recbar`): where it was placed (the builder's position
     /// changes only when the bar is collapsed or expanded, else it would fight a drag),
-    /// where it is now, and whether it is collapsed.
+    /// where it is now, and whether it is collapsed (on macOS it starts so).
     pub(in crate::app) bar_pos: Option<Pos2>,
     pub(in crate::app) bar_seen: Option<Rect>,
     pub(in crate::app) bar_collapsed: bool,
@@ -41,8 +41,6 @@ pub(in crate::app) struct RecState {
     /// macOS: the bar's window has no shadow, which would be recorded (see `recbar`).
     #[cfg(target_os = "macos")]
     pub(in crate::app) bar_flat: bool,
-    /// A full-screen recording collapses its bar at this time, unless the mouse is on it.
-    pub(in crate::app) bar_collapse_at: Option<Instant>,
     /// Linux: the red frame around the area (KDE, Sway, Hyprland, COSMIC; not GNOME).
     /// Dropped with the recording, which removes it.
     #[cfg(target_os = "linux")]
@@ -134,13 +132,11 @@ impl DyoSnap {
                     last_secs: u64::MAX,
                     bar_pos: None,
                     bar_seen: None,
-                    bar_collapsed: false,
+                    bar_collapsed: cfg!(target_os = "macos"),
                     #[cfg(target_os = "macos")]
                     bar_chars: 5,
                     #[cfg(target_os = "macos")]
                     bar_flat: false,
-                    bar_collapse_at: recbar::is_full_screen(rect, screen_bounds)
-                        .then(|| Instant::now() + Duration::from_secs(recbar::AUTO_COLLAPSE_SECS)),
                     #[cfg(target_os = "linux")]
                     frame: crate::platform::RecFrame::show(rect, can_pause),
                 });
@@ -202,7 +198,7 @@ impl DyoSnap {
         let r = self.recording.as_mut()?;
         if r.bar_pos.is_none() {
             // Clear of the Dock and the menu bar, wherever they are.
-            let at = recbar::initial_rect(rect, screen, platform::visible_frame(screen), can_pause);
+            let at = recbar::place(rect, screen, platform::visible_frame(screen), r.bar_size(r.bar_collapsed, can_pause));
             #[cfg(target_os = "macos")]
             {
                 r.bar_flat = recbar::gap_shrunk(at, rect);
@@ -215,23 +211,6 @@ impl DyoSnap {
         if r.bar_chars != elapsed.len() {
             r.bar_chars = elapsed.len();
             r.set_bar_collapsed(r.bar_collapsed, can_pause);
-        }
-        // The auto-collapse of a full-screen recording, unless the mouse is on the bar.
-        if let Some(t) = r.bar_collapse_at {
-            let left = t.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                let on_bar = platform::mouse_position().is_some_and(|m| r.bar_seen.is_some_and(|b| b.contains(m)));
-                if on_bar {
-                    // Wait: it collapses once the mouse leaves.
-                    r.bar_collapse_at = Some(Instant::now() + Duration::from_millis(300));
-                    ctx.request_repaint_after(Duration::from_millis(300));
-                } else {
-                    r.bar_collapse_at = None;
-                    r.set_bar_collapsed(true, can_pause);
-                }
-            } else {
-                ctx.request_repaint_after(left);
-            }
         }
         let collapsed = r.bar_collapsed;
         let size = r.bar_size(collapsed, can_pause);
@@ -343,8 +322,6 @@ impl DyoSnap {
             }
             if toggle {
                 r.set_bar_collapsed(!collapsed, can_pause);
-                // A bar the person opened or closed by hand stays so.
-                r.bar_collapse_at = None;
                 ctx.request_repaint();
             }
         }
