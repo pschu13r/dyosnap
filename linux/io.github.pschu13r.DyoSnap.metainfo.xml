@@ -63,6 +63,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.0.0" date="2026-12-23">
+      <description>
+        <p>Linux keeps its look (the new design is for macOS); drawings no longer change shape when you let go, the selection frame is tighter, and the video preview no longer stays on "Loading" after a recording with autosave.</p>
+      </description>
+    </release>
     <release version="1.7.1" date="2026-12-16">
       <description>
         <p>Videos get their own save folder in Preferences &gt; Video (default Movies or ~/Videos), used by the video editor Save and by autosave; the checkbox is now called "Autosave movies".</p>
