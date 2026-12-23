@@ -53,16 +53,8 @@ pub(crate) const CHECK: Glyph = Glyph::line("M2 6.5 4.8 9.2 10 3.2", 12.0, 11.0,
 
 /// Whether the system is set to dark, or on the Mac what was chosen in Settings. The video
 /// window, the capture overlay and the recording bar are dark whatever this says.
-pub(crate) fn system_dark(ctx: &egui::Context) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        let _ = ctx;
-        platform::system_is_dark()
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        ctx.system_theme() != Some(egui::Theme::Light)
-    }
+pub(crate) fn system_dark(_ctx: &egui::Context) -> bool {
+    platform::system_is_dark()
 }
 
 /// The app's own style, as it was before the first `begin_style`.
@@ -87,14 +79,17 @@ pub(crate) fn begin_style(ui: &mut Ui, dark: bool) -> Look {
         ctx.data_mut(|d| d.insert_temp(id, style.clone()));
         style
     });
+    // Both of egui's themes: on Linux the context's theme follows the system.
     ctx.set_style_of(egui::Theme::Dark, style.clone());
+    ctx.set_style_of(egui::Theme::Light, style.clone());
     ui.set_style(style);
     look
 }
 
 pub(crate) fn end_style(ctx: &egui::Context) {
     if let Some(base) = ctx.data(|d| d.get_temp::<Arc<egui::Style>>(base_style_id())) {
-        ctx.set_style_of(egui::Theme::Dark, base);
+        ctx.set_style_of(egui::Theme::Dark, base.clone());
+        ctx.set_style_of(egui::Theme::Light, base);
     }
 }
 

@@ -170,15 +170,21 @@ impl eframe::App for DyoSnap {
         if let Some(sz) = self.pending_size.take() {
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(sz));
         }
-        // Linux: note the size of the normal window, so it opens again in that size.
-        if cfg!(target_os = "linux") && self.select.is_none() {
+        // Linux: note the size of the normal window, so it opens again in that size. The
+        // editor and video windows size themselves and do not change the start page's size.
+        // Not in the last frames of a window that is on its way out.
+        if cfg!(target_os = "linux") && self.select.is_none() && self.visible {
             // Wayland gives no window position, so `inner_rect` is empty there; the size of
             // the window's area is known all the same.
             let (r, full, min) = ctx.input(|i| (i.viewport_rect(), i.viewport().fullscreen, i.viewport().minimized));
             if full != Some(true) && min != Some(true) {
                 let sz = [r.width().round(), r.height().round()];
-                if r.width() >= 100.0 && self.settings.window_size != Some(sz) {
-                    self.settings.window_size = Some(sz);
+                if r.width() >= 100.0 {
+                    if self.has_document() {
+                        self.document_size = Some(vec2(sz[0], sz[1]));
+                    } else if self.settings.window_size != Some(sz) {
+                        self.settings.window_size = Some(sz);
+                    }
                 }
             }
         }
@@ -336,19 +342,18 @@ impl eframe::App for DyoSnap {
         let out = self.prefs.show(&ctx, &mut self.settings);
         self.handle_prefs_out(&ctx, out);
 
-        // The new look of the picture editor and the video window is used on macOS only;
-        // Linux keeps the older bars.
-        let editor = cfg!(target_os = "macos") && self.ed.is_some();
-        // macOS: the start page is the whole window, without the older bars.
+        let editor = self.ed.is_some();
+        // macOS: the start page is the whole window, without the older bars. Linux keeps the
+        // older start page.
         let home = cfg!(target_os = "macos") && self.ed.is_none() && self.video.is_none();
-        let video = cfg!(target_os = "macos") && self.video.is_some();
+        let video = self.video.is_some();
+        // egui tells the window when this changes, which restyles the title bar GNOME's
+        // windows get from winit.
+        #[cfg(target_os = "linux")]
+        ctx.set_theme(window_theme(editor));
         let mut title_double_click = false;
         if editor {
-            #[cfg(target_os = "macos")]
-            let dark = platform::system_is_dark();
-            #[cfg(not(target_os = "macos"))]
-            let dark = ctx.system_theme() != Some(egui::Theme::Light);
-            let look = self.begin_editor_style(ui, dark);
+            let look = self.begin_editor_style(ui, widgets::system_dark(&ctx));
             egui::CentralPanel::no_frame().show(ui, |ui| {
                 let out = self.editor_view(ui, look);
                 action = out.action.or(action);

@@ -63,10 +63,17 @@ offers a choice of licenses, DyoSnap uses it under the license it is
 listed with. The source code of every crate is available at the crates.io
 link given for it.
 
+The program also contains the Inter font (https://github.com/rsms/inter);
+its license is at the end of this file.
+
 DyoSnap does not include FFmpeg on Linux; it uses the one installed on
 the system.
 TXT
 cat "$RUST"
+printf '\n%s\nInter font (https://github.com/rsms/inter)\n%s\n\n' \
+    "================================================================================" \
+    "================================================================================"
+cat linux/fonts/OFL.txt
 } > "$STAGE/THIRD_PARTY_NOTICES.txt"
 
 echo "==> Packing $NAME"

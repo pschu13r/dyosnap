@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// The smallest window with the start page.
+pub const START_MIN: Vec2 = vec2(900.0, 440.0);
+
 impl DyoSnap {
     pub(super) fn show_window(&mut self, ctx: &egui::Context) {
         #[cfg(target_os = "macos")]
@@ -114,7 +117,10 @@ impl DyoSnap {
         let area = egui::Modal::default_area(id).anchor(Align2::CENTER_TOP, vec2(0.0, 12.0));
         egui::Modal::new(id).area(area).show(ctx, |ui| {
             ui.set_width(380.0);
-            ui.label(egui::RichText::new("Allow screenshots").size(16.0).strong().color(TEXT));
+            let title = egui::RichText::new("Allow screenshots").size(16.0).strong();
+            // Linux: over a light editor the near-white of the dark windows would not show.
+            let light = cfg!(target_os = "linux") && !ui.visuals().dark_mode;
+            ui.label(if light { title } else { title.color(TEXT) });
             ui.add_space(6.0);
             ui.label(
                 "Full-screen and timed captures and screen recordings need your permission once. \
@@ -233,10 +239,22 @@ impl DyoSnap {
     }
 
     /// The size of the main window as a normal window: the last one it had, or the default.
-    /// Never below the window's minimum (900x440): Wayland does not enforce it on a new
-    /// window, and a smaller size may have been saved from the Preferences window.
+    /// Linux: the editor's or video window's own while one is open, else the start page's.
+    /// Never below the window's minimum: Wayland does not enforce it on a new window, and a
+    /// smaller size may have been saved from the Preferences window.
     pub fn window_size(&self) -> Vec2 {
-        self.settings.window_size.map(|[w, h]| vec2(w.max(900.0), h.max(440.0))).unwrap_or(vec2(980.0, 620.0))
+        if cfg!(target_os = "linux")
+            && self.has_document()
+            && let Some(size) = self.document_size
+        {
+            return size.max(crate::editor::MIN_WINDOW);
+        }
+        self.settings.window_size.map(|[w, h]| vec2(w, h).max(START_MIN)).unwrap_or(vec2(980.0, 620.0))
+    }
+
+    /// Whether a picture or video is open.
+    pub fn has_document(&self) -> bool {
+        self.ed.is_some() || self.video.is_some()
     }
 
     /// Linux: take the screen size and scale from the system. While the window is closed,

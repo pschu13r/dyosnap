@@ -280,12 +280,19 @@ impl DyoSnap {
     /// and letter has to be sent to the graphics card again.
     #[cfg(target_os = "linux")]
     pub fn reattach(&mut self, ctx: &egui::Context) {
+        // egui sends a window the theme only when it changes, and this window is new.
+        let theme = window_theme(self.ed.is_some());
+        ctx.set_theme(theme);
+        ctx.send_viewport_cmd(ViewportCommand::SetTheme(match theme {
+            egui::Theme::Light => egui::SystemTheme::Light,
+            egui::Theme::Dark => egui::SystemTheme::Dark,
+        }));
         self.checker = None;
         if let Some(ed) = &mut self.ed {
             ed.forget_texture();
         }
         if let Some(v) = &mut self.video {
-            v.tex = None;
+            v.forget_textures();
             let pos = v.pos;
             v.seek(ctx, pos);
         }

@@ -183,8 +183,6 @@ pub const ANNOTATION_FONTS: &[&str] = &[
 
 /// Font with arrow and key symbols, used as a fallback in the interface.
 pub const SYMBOL_FONT: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-/// No single system UI font to count on: the editor uses egui's fonts.
-pub const UI_FONT: Option<&str> = None;
 
 /// Where the crash log goes: ~/.local/state/dyosnap.
 pub fn log_dir() -> Option<PathBuf> {

@@ -140,10 +140,8 @@ const MAX_UNDO: usize = 40;
 pub const TOP_BAR_H: f32 = 60.0;
 pub const BOTTOM_STRIP_H: f32 = 64.0;
 /// The smallest editor window: the bars fit its width, the menus its height.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Linux keeps its window for now
 pub const MIN_WINDOW: Vec2 = vec2(772.0, 360.0);
 /// How much of the screen's width and height a new editor window takes at most.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Linux keeps its window for now
 const SCREEN_SHARE: f32 = 0.75;
 
 /// The canvas of the new editor: the picture flush in its area on a flat stage.
@@ -154,7 +152,6 @@ pub struct Stage {
 
 /// The size in points of a picture of `px` pixels taken at `ppp` pixels per point. It comes
 /// from the picture alone, so it looks equally large on every screen.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Linux keeps its window for now
 pub fn natural_size(px: [u32; 2], ppp: f32) -> Vec2 {
     vec2(px[0] as f32, px[1] as f32) / ppp
 }
@@ -162,7 +159,6 @@ pub fn natural_size(px: [u32; 2], ppp: f32) -> Vec2 {
 /// The editor window for a picture of `natural` points on a screen with `screen` points
 /// free: its size, and whether the picture fills the space between the bars exactly, so
 /// that resizing can keep its shape.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Linux keeps its window for now
 pub fn window_for(natural: Vec2, screen: Vec2) -> (Vec2, bool) {
     let bars = TOP_BAR_H + BOTTOM_STRIP_H;
     let max = screen * SCREEN_SHARE - vec2(0.0, bars);
