@@ -25,6 +25,7 @@ pub use capture::*;
 pub use clipboard::*;
 pub use displays::*;
 pub use instance::{serve_instance, single_instance};
+pub use portal::{system_is_dark, watch_appearance};
 pub use rec_frame::*;
 pub use recording::*;
 pub use system::*;

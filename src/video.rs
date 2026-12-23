@@ -27,7 +27,6 @@ pub const THUMBNAILS: usize = 8;
 
 /// The video window for a video of `natural` points on a screen with `screen` points free:
 /// `editor::window_for` with the higher strip.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Linux keeps its window for now
 pub fn window_for(natural: Vec2, screen: Vec2) -> (Vec2, bool) {
     let bars = TOP_BAR_H + STRIP_H;
     let max = screen * 0.75 - vec2(0.0, bars);
@@ -190,11 +189,21 @@ impl VideoView {
 
     /// What the video window is sized for, as `EditorWindow::sync` takes it: a number for
     /// this video, its pixels and the pixels per point.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn window_shape(&self) -> (u64, [u32; 2], f32) {
         // Unknown without ffmpeg: a plain 16 : 9 window.
         let px = if self.size[0] > 0 { self.size } else { [(800.0 * self.ppp) as u32, (450.0 * self.ppp) as u32] };
         (self.serial, px, self.ppp)
+    }
+
+    /// Linux: the window was made anew, so the preview and the timeline's pictures have to be
+    /// sent to the graphics card again. The next frames ask for them.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub fn forget_textures(&mut self) {
+        self.tex = None;
+        self.thumbs = Default::default();
+        if let Some(t) = self.thumbnails.take() {
+            t.dropped.store(true, Ordering::Relaxed);
+        }
     }
 
     /// The video's size in points, as recorded.

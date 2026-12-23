@@ -1,6 +1,6 @@
 //! The picture editor in its new look, drawn with egui alone: a bar above the picture with
 //! the file name, the picture flush below it and a pill with the tools at the bottom.
-//! Nothing here depends on the Mac; macOS uses it, Linux still has the older bars.
+//! On Linux the bar sits below the window's own title bar.
 
 use super::vector_icons::Glyph;
 use super::widgets::{self, CAMERA, CHECK, CHEVRON, MORE, drag_area, feedback, keyboard, paint_icon, text_at, text_width};
@@ -29,9 +29,16 @@ pub(super) struct ViewOut {
 
 /// Width of the file name's column: what the buttons on both sides leave.
 const SIDE_W: f32 = 232.0;
+/// Where the top bar's buttons start: macOS has its window buttons in this bar, Linux in a
+/// title bar above it.
+pub(super) const BAR_LEFT: f32 = if cfg!(target_os = "macos") { 100.0 } else { 14.0 };
+/// The "New capture" button stands this far right of `BAR_LEFT`, after the undo capsule.
+pub(super) const NEW_CAPTURE_X: f32 = 88.0;
 const PILL_H: f32 = 50.0;
 const PILL_W: f32 = 742.0;
 const PILL_MARGIN: f32 = 7.0;
+/// Linux writes its shortcuts out ("Super+Shift+G"), so the menus are wider there.
+const MENU_W: f32 = if cfg!(target_os = "linux") { 290.0 } else { 250.0 };
 
 const fn line(d: &'static str, view: f32, size: f32, width: f32) -> Glyph {
     Glyph::line(d, view, size, width)
@@ -138,7 +145,7 @@ impl DyoSnap {
     }
 
     fn history_buttons(&mut self, ui: &mut Ui, look: &Look, top: Rect) {
-        let capsule = Rect::from_min_size(top.min + vec2(100.0, 12.0), vec2(78.0, 36.0));
+        let capsule = Rect::from_min_size(top.min + vec2(BAR_LEFT, 12.0), vec2(78.0, 36.0));
         control(ui, "history", capsule, false);
         look.capsule(ui.painter(), capsule, 18.0);
         let (undo, redo) = self.ed.as_ref().map_or((false, false), |e| (e.can_undo(), e.can_redo()));
@@ -168,7 +175,7 @@ impl DyoSnap {
 
     /// Opens or closes a menu at `button` and draws it below `anchor`.
     fn menu(&mut self, look: &Look, button: &Response, anchor: Rect, align: egui::RectAlign, rows: impl FnOnce(&mut Self, &mut Ui)) {
-        widgets::menu(look, button, anchor, align, 250.0, |ui| rows(self, ui));
+        widgets::menu(look, button, anchor, align, MENU_W, |ui| rows(self, ui));
     }
 
     /// One line of a menu, blue under the pointer or the keyboard.
@@ -181,7 +188,7 @@ impl DyoSnap {
     }
 
     pub(super) fn new_capture_button(&mut self, ui: &mut Ui, look: &Look, top: Rect, action: &mut Option<Action>) {
-        let r = Rect::from_min_size(top.min + vec2(188.0, 12.0), vec2(36.0, 36.0));
+        let r = Rect::from_min_size(top.min + vec2(BAR_LEFT + NEW_CAPTURE_X, 12.0), vec2(36.0, 36.0));
         let enabled = !self.busy();
         let button = self.round_button(ui, look, "new", r, &CAMERA, enabled).on_hover_text("New capture");
         if !enabled {

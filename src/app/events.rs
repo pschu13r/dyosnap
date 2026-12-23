@@ -702,7 +702,7 @@ impl DyoSnap {
                         v.set_recorded_area(area.width(), scale);
                     }
                     v.seek(ctx, 0.0);
-                    self.fit_video_window(v.size);
+                    self.fit_video_window(&v);
                     self.ed = None;
                     self.open_on = self.rec_from.map(|(area, _)| area);
                     self.video = Some(v);

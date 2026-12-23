@@ -1,5 +1,6 @@
-//! The older look of the main window, which Linux keeps: top and bottom bars, the start
-//! page, the video view and the small widgets they share.
+//! The older start page, which Linux still has: the top and bottom bars around it and the
+//! small widgets they share. Pictures and videos have the new views (`editor_view`,
+//! `video_view`).
 
 use super::*;
 
@@ -194,11 +195,8 @@ pub(super) fn big_button(ui: &mut Ui, label: &str, key: &str, w: f32, enabled: b
 }
 
 impl DyoSnap {
-    /// The top and bottom bars with the picture, the video or the start page between them.
+    /// The top and bottom bars with the start page between them.
     pub(super) fn linux_window(&mut self, ui: &mut Ui, action: &mut Option<Action>) {
-        if let Some(e) = &mut self.ed {
-            e.stage = None;
-        }
         egui::Panel::top("top")
             .exact_size(40.0)
             .frame(Frame::new().fill(BAR).stroke(Stroke::new(1.0, EDGE)))
@@ -210,22 +208,9 @@ impl DyoSnap {
         egui::Panel::bottom("bottom")
             .exact_size(40.0)
             .frame(Frame::new().fill(BAR).stroke(Stroke::new(1.0, EDGE)))
-            .show(ui, |ui| {
-                if self.video.is_some() {
-                    self.video_bar(ui);
-                } else {
-                    self.bottom_bar(ui);
-                }
-            });
+            .show(ui, |ui| self.bottom_bar(ui));
         egui::CentralPanel::no_frame().show(ui, |ui| {
-            let font = self.font.clone();
-            let style = self.style();
-            let tool = self.tool;
-            if self.video.is_some() {
-                self.video_view(ui);
-            } else if let (Some(ed), Some(ch)) = (&mut self.ed, &self.checker) {
-                ed.canvas(ui, tool, style, &font, ch);
-            } else if let Some(a) = self.home(ui) {
+            if let Some(a) = self.home(ui) {
                 *action = Some(a);
             }
 
@@ -626,146 +611,5 @@ impl DyoSnap {
             self.ext_click(&ctx, c);
         }
         action
-    }
-
-    pub(super) fn video_view(&mut self, ui: &mut Ui) {
-        let ctx = ui.ctx().clone();
-        let Some(v) = &mut self.video else { return };
-        let rect = ui.max_rect();
-        if let Some(ch) = &self.checker {
-            ui.painter().image(
-                ch.id(),
-                rect,
-                Rect::from_min_max(pos2(0.0, 0.0), pos2(rect.width() / 16.0, rect.height() / 16.0)),
-                Color32::WHITE,
-            );
-        }
-        if let Some(f) = v.take_frame() {
-            match &mut v.tex {
-                Some(t) => t.set(f, TextureOptions::LINEAR),
-                None => v.tex = Some(ctx.load_texture("video", f, TextureOptions::LINEAR)),
-            }
-        }
-        if v.tick() {
-            ctx.request_repaint_after(Duration::from_millis(33));
-        }
-        if let Some(t) = &v.tex {
-            let size = t.size_vec2();
-            let avail = rect.size() - vec2(24.0, 24.0);
-            let z = (avail.x / size.x).min(avail.y / size.y).min(1.0 / self.native_ppp.max(1.0) * (v.size[0] as f32 / size.x).max(1.0));
-            let r = Rect::from_center_size(rect.center(), size * z);
-            ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        } else {
-            let msg = if v.can_preview() {
-                "Loading preview…"
-            } else {
-                &format!(
-                    "Preview and trimming need ffmpeg ({}). You can still save the video or open it in {}.",
-                    platform::FFMPEG_HINT,
-                    platform::VIDEO_PLAYER
-                )
-            };
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, msg, FontId::proportional(15.0), DIM_TEXT);
-        }
-    }
-
-    pub(super) fn video_bar(&mut self, ui: &mut Ui) {
-        let ctx = ui.ctx().clone();
-        let Some(v) = &mut self.video else { return };
-        let can = v.can_preview();
-        // Same sizes as the picture editor's tool bar: 26-point controls on one centre line.
-        centered_row(ui, TOOL_H, |ui| {
-            ui.add_space(14.0);
-            let icon = if v.is_playing() { Icon::Pause } else { Icon::Play };
-            let tip = if v.is_playing() { "Pause (Space)" } else { "Play (Space)" };
-            let resp = group(ui, 1, TOOL_W, TOOL_H, |ui| icon_button(ui, icon, false, can, vec2(TOOL_W, TOOL_H - 2.0), tip)).inner;
-            if resp.clicked() || (can && ui.input(|i| i.key_pressed(Key::Space)) && !ctx.egui_wants_keyboard_input()) {
-                if v.is_playing() {
-                    v.stop();
-                } else {
-                    v.play(&ctx);
-                }
-            }
-            ui.add_space(12.0);
-            let time_w = 110.0;
-            let tl_w = (ui.available_width() - time_w - 24.0).max(100.0);
-            let (tl, tl_resp) = ui.allocate_exact_size(vec2(tl_w, TOOL_H), Sense::click_and_drag());
-            let p = ui.painter();
-            let x0 = tl.min.x + 8.0;
-            let x1 = tl.max.x - 8.0;
-            let dur = v.duration.max(0.001);
-            let to_x = |t: f32| x0 + (x1 - x0) * (t / dur).clamp(0.0, 1.0);
-            let to_t = |x: f32| ((x - x0) / (x1 - x0)).clamp(0.0, 1.0) * dur;
-            let cy = tl.center().y;
-            p.rect_filled(Rect::from_min_max(pos2(x0, cy - 2.0), pos2(x1, cy + 2.0)), 2.0, Color32::from_gray(80));
-            p.rect_filled(
-                Rect::from_min_max(pos2(to_x(v.trim.0), cy - 2.0), pos2(to_x(v.trim.1), cy + 2.0)),
-                2.0,
-                Color32::from_gray(185),
-            );
-            // Trim handles
-            let handle = |t: f32| Rect::from_center_size(pos2(to_x(t), cy), vec2(7.0, TOOL_H - 4.0));
-            for t in [v.trim.0, v.trim.1] {
-                let h = handle(t);
-                p.rect_filled(h, 2.0, Color32::from_gray(205));
-                p.rect_stroke(h, 2.0, Stroke::new(1.0, Color32::from_gray(90)), StrokeKind::Inside);
-                p.line_segment([h.center_top() + vec2(0.0, 6.0), h.center_bottom() - vec2(0.0, 6.0)], Stroke::new(1.0, Color32::from_gray(110)));
-            }
-            // Playhead
-            let ph = pos2(to_x(v.pos), cy);
-            p.circle_filled(ph, 8.0, Color32::WHITE);
-            p.circle_filled(ph, 4.5, RED);
-
-            let drag_id = Id::new("tl_drag");
-            if can {
-                if tl_resp.drag_started() {
-                    let px = ui.input(|i| i.pointer.press_origin()).map(|q| q.x).unwrap_or(0.0);
-                    let which = if (px - to_x(v.trim.0)).abs() < 10.0 {
-                        1u8
-                    } else if (px - to_x(v.trim.1)).abs() < 10.0 {
-                        2
-                    } else {
-                        0
-                    };
-                    ui.data_mut(|d| d.insert_temp(drag_id, which));
-                }
-                if (tl_resp.dragged() || tl_resp.clicked()) && let Some(q) = tl_resp.interact_pointer_pos() {
-                    let which: u8 = if tl_resp.clicked() { 0 } else { ui.data(|d| d.get_temp(drag_id).unwrap_or(0)) };
-                    let t = to_t(q.x);
-                    match which {
-                        1 => {
-                            v.trim.0 = t.min(v.trim.1 - 0.2).max(0.0);
-                            v.seek(&ctx, v.trim.0);
-                        }
-                        2 => {
-                            v.trim.1 = t.max(v.trim.0 + 0.2).min(dur);
-                            v.seek(&ctx, v.trim.1);
-                        }
-                        _ => {
-                            let t = t.clamp(v.trim.0, v.trim.1);
-                            v.seek(&ctx, t);
-                        }
-                    }
-                }
-                tl_resp.on_hover_text("Drag the grey handles to choose where the video starts and ends");
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.add_space(20.0);
-                let label = if v.is_trimmed() {
-                    format!(
-                        "{} / {}",
-                        record::format_elapsed(Duration::from_secs_f32((v.pos - v.trim.0).max(0.0))),
-                        record::format_elapsed(Duration::from_secs_f32(v.trim.1 - v.trim.0))
-                    )
-                } else {
-                    format!(
-                        "{} / {}",
-                        record::format_elapsed(Duration::from_secs_f32(v.pos)),
-                        record::format_elapsed(Duration::from_secs_f32(v.duration))
-                    )
-                };
-                ui.label(egui::RichText::new(label).size(BAR_FONT).color(TEXT));
-            });
-        });
     }
 }

@@ -72,7 +72,7 @@ fn main() -> eframe::Result<()> {
             .with_title("DyoSnap")
             .with_app_id(platform::APP_ID)
             .with_inner_size([980.0, 620.0])
-            .with_min_inner_size([900.0, 440.0]);
+            .with_min_inner_size(app::START_MIN);
         if background {
             viewport = viewport.with_visible(false);
         }
@@ -128,6 +128,10 @@ fn run_linux(
             let mut options = make_options();
             options.run_and_return = true;
             options.viewport = options.viewport.with_visible(true).with_inner_size(state.borrow().open_size());
+            if state.borrow().has_document() {
+                // The editor and video windows can be smaller than the start page.
+                options.viewport.min_inner_size = Some(editor::MIN_WINDOW);
+            }
             if state.borrow().selecting() {
                 // The record area is chosen in this window, over the whole screen.
                 options.viewport = options.viewport.with_fullscreen(true).with_decorations(false);

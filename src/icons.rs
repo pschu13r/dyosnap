@@ -20,8 +20,6 @@ pub enum Icon {
     Blur,
     Crop,
     Resize,
-    Play,
-    Pause,
     Folder,
     Gear,
     Video,
@@ -173,17 +171,6 @@ pub fn draw(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
                 color,
                 Stroke::NONE,
             ));
-        }
-        Icon::Play => {
-            p.add(Shape::convex_polygon(
-                vec![at(5.0, 2.5), at(17.0, 10.0), at(5.0, 17.5)],
-                color,
-                Stroke::NONE,
-            ));
-        }
-        Icon::Pause => {
-            p.rect_filled(Rect::from_min_max(at(5.0, 3.5), at(8.5, 16.5)), 1.0, color);
-            p.rect_filled(Rect::from_min_max(at(11.5, 3.5), at(15.0, 16.5)), 1.0, color);
         }
         Icon::Folder => {
             p.rect_filled(Rect::from_min_max(at(2.5, 5.0), at(9.0, 8.0)), 1.5 * u, color);

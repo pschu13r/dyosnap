@@ -1,9 +1,8 @@
 //! The video window in its new look, always dark: a bar above the picture with the file
-//! name, the picture flush below it and the timeline in a pill underneath. macOS uses it,
-//! Linux still has the older bars (see `views`). Window shape and size are the editor's
-//! (`sync_editor_window`).
+//! name, the picture flush below it and the timeline in a pill underneath. Window shape and
+//! size are the editor's (macOS: `sync_editor_window`, Linux: `fit_window`).
 
-use super::editor_view::ViewOut;
+use super::editor_view::{BAR_LEFT, NEW_CAPTURE_X, ViewOut};
 use super::widgets::{self, Button, Glyph, Look, MORE, Tone, font};
 use super::*;
 use crate::editor::TOP_BAR_H;
@@ -52,10 +51,9 @@ impl DyoSnap {
 
         // Tab goes through these from left to right, then to the timeline.
         let bar = bar_look(look);
-        // The editor's button stands right of its undo capsule, 88 points further in than
-        // here, where it follows the window buttons.
-        self.new_capture_button(ui, &bar, top.translate(vec2(-88.0, 0.0)), &mut out.action);
-        top_light(ui.painter(), Rect::from_min_size(top.min + vec2(100.0, 12.0), Vec2::splat(36.0)), 0.5, 56);
+        // The editor's button stands right of its undo capsule, which the video window has not.
+        self.new_capture_button(ui, &bar, top.translate(vec2(-NEW_CAPTURE_X, 0.0)), &mut out.action);
+        top_light(ui.painter(), Rect::from_min_size(top.min + vec2(BAR_LEFT, 12.0), Vec2::splat(36.0)), 0.5, 56);
         self.video_name(ui, look, top);
         self.video_buttons(ui, &bar, top, &mut out.action);
         self.video_picture(ui, look, mid);

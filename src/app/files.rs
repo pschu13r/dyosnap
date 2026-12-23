@@ -163,8 +163,13 @@ impl DyoSnap {
                 let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("Video").to_string();
                 let mut v = VideoView::new(p.to_path_buf(), self.ffmpeg.clone(), name, 0.0);
                 v.saved = Some(p.to_path_buf());
+                // Linux: one video pixel is one screen pixel, as for pictures.
+                if cfg!(target_os = "linux") {
+                    self.refresh_screen();
+                    v.set_recorded_area(v.size[0] as f32 / self.native_ppp, self.native_ppp);
+                }
                 v.seek(ctx, 0.0);
-                self.fit_video_window(v.size);
+                self.fit_video_window(&v);
                 self.ed = None;
                 self.open_on = None;
                 self.video = Some(v);
@@ -199,34 +204,40 @@ impl DyoSnap {
         }
     }
 
-    /// Sizes the window for a new picture or video: `want`, but at most 75% of the usable
-    /// screen (below the menu bar / top bar), centred on it. Never more, even if that is
-    /// smaller than `want`: the content is then shown smaller.
-    pub(super) fn fit_window(&mut self, want: egui::Vec2) {
-        // Linux: the window may be closed, so ask the system for the screen.
+    /// Linux: sizes the window for a new picture or video of `natural` points, before it is
+    /// made: `window_for` of the editor or the video, on the screen without the desktop's top
+    /// bar and the window's title bar.
+    pub(super) fn fit_window(&mut self, natural: Vec2, window_for: fn(Vec2, Vec2) -> (Vec2, bool)) {
+        // The window may be closed, so ask the system for the screen.
         self.refresh_screen();
-        let (menu_bar, title_bar) = if cfg!(target_os = "linux") { (32.0, 36.0) } else { (25.0, 28.0) };
-        let usable = self.monitor - vec2(0.0, menu_bar);
-        let max = (usable * 0.75 - vec2(0.0, title_bar)).max(vec2(320.0, 240.0));
-        let inner = want.min(max);
-        let outer = inner + vec2(0.0, title_bar);
-        self.pending_size = Some(inner);
-        self.pending_pos = Some(pos2(
-            ((self.monitor.x - outer.x) / 2.0).max(0.0),
-            menu_bar + ((usable.y - outer.y) / 2.0).max(0.0),
-        ));
+        let (top_bar, title_bar) = (32.0, 36.0);
+        let (size, _) = window_for(natural, self.monitor - vec2(0.0, top_bar + title_bar));
+        self.pending_size = Some(size);
+        // Wayland places windows itself.
+        self.pending_pos = None;
+        // An open editor or video window would grow from where it is, maybe off the screen,
+        // and Wayland lets no app move it. A window made anew is placed by the desktop.
+        if self.visible
+            && self.select.is_none()
+            && self.has_document()
+            && self.document_size.is_some_and(|old| size.x > old.x + 1.0 || size.y > old.y + 1.0)
+        {
+            self.remake = true;
+        }
+        self.document_size = Some(size);
+        // An open window may still hold the start page's larger minimum.
+        self.egui_ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(crate::editor::MIN_WINDOW));
     }
 
-    /// Sizes the window for a video of `size` pixels (after `seek` knows it).
-    pub(super) fn fit_video_window(&mut self, size: [u32; 2]) {
+    /// Sizes the window for a video (after `seek` knows its size).
+    pub(super) fn fit_video_window(&mut self, v: &VideoView) {
         // macOS: the video window sizes itself (see `sync_editor_window`).
-        if size[0] == 0 || cfg!(target_os = "macos") {
+        if cfg!(target_os = "macos") {
             return;
         }
-        // The scale comes from the system on Linux, so refresh before using it.
-        self.refresh_screen();
-        let sz = vec2(size[0] as f32, size[1] as f32) / self.native_ppp;
-        self.fit_window(vec2((sz.x + 60.0).max(900.0), (sz.y + 52.0 + 64.0 + 40.0).max(480.0)));
+        // Unknown without ffmpeg: as large as the editor's window shape for it.
+        let (_, px, ppp) = v.window_shape();
+        self.fit_window(crate::editor::natural_size(px, ppp), crate::video::window_for);
     }
 
     /// The scale of a picture that does not say. macOS: one pixel is one point, on every
@@ -248,8 +259,7 @@ impl DyoSnap {
             self.pending_size = None;
             self.pending_pos = None;
         } else {
-            let size = ed.doc.size() / ed.ppp;
-            self.fit_window(vec2((size.x + 60.0).max(980.0), (size.y + 52.0 + 52.0 + 60.0).max(480.0)));
+            self.fit_window(ed.doc.size() / ed.ppp, crate::editor::window_for);
         }
         self.video = None;
         self.ed = Some(ed);

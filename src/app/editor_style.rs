@@ -187,14 +187,25 @@ pub(crate) fn font(size: f32, weight: u16) -> FontId {
     FontId::new(size, family(weight))
 }
 
-/// Adds the families above: the system's variable UI font at each weight, read from the
-/// system at run time (never shipped with DyoSnap), with egui's fonts behind it for key
-/// symbols and other scripts. Without that file the families are egui's fonts alone.
+/// macOS: the system's variable UI font, read at run time (never shipped with DyoSnap).
+#[cfg(not(target_os = "linux"))]
+fn ui_font() -> Option<egui::epaint::text::Blob> {
+    let bytes = std::fs::read(platform::UI_FONT?).ok()?;
+    Some(Arc::new(bytes))
+}
+
+/// Linux has no UI font to count on: Inter is compiled in (SIL OFL 1.1, see linux/fonts).
+#[cfg(target_os = "linux")]
+fn ui_font() -> Option<egui::epaint::text::Blob> {
+    Some(Arc::new(include_bytes!("../../linux/fonts/InterVariable.ttf").as_slice()))
+}
+
+/// Adds the families above: the variable UI font at each weight (see `ui_font`), with
+/// egui's fonts behind it for key symbols and other scripts. Without that font the families
+/// are egui's fonts alone.
 pub(super) fn add_fonts(fonts: &mut egui::FontDefinitions) {
     let fallback = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
-    let system: Option<egui::epaint::text::Blob> = platform::UI_FONT
-        .and_then(|p| std::fs::read(p).ok())
-        .map(|b| Arc::new(b) as egui::epaint::text::Blob);
+    let system = ui_font();
     for weight in [400u16, 510, 600, 650] {
         let mut list = fallback.clone();
         if let Some(bytes) = &system {

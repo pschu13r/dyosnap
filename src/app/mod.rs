@@ -16,7 +16,7 @@
 //! - `home_view`: macOS, the start page in the new design (`home_art` its tile pictures)
 //! - `video_view`: the video window's new look
 //! - `views`: the toast, the resize dialog and the editor's shortcuts
-//! - `linux_views`: Linux only, the older bars, start page and video view
+//! - `linux_views`: Linux only, the older start page with its bars
 
 use crate::platform::{self, CaptureKind};
 use crate::doc::Style;
@@ -75,6 +75,7 @@ use linux_views::*;
 
 #[cfg(target_os = "linux")]
 pub use linux::Shared;
+pub use window::START_MIN;
 
 // ---------------------------------------------------------------- actions
 
@@ -239,6 +240,10 @@ pub struct DyoSnap {
     close_after_save: bool,
     pending_size: Option<Vec2>,
     pending_pos: Option<Pos2>,
+    /// Linux: the size of the editor or video window, so it opens again in that size.
+    document_size: Option<Vec2>,
+    /// Linux: the open window is closed to be made again, larger (see `fit_window`).
+    remake: bool,
     /// How often lost uploads were resent outside of choosing a record area.
     resent: u32,
     /// Show the note that asks to allow screenshots (Linux, see `permission_prompt`).
@@ -277,6 +282,12 @@ impl DyoSnap {
     pub fn new(ctx: &egui::Context, screenshot: Option<PathBuf>, open: Option<PathBuf>, quiet: bool, background: bool) -> Self {
         let ctx = ctx.clone();
         let (font, font_bytes) = crate::doc::load_font();
+        // Linux: light or dark comes from the desktop's portal, winit does not know it.
+        #[cfg(target_os = "linux")]
+        {
+            let ctx = ctx.clone();
+            platform::watch_appearance(move || crate::wake(&ctx));
+        }
         setup_style(&ctx, font_bytes);
         let settings = Settings::load();
         // Before any window is shown.
@@ -344,6 +355,8 @@ impl DyoSnap {
             close_after_save: false,
             pending_size: None,
             pending_pos: None,
+            document_size: None,
+            remake: false,
             resent: 0,
             perm_prompt: false,
             last_area: None,
