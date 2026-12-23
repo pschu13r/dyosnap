@@ -4,6 +4,7 @@ use super::camera;
 use crate::platform::{MenuEntry, Sink};
 use crate::settings::Hotkey;
 use global_hotkey::hotkey::HotKey;
+use objc2::msg_send;
 use objc2_app_kit::{NSImage, NSImageSymbolConfiguration, NSMenu};
 use objc2_foundation::NSString;
 use tray_icon::menu::{ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -137,6 +138,10 @@ fn add_symbols(menu: &Menu, entries: &[MenuEntry]) {
             .and_then(|i| i.imageWithSymbolConfiguration(&outline));
         if let Some(item) = ns.itemAtIndex(i as isize) {
             item.setImage(image.as_deref());
+            // macOS 27 hides menu item images unless the item asks to show them
+            // (NSMenuItemImageVisibilityVisible). objc2-app-kit 0.3 has no binding.
+            // SAFETY: an NSInteger property of NSMenuItem, on every macOS DyoSnap runs on.
+            let _: () = unsafe { msg_send![&*item, setPreferredImageVisibility: 1isize] };
         }
     }
 }
