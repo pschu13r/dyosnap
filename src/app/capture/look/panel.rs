@@ -4,8 +4,8 @@
 use super::*;
 use crate::app::widgets::{self, Button, Glyph, Look, Tone, font};
 
-/// The design's width; wider on Linux, where it would cut off what the options button says.
-const WIDTH: f32 = if cfg!(target_os = "linux") { 336.0 } else { 288.0 };
+/// Wide enough that what the options button says is not cut off.
+const WIDTH: f32 = 336.0;
 /// The line with the two buttons; also the panel's height while the options are closed.
 const ROW_H: f32 = 52.0;
 /// Wayland tells no app about clicks in other apps' windows: Linux has no switch for them.
@@ -274,7 +274,6 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn the_summary_is_not_cut_off() {
         let ctx = egui::Context::default();
