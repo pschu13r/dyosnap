@@ -1,14 +1,15 @@
-//! Colours, fonts and the egui style of the new editor, light and dark. All values come
+//! Colours, fonts and the egui style of the new design, light and dark. All values come
 //! from the design (translucent ones are mixed with the stage: egui has no backdrop blur).
+//! Windows use them through `widgets`.
 
 use super::*;
 use egui::epaint::Shadow;
 use egui::epaint::text::{FontTweak, VariationCoords};
 
-pub(super) const ACCENT: Color32 = Color32::from_rgb(47, 98, 228);
+pub(crate) const ACCENT: Color32 = Color32::from_rgb(47, 98, 228);
 
 #[derive(Clone, Copy)]
-pub(super) struct Look {
+pub(crate) struct Look {
     pub dark: bool,
     pub fg: Color32,
     pub dim: Color32,
@@ -34,6 +35,16 @@ pub(super) struct Look {
     pub drop: Color32,
     /// Around the chosen colour, between it and the blue ring.
     pub gap_ring: Color32,
+    /// Background of the start window and Settings.
+    #[allow(dead_code)]
+    pub window: Color32,
+    /// Grouped rows and tiles on that background (see `widgets::raised`).
+    pub card: Color32,
+    /// Secondary text, stronger than `dim`.
+    #[allow(dead_code)]
+    pub sub: Color32,
+    #[allow(dead_code)]
+    pub link: Color32,
 }
 
 fn black(a: f32) -> Color32 {
@@ -71,6 +82,10 @@ impl Look {
                 edge_in: white(0.15),
                 drop: black(0.35),
                 gap_ring: rgb(0x3a, 0x3c, 0x43),
+                window: rgb(0x1a, 0x1b, 0x1f),
+                card: rgb(0x2a, 0x2b, 0x30),
+                sub: rgb(0xc6, 0xc8, 0xce),
+                link: rgb(0x86, 0xa4, 0xff),
             }
         } else {
             Self {
@@ -92,6 +107,10 @@ impl Look {
                 edge_in: white(0.9),
                 drop: rgba(20, 24, 40, 0.12),
                 gap_ring: Color32::WHITE,
+                window: rgb(0xf0, 0xf1, 0xf4),
+                card: Color32::WHITE,
+                sub: rgb(0x44, 0x48, 0x4f),
+                link: rgb(0x25, 0x58, 0xd8),
             }
         }
     }
@@ -155,7 +174,7 @@ impl Look {
 }
 
 /// The font family of the design's weight `w` (400, 510, 600 or 650).
-pub(super) fn family(w: u16) -> egui::FontFamily {
+pub(crate) fn family(w: u16) -> egui::FontFamily {
     egui::FontFamily::Name(match w {
         510 => "ui510".into(),
         600 => "ui600".into(),
@@ -164,7 +183,7 @@ pub(super) fn family(w: u16) -> egui::FontFamily {
     })
 }
 
-pub(super) fn font(size: f32, weight: u16) -> FontId {
+pub(crate) fn font(size: f32, weight: u16) -> FontId {
     FontId::new(size, family(weight))
 }
 

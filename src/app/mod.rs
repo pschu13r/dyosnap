@@ -12,6 +12,7 @@
 //! - `files`: opening, saving and copying pictures and videos
 //! - `editor_view`: the picture editor's new look (`editor_style` its colours and fonts,
 //!   `vector_icons` its icons)
+//! - `widgets`: the new design's look and widgets, shared by all windows
 //! - `views`: the older bars, the start page, the video view and shared widgets
 
 use crate::platform::{self, CaptureKind};
@@ -46,6 +47,7 @@ mod linux;
 mod theme;
 mod vector_icons;
 mod views;
+pub(crate) mod widgets;
 mod window;
 
 use capture::*;
