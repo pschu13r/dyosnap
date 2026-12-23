@@ -65,7 +65,7 @@
   <releases>
     <release version="2.0.0" date="2026-12-23">
       <description>
-        <p>Linux keeps its look (the new design is for macOS); drawings no longer change shape when you let go, the selection frame is tighter, and the video preview no longer stays on "Loading" after a recording with autosave.</p>
+        <p>Linux keeps its look (the new design is for macOS) and gets the new app icon; drawings no longer change shape when you let go, the selection frame is tighter, and the video preview no longer stays on "Loading" after a recording with autosave.</p>
       </description>
     </release>
     <release version="1.7.1" date="2026-12-16">
