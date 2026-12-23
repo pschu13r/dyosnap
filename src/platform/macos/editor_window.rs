@@ -1,9 +1,10 @@
 //! The main window while the picture editor is open: a transparent title bar with the
 //! content under it, the window buttons in the middle of the editor's own top bar, the
-//! system's light or dark, a size made for the picture and live resizing that keeps its
-//! shape. Everything goes back when the editor closes.
+//! system's light or dark and a size made for the picture. The picture window resizes
+//! freely; the video window keeps the video's shape while it is resized. Everything goes
+//! back when the editor closes.
 
-use crate::editor::{BOTTOM_STRIP_H, MIN_WINDOW, TOP_BAR_H, window_for};
+use crate::editor::{MIN_WINDOW, TOP_BAR_H, window_for};
 use crate::video;
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -16,8 +17,8 @@ use objc2_app_kit::{
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString, ns_string};
 use std::cell::Cell;
 
-/// What live resizing keeps: the picture's height over its width, in the one window it
-/// applies to.
+/// What live resizing of the video window keeps: the video's height over its width, in the
+/// one window it applies to.
 #[derive(Clone, Copy)]
 struct Shape {
     window: usize,
@@ -51,16 +52,18 @@ thread_local! {
 
 /// How close to an edge the pointer is when that edge is dragged.
 const EDGE_REACH: f64 = 12.0;
-const BARS: f64 = (TOP_BAR_H + BOTTOM_STRIP_H) as f64;
+/// The height of the bars above and below the video.
+const BARS: f64 = (TOP_BAR_H + video::STRIP_H) as f64;
 
-/// The height of the bars above and below the picture.
-fn bars() -> f64 {
-    if VIDEO.get() { (TOP_BAR_H + video::STRIP_H) as f64 } else { BARS }
+/// The ratio (height over width) live resizing keeps for content of `natural` points that
+/// fills its window exactly (`flush`). Only a video has one: the picture window is free.
+fn ratio_to_keep(video: bool, flush: bool, natural: [f32; 2]) -> Option<f64> {
+    (video && flush).then(|| (natural[1] / natural[0]) as f64)
 }
 
 /// The height that belongs to `width`.
 fn height_for(width: f64, ratio: f64) -> f64 {
-    (width * ratio + bars()).max(MIN_WINDOW.y as f64).round()
+    (width * ratio + BARS).max(MIN_WINDOW.y as f64).round()
 }
 
 /// How large a live resize may make the window: up to the edges of the screen's visible
@@ -84,25 +87,25 @@ fn room(grab: Grab, area: NSRect) -> NSSize {
     )
 }
 
-/// The size a live resize may take: the picture keeps its shape between the bars, and the
+/// The size a live resize of the video window may take: the video keeps its shape between the bars, and the
 /// window stays within `room`.
 fn keep_shape(proposed: NSSize, grab: Grab, ratio: f64, room: NSSize) -> NSSize {
     let by_width = proposed.width;
-    let by_height = (proposed.height - bars()) / ratio;
+    let by_height = (proposed.height - BARS) / ratio;
     // At a corner the edge that moved further leads.
     let width = match (grab.sideways, grab.upright) {
         (true, false) => by_width,
         (false, true) => by_height,
         _ => {
             let was = grab.frame.size;
-            if (by_width - was.width).abs() >= (by_height - (was.height - bars()) / ratio).abs() {
+            if (by_width - was.width).abs() >= (by_height - (was.height - BARS) / ratio).abs() {
                 by_width
             } else {
                 by_height
             }
         }
     };
-    let widest = room.width.min((room.height - bars()) / ratio).floor();
+    let widest = room.width.min((room.height - BARS) / ratio).floor();
     let width = width.round().min(widest).max(MIN_WINDOW.x as f64);
     NSSize::new(width, height_for(width, ratio).min(room.height))
 }
@@ -320,10 +323,8 @@ impl EditorWindow {
         let free = egui::vec2(area.size.width as f32, area.size.height as f32);
         let fit = if VIDEO.get() { video::window_for } else { window_for };
         let (size, flush) = fit(egui::vec2(natural[0], natural[1]), free);
-        SHAPE.set(flush.then(|| Shape {
-            window: std::ptr::from_ref(window) as usize,
-            ratio: (natural[1] / natural[0]) as f64,
-        }));
+        let shape = ratio_to_keep(VIDEO.get(), flush, natural);
+        SHAPE.set(shape.map(|ratio| Shape { window: std::ptr::from_ref(window) as usize, ratio }));
         GRAB.set(None);
         if window.styleMask().contains(NSWindowStyleMask::FullScreen) || window.isZoomed() {
             return false;
@@ -426,9 +427,9 @@ pub fn title_bar_double_click(window_view: &EditorWindow) {
 mod tests {
     use super::*;
 
-    /// A 1000 x 624 window at (200, 200), its right and bottom edges dragged.
+    /// A 1000 x 638 window at (200, 200), its right and bottom edges dragged.
     fn grab(sideways: bool, upright: bool) -> Grab {
-        Grab { frame: rect(200.0, 200.0, 1000.0, 624.0), sideways, upright, left: false, top: false }
+        Grab { frame: rect(200.0, 200.0, 1000.0, 638.0), sideways, upright, left: false, top: false }
     }
 
     const ROOMY: NSSize = NSSize::new(4000.0, 3000.0);
@@ -439,36 +440,43 @@ mod tests {
     }
 
     #[test]
+    fn only_the_video_window_keeps_a_ratio() {
+        assert_eq!(ratio_to_keep(false, true, [800.0, 400.0]), None);
+        assert_eq!(ratio_to_keep(true, true, [800.0, 400.0]), Some(0.5));
+        assert_eq!(ratio_to_keep(true, false, [800.0, 400.0]), None);
+    }
+
+    #[test]
     fn a_dragged_side_sets_the_height() {
-        assert_eq!(resized(1200.0, 624.0, grab(true, false), 0.5, ROOMY), (1200.0, 724.0));
+        assert_eq!(resized(1200.0, 638.0, grab(true, false), 0.5, ROOMY), (1200.0, 738.0));
     }
 
     #[test]
     fn a_dragged_top_or_bottom_sets_the_width() {
-        assert_eq!(resized(1000.0, 724.0, grab(false, true), 0.5, ROOMY), (1200.0, 724.0));
+        assert_eq!(resized(1000.0, 738.0, grab(false, true), 0.5, ROOMY), (1200.0, 738.0));
     }
 
     #[test]
     fn a_corner_follows_the_edge_that_moved_further() {
-        assert_eq!(resized(1010.0, 824.0, grab(true, true), 0.5, ROOMY), (1400.0, 824.0));
+        assert_eq!(resized(1010.0, 838.0, grab(true, true), 0.5, ROOMY), (1400.0, 838.0));
     }
 
     #[test]
     fn never_smaller_than_the_bars_need() {
-        assert_eq!(resized(300.0, 624.0, grab(true, false), 0.5, ROOMY), (772.0, 510.0));
+        assert_eq!(resized(300.0, 638.0, grab(true, false), 0.5, ROOMY), (772.0, 524.0));
     }
 
     #[test]
     fn never_past_the_room_for_it() {
-        // 2316 x 1440: too high for 900 points at any width above (900 - 124) / ratio.
+        // 2316 x 1440: too high for 900 points at any width above (900 - 138) / ratio.
         let ratio = 1440.0 / 2316.0;
         let room = NSSize::new(1512.0, 900.0);
         for g in [grab(true, false), grab(false, true), grab(true, true)] {
             let (w, h) = resized(3000.0, 3000.0, g, ratio, room);
-            assert!(w == 1248.0 && (899.0..=900.0).contains(&h), "{w} x {h}");
+            assert!(w == 1225.0 && (899.0..=900.0).contains(&h), "{w} x {h}");
         }
         // Too wide for the room.
-        assert_eq!(resized(3000.0, 624.0, grab(true, false), 0.25, room), (1512.0, 502.0));
+        assert_eq!(resized(3000.0, 638.0, grab(true, false), 0.25, room), (1512.0, 516.0));
     }
 
     #[test]
@@ -478,12 +486,12 @@ mod tests {
             let s = room(Grab { left, top, ..grab(true, true) }, area);
             (s.width, s.height)
         };
-        assert_eq!(at(false, false), (1312.0, 774.0));
-        assert_eq!(at(true, false), (1200.0, 774.0));
+        assert_eq!(at(false, false), (1312.0, 788.0));
+        assert_eq!(at(true, false), (1200.0, 788.0));
         assert_eq!(at(false, true), (1312.0, 750.0));
         // Only a side dragged: the top stays.
         let s = room(grab(true, false), area);
-        assert_eq!((s.width, s.height), (1312.0, 774.0));
+        assert_eq!((s.width, s.height), (1312.0, 788.0));
         // Over the edge already: no smaller than it is, no larger than the screen.
         let s = room(Grab { frame: rect(1000.0, -300.0, 1000.0, 1200.0), ..grab(true, true) }, area);
         assert_eq!((s.width, s.height), (1000.0, 900.0));
