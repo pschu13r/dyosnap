@@ -12,6 +12,18 @@ pub(super) struct ExtHint {
     pub error: Option<String>,
 }
 
+/// The text and buttons of the hint, for the start page to draw.
+#[derive(Default)]
+pub(super) struct TrayHint {
+    pub text: String,
+    /// The command that installs the extension.
+    pub command: Option<String>,
+    pub error: Option<String>,
+    /// Label, what a click does, and whether it is the main one.
+    pub buttons: Vec<(&'static str, ExtClick, bool)>,
+    pub busy: bool,
+}
+
 /// Which step a thread did, and how it went.
 pub(super) enum ExtEvent {
     Detected(Option<Case>),
@@ -73,96 +85,56 @@ impl DyoSnap {
         }
     }
 
-    /// Linux: the hint on the home view for a desktop without a tray host. Returns the
-    /// button that was clicked.
-    pub(super) fn tray_hint(&self, ui: &mut Ui) -> Option<ExtClick> {
+    /// Linux: what the start page's card says about a desktop without a tray host.
+    pub(super) fn tray_hint(&self) -> TrayHint {
         const NAME: &str = "\"AppIndicator and KStatusNotifierItem Support\"";
-        // Red: without the icon the app is hard to reach, so the hint must not be missed.
-        let red = Color32::from_rgb(230, 110, 110);
-        let text = |ui: &mut Ui, t: &str| {
-            ui.label(egui::RichText::new(t).small().color(red));
-        };
-        let mut click = None;
+        let mut out = TrayHint::default();
         let Some(hint) = &self.ext else {
-            text(
-                ui,
-                "No tray icon: your desktop shows none. On GNOME, install and turn on the extension \
-                 \"AppIndicator and KStatusNotifierItem Support\". The icon then appears \
-                 by itself. A new install may need a new login first. \
-                 Your shortcuts work without it.",
+            out.text = format!(
+                "Your desktop shows none. On GNOME, install and turn on the extension {NAME}. The icon \
+                 then appears by itself. A new install may need a new login first. Your shortcuts work \
+                 without it."
             );
-            return None;
+            return out;
         };
         let note = "Your shortcuts work without the icon.";
-        match &hint.case {
+        out.busy = hint.busy;
+        out.error = hint.error.clone();
+        out.text = match &hint.case {
             Case::Off(_) => {
-                text(
-                    ui,
-                    &format!("The tray icon needs the GNOME extension {NAME}. It is installed. Turn it on to see the tray icon."),
-                );
-                if ui.add_enabled(!hint.busy, egui::Button::new("Turn on")).clicked() {
-                    click = Some(ExtClick::TurnOn);
-                }
+                out.buttons.push(("Turn on", ExtClick::TurnOn, true));
+                format!("The tray icon needs the GNOME extension {NAME}. It is installed. Turn it on to see the tray icon.")
             }
             Case::LoginNeeded(_) => {
-                text(
-                    ui,
-                    &format!(
-                        "The tray icon needs the GNOME extension {NAME}. It is installed. Turn it on and \
-                         log in again to see the tray icon."
-                    ),
-                );
-                if ui.add_enabled(!hint.busy, egui::Button::new("Turn on")).clicked() {
-                    click = Some(ExtClick::TurnOn);
-                }
+                out.buttons.push(("Turn on", ExtClick::TurnOn, true));
+                format!(
+                    "The tray icon needs the GNOME extension {NAME}. It is installed. Turn it on and log in \
+                     again to see the tray icon."
+                )
             }
-            Case::LogOut | Case::LoginLater => {
-                let later = hint.case == Case::LoginLater;
-                text(
-                    ui,
-                    if later {
-                        "The extension is turned on. The tray icon appears after your next login."
-                    } else {
-                        "The extension is turned on. Log in again to load it."
-                    },
-                );
-                if !later {
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(!hint.busy, egui::Button::new("Log out now")).clicked() {
-                            click = Some(ExtClick::LogOut);
-                        }
-                        if ui.link("Later").clicked() {
-                            click = Some(ExtClick::Later);
-                        }
-                    });
-                }
+            Case::LogOut => {
+                out.buttons.push(("Log out now", ExtClick::LogOut, true));
+                out.buttons.push(("Later", ExtClick::Later, false));
+                "The extension is turned on. Log in again to load it.".into()
             }
-            Case::Broken => text(
-                ui,
-                &format!(
-                    "The GNOME extension {NAME} is installed, but GNOME reports an error or the extension \
-                     does not support this GNOME version. {note}"
-                ),
+            Case::LoginLater => "The extension is turned on. The tray icon appears after your next login.".into(),
+            Case::Broken => format!(
+                "The GNOME extension {NAME} is installed, but GNOME reports an error or the extension does \
+                 not support this GNOME version. {note}"
             ),
             Case::Missing => {
-                text(ui, &format!("The tray icon needs the GNOME extension {NAME}. It is not installed."));
+                let text = format!("The tray icon needs the GNOME extension {NAME}. It is not installed.");
                 match gnome_ext::install_hint() {
                     Some(cmd) => {
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(cmd).monospace().small().color(theme::TEXT));
-                            if ui.button("Copy").clicked() {
-                                click = Some(ExtClick::Copy(cmd.into()));
-                            }
-                        });
+                        out.command = Some(cmd.to_string());
+                        out.buttons.push(("Copy", ExtClick::Copy(cmd.to_string()), false));
+                        text
                     }
-                    None => text(ui, "Install it with your package manager."),
+                    None => format!("{text} Install it with your package manager."),
                 }
             }
-        }
-        if let Some(e) = &hint.error {
-            ui.label(egui::RichText::new(e).small().color(red));
-        }
-        click
+        };
+        out
     }
 
     /// Linux: a thread of the hint is done.
@@ -282,13 +254,16 @@ impl DyoSnap {
     #[cfg(target_os = "linux")]
     pub fn reattach(&mut self, ctx: &egui::Context) {
         // egui sends a window the theme only when it changes, and this window is new.
-        let theme = window_theme(self.ed.is_some());
+        let theme = self.window_theme();
         ctx.set_theme(theme);
         ctx.send_viewport_cmd(ViewportCommand::SetTheme(match theme {
             egui::Theme::Light => egui::SystemTheme::Light,
             egui::Theme::Dark => egui::SystemTheme::Dark,
         }));
         self.checker = None;
+        // The start page's pictures and thumbnails.
+        self.home_ui.forget();
+        self.recent_dirty = true;
         if let Some(ed) = &mut self.ed {
             ed.forget_texture();
         }

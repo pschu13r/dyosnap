@@ -215,13 +215,10 @@ impl DyoSnap {
         self.pending_size = Some(size);
         // Wayland places windows itself.
         self.pending_pos = None;
-        // An open editor or video window would grow from where it is, maybe off the screen,
-        // and Wayland lets no app move it. A window made anew is placed by the desktop.
-        if self.visible
-            && self.select.is_none()
-            && self.has_document()
-            && self.document_size.is_some_and(|old| size.x > old.x + 1.0 || size.y > old.y + 1.0)
-        {
+        // An open window would grow from where it is, maybe off the screen, and Wayland lets
+        // no app move it. A window made anew is placed by the desktop.
+        let open = if self.has_document() { self.document_size } else { Some(self.window_size()) };
+        if self.visible && self.select.is_none() && open.is_some_and(|old| size.x > old.x + 1.0 || size.y > old.y + 1.0) {
             self.remake = true;
         }
         self.document_size = Some(size);

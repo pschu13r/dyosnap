@@ -1,11 +1,15 @@
-//! The start window in the design's look, drawn with egui alone: a header with the window
-//! buttons and the "…" menu, four tiles with pictures (`home_art`), two more buttons and
-//! the newest snaps. macOS only; Linux keeps `home` in `views`.
+//! The start window in the design's look, drawn with egui alone: the "…" menu, four tiles
+//! with pictures (`home_art`), two more buttons and the newest snaps. macOS has a header
+//! above that, with the window buttons. Linux has the window's own title bar there, so the
+//! "…" button stands beside the heading, and a hint about a missing tray icon follows the
+//! buttons.
 
 use super::home_art::{self, ART, Art};
+#[cfg(target_os = "macos")]
+use super::widgets::drag_area;
 use super::widgets::{
-    Button, MORE, Tone, begin_style, control, drag_area, end_style, feedback, focus_ring, menu, raised, row,
-    separator, system_dark,
+    Button, MORE, Tone, begin_style, control, end_style, feedback, focus_ring, menu, raised, row, separator,
+    system_dark, text_width,
 };
 use super::*;
 use egui::Response;
@@ -13,8 +17,10 @@ use egui::epaint::{RectShape, Shadow};
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use std::collections::HashMap;
 
-/// The header, in whose middle the window buttons sit.
-const HEADER_H: f32 = 60.0;
+/// The header, in whose middle the window buttons sit. Linux has none.
+const HEADER_H: f32 = if cfg!(target_os = "macos") { 60.0 } else { 0.0 };
+/// From the header (Linux: the title bar) to the heading.
+const TOP: f32 = if cfg!(target_os = "macos") { 6.0 } else { 16.0 };
 /// Room left and right of the page.
 const SIDE: f32 = 40.0;
 /// The page is no wider than in a window of the design's size.
@@ -29,6 +35,7 @@ const MENU_W: f32 = 250.0;
 #[derive(Default)]
 pub(super) struct HomeUi {
     /// The title bar while the page is up (see `sync_home_window`).
+    #[cfg(target_os = "macos")]
     window: Option<platform::HomeWindow>,
     /// Each tile's picture, with its width in pixels and whether it is the dark one. Only
     /// the size on screen is kept.
@@ -115,6 +122,7 @@ fn load_thumb(path: &Path, ffmpeg: Option<&Path>) -> Option<ColorImage> {
 impl DyoSnap {
     /// macOS: the start page's title bar. While a picture or video is open the editor owns
     /// the window (see `sync_editor_window`).
+    #[cfg(target_os = "macos")]
     pub(super) fn sync_home_window(&mut self, frame: &eframe::Frame) {
         use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
         if self.home_ui.window.is_none()
@@ -143,15 +151,20 @@ impl DyoSnap {
 
         let all = ui.max_rect();
         ui.painter().rect_filled(all, 0.0, look.window);
-        // Before the button, so it lies on top: the header moves the window, like a title bar.
         let header = Rect::from_min_size(all.min, vec2(all.width(), HEADER_H));
-        if drag_area(ui, header)
-            && let Some(w) = &self.mac_window
+        #[cfg(target_os = "macos")]
         {
-            platform::title_bar_double_click(w);
+            // Before the button, so it lies on top: the header moves the window, like a
+            // title bar.
+            if drag_area(ui, header)
+                && let Some(w) = &self.mac_window
+            {
+                platform::title_bar_double_click(w);
+            }
+            // The first in the Tab order, as it is at the top.
+            let r = Rect::from_min_size(pos2(all.max.x - 14.0 - 36.0, all.min.y + 12.0), vec2(36.0, 36.0));
+            self.more_button(ui, &look, r, &mut action);
         }
-        // The first in the Tab order, as it is at the top.
-        self.more_button(ui, &look, all, &mut action);
 
         let body = Rect::from_min_max(header.left_bottom(), all.max);
         let mut open = None;
@@ -175,8 +188,14 @@ impl DyoSnap {
         let room = ui.available_width();
         let width = (room - 2.0 * SIDE).clamp(0.0, PAGE_W);
         let x = (origin.x + (room - width) / 2.0).round();
-        let y = origin.y + 6.0;
+        let y = origin.y + TOP;
         let p = ui.painter().clone();
+        // Linux: at the right end of the heading, level with it, and first in the Tab order.
+        #[cfg(target_os = "linux")]
+        {
+            let r = Rect::from_min_size(pos2(x + width - 36.0, y - 2.0), vec2(36.0, 36.0));
+            self.more_button(ui, look, r, action);
+        }
 
         let mut heading = LayoutJob::default();
         // The design asks for bold; 650 is the heaviest weight `family` has.
@@ -191,16 +210,19 @@ impl DyoSnap {
         let top = y + 73.0;
         let tile_w = (width - 3.0 * GAP) / 4.0;
         let pic_h = ((tile_w - 16.0) * ART.y / ART.x).round();
-        let tile_h = pic_h + 48.0;
         let tiles = [
             (Art::Area, "Capture Area", "area", Action::Capture(CaptureKind::Area)),
             (Art::FullScreen, "Capture Full Screen", "full", Action::Capture(CaptureKind::FullScreen)),
             (Art::Window, "Capture Window", "window", Action::Capture(CaptureKind::Window)),
             (Art::Record, "Record Video", "record", Action::Record),
         ];
-        for (i, (art, label, id, a)) in tiles.into_iter().enumerate() {
+        let keys = tiles.map(|(_, _, id, _)| self.settings.hotkey_short(id));
+        // macOS: the key stands beside the name. Linux spells keys out ("Super+Shift+C"),
+        // which takes a line of its own, if there is any key.
+        let two_lines = cfg!(target_os = "linux") && keys.iter().any(|k| !k.is_empty());
+        let tile_h = pic_h + if two_lines { 66.0 } else { 48.0 };
+        for (i, ((art, label, _, a), key)) in tiles.into_iter().zip(keys).enumerate() {
             let r = Rect::from_min_size(pos2(x + i as f32 * (tile_w + GAP), top), vec2(tile_w, tile_h));
-            let key = self.settings.hotkey_short(id);
             if self.tile(ui, look, r, art, label, &key, enabled).clicked() && enabled {
                 *action = Some(a);
             }
@@ -229,8 +251,12 @@ impl DyoSnap {
             *action = Some(Action::OpenImage);
         }
 
+        let top = top + 36.0;
+        #[cfg(target_os = "linux")]
+        let top = self.tray_card(ui, look, pos2(x, top), width);
+
         // Recent.
-        let top = top + 36.0 + 26.0;
+        let top = top + 26.0;
         put(&p, x, top + 9.0, line(&p, "Recent", font(15.0, 650), look.fg, width));
         let link = line(&p, "Open folder", font(13.0, 510), look.link, width);
         let r = Rect::from_min_size(pos2(x + width - link.size().x, top + 1.0), vec2(link.size().x, 17.0));
@@ -292,6 +318,24 @@ impl DyoSnap {
         let fg = if enabled { look.fg } else { look.disabled };
         let dim = if enabled { look.dim } else { look.disabled };
         let y = pic.max.y + 19.5;
+        if cfg!(target_os = "linux") {
+            // Name and key on two lines, both from the left.
+            let room = r.width() - 28.0;
+            put(&p, r.min.x + 16.0, y, line(&p, label, font(14.0, 600), fg, room));
+            if !key.is_empty() {
+                // A long one ("Super+Ctrl+Alt+Shift+BackSpace") gets smaller letters and more
+                // room before it is cut off: its end is the key itself.
+                let room = r.width() - 24.0;
+                let full = line(&p, key, font(13.0, 400), dim, f32::INFINITY).size().x;
+                let size = (13.0 * (room - 2.0) / full).clamp(10.0, 13.0);
+                let x = r.min.x + if size < 13.0 { 12.0 } else { 16.0 };
+                put(&p, x, y + 19.0, line(&p, key, font(size, 400), dim, room));
+            }
+            if enabled {
+                focus_ring(&p, look, r, 22.0, &resp);
+            }
+            return resp;
+        }
         let key = line(&p, key, font(13.0, 400), dim, r.width() - 32.0);
         let key_w = key.size().x;
         // In a narrow window the two move closer to the edges before the name is cut off.
@@ -382,11 +426,22 @@ impl DyoSnap {
     }
 
     /// The "…" button and its menu: everything that has no button of its own on the page.
-    fn more_button(&mut self, ui: &mut Ui, look: &Look, all: Rect, action: &mut Option<Action>) {
-        let r = Rect::from_min_size(pos2(all.max.x - 14.0 - 36.0, all.min.y + 12.0), vec2(36.0, 36.0));
+    fn more_button(&mut self, ui: &mut Ui, look: &Look, r: Rect, action: &mut Option<Action>) {
         let button = Button::new("").icon(&MORE).tone(Tone::Card).id(Id::new(("home", "more"))).at(ui, look, r);
+        // Linux: it scrolls with the page, so the keyboard scrolls back to it.
+        if cfg!(target_os = "linux") {
+            reveal(ui, &button);
+        }
         let button = button.on_hover_text("More");
-        menu(look, &button, r, egui::RectAlign::BOTTOM_END, MENU_W, |ui| {
+        // Wider for long shortcuts, which Linux spells out, so a name and its key never meet.
+        let keyed = [("Capture Previous Area", "previous"), ("Open from Clipboard", "clipboard"), ("Open Latest Image", "latest")];
+        let widest = keyed.iter().map(|(label, id)| {
+            let p = ui.painter();
+            text_width(p, label, font(13.0, 400)) + text_width(p, &self.settings.hotkey_short(id), font(13.0, 400))
+        });
+        // 12 on each side of a row, 24 between the two.
+        let width = (widest.fold(0.0, f32::max) + 48.0).ceil().max(MENU_W);
+        menu(look, &button, r, egui::RectAlign::BOTTOM_END, width, |ui| {
             let key = self.settings.hotkey_short("previous");
             let previous = "Capture Previous Area";
             if self.busy() {
@@ -416,6 +471,71 @@ impl DyoSnap {
                 *action = Some(Action::Quit);
             }
         });
+    }
+}
+
+/// Linux: the card that says why there is no tray icon, with what can be done about it.
+#[cfg(target_os = "linux")]
+impl DyoSnap {
+    /// Draws it below `at`, `width` wide, if it is wanted. Returns its lower edge, else `at.y`.
+    fn tray_card(&mut self, ui: &mut Ui, look: &Look, at: Pos2, width: f32) -> f32 {
+        if !self.no_tray {
+            return at.y;
+        }
+        let hint = self.tray_hint();
+        let buttons: Vec<(Button, super::linux::ExtClick)> = hint
+            .buttons
+            .into_iter()
+            .map(|(label, click, main)| {
+                let tone = if main { Tone::Blue } else { Tone::Soft };
+                let button = Button::new(label).tone(tone).enabled(!hint.busy).id(Id::new(("home", "tray", label)));
+                (button, click)
+            })
+            .collect();
+        let widths: Vec<f32> = buttons.iter().map(|(b, _)| b.size(ui).x).collect();
+        let buttons_w = widths.iter().map(|w| w + 8.0).sum::<f32>();
+
+        let p = ui.painter().clone();
+        let room = (width - 34.0 - 16.0 - buttons_w - 8.0).max(120.0);
+        let text = |text: String, font: FontId, color: Color32| p.layout(text, font, color, room);
+        let title = text("No tray icon".into(), font(14.0, 600), look.fg);
+        let mut rows = vec![text(hint.text, font(13.0, 400), look.sub)];
+        if let Some(command) = hint.command {
+            rows.push(text(command, FontId::monospace(12.0), look.fg));
+        }
+        if let Some(error) = hint.error {
+            let red = if look.dark { Color32::from_rgb(0xff, 0x8a, 0x85) } else { Color32::from_rgb(0xb3, 0x1d, 0x16) };
+            rows.push(text(error, font(13.0, 400), red));
+        }
+        let rows_h: f32 = rows.iter().map(|g| g.size().y + 4.0).sum();
+        let height = (14.0 + title.size().y + rows_h + 14.0).round().max(64.0);
+        let card = Rect::from_min_size(pos2(at.x, at.y + 16.0), vec2(width, height));
+        raised(&p, look, card, 18.0);
+
+        let mut y = card.min.y + 14.0;
+        p.circle_filled(pos2(card.min.x + 20.0, y + title.size().y / 2.0), 4.0, RED);
+        for galley in std::iter::once(title).chain(rows) {
+            let h = galley.size().y;
+            p.galley(pos2(card.min.x + 34.0, y), galley, Color32::WHITE);
+            y += h + 4.0;
+        }
+
+        let mut x = card.max.x - 6.0 - buttons_w;
+        let mut clicked = None;
+        for ((button, click), w) in buttons.into_iter().zip(widths) {
+            let r = Rect::from_min_size(pos2(x, card.center().y - 18.0), vec2(w, 36.0));
+            let resp = button.at(ui, look, r);
+            reveal(ui, &resp);
+            if resp.clicked() {
+                clicked = Some(click);
+            }
+            x += w + 8.0;
+        }
+        if let Some(click) = clicked {
+            let ctx = ui.ctx().clone();
+            self.ext_click(&ctx, click);
+        }
+        card.max.y
     }
 }
 

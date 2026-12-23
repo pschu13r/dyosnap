@@ -346,14 +346,11 @@ impl eframe::App for DyoSnap {
         self.handle_prefs_out(&ctx, out);
 
         let editor = self.ed.is_some();
-        // macOS: the start page is the whole window, without the older bars. Linux keeps the
-        // older start page.
-        let home = cfg!(target_os = "macos") && self.ed.is_none() && self.video.is_none();
         let video = self.video.is_some();
         // egui tells the window when this changes, which restyles the title bar GNOME's
         // windows get from winit.
         #[cfg(target_os = "linux")]
-        ctx.set_theme(window_theme(editor));
+        ctx.set_theme(self.window_theme());
         let mut title_double_click = false;
         if editor {
             let look = self.begin_editor_style(ui, widgets::system_dark(&ctx));
@@ -362,16 +359,6 @@ impl eframe::App for DyoSnap {
                 action = out.action.or(action);
                 title_double_click = out.title_double_click;
             });
-        } else if home {
-            // Not into a window that has just been put away: a second safeguard behind
-            // `take_off_screen`.
-            #[cfg(target_os = "macos")]
-            let put_away = std::mem::take(&mut self.put_away);
-            #[cfg(not(target_os = "macos"))]
-            let put_away = false;
-            if !put_away {
-                egui::CentralPanel::no_frame().show(ui, |ui| action = self.home(ui).or(action));
-            }
         } else if video {
             // Dark whatever the system says.
             let look = widgets::begin_style(ui, true);
@@ -382,16 +369,21 @@ impl eframe::App for DyoSnap {
             });
             widgets::end_style(&ctx);
         } else {
-            // Unreachable on macOS: one of the views above is always the one.
-            #[cfg(target_os = "linux")]
-            self.linux_window(ui, &mut action);
+            // The start page. Not into a window that has just been put away: a second
+            // safeguard behind `take_off_screen`.
+            #[cfg(target_os = "macos")]
+            let put_away = std::mem::take(&mut self.put_away);
+            #[cfg(not(target_os = "macos"))]
+            let put_away = false;
+            if !put_away {
+                egui::CentralPanel::no_frame().show(ui, |ui| action = self.home(ui).or(action));
+            }
         }
 
         self.permission_prompt(&ctx);
 
-        // macOS: ⌘, opens Settings with the window in front, as it does in the menu-bar menu.
-        if cfg!(target_os = "macos")
-            && self.settings.settings_key().is_some()
+        // ⌘, (Linux: Ctrl+,) opens Settings with the window in front, as the menus say.
+        if self.settings.settings_key().is_some()
             && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Comma))
         {
             action = Some(Action::Settings);

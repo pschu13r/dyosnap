@@ -23,9 +23,6 @@
 //! - `menu`, `row`, `check_row`, `separator`: popup menus
 //! - `switch`: on or off
 
-// Linux does not compile the views that use the rest (see `home_view`, `prefs_view`).
-#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
-
 use super::vector_icons::Icons;
 use super::*;
 use egui::epaint::Shadow;
@@ -254,6 +251,7 @@ pub(crate) enum Tone {
     /// The main action.
     Blue,
     /// Recording.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Red,
 }
 
@@ -445,6 +443,7 @@ pub(crate) fn row(ui: &mut Ui, look: &Look, label: &str, key: &str) -> bool {
 }
 
 /// A `row` with a check mark at its right end while `checked`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn check_row(ui: &mut Ui, look: &Look, label: &str, checked: bool) -> bool {
     let (r, resp, fg, _) = menu_line(ui, look, label);
     if checked {
@@ -462,6 +461,7 @@ pub(crate) fn separator(ui: &mut Ui, look: &Look) {
 // ---------------------------------------------------------------- switch
 
 /// An on/off switch; the response is `changed` when it was flipped.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn switch(ui: &mut Ui, look: &Look, on: &mut bool) -> Response {
     let (r, mut resp) = ui.allocate_exact_size(vec2(38.0, 22.0), Sense::click());
     if resp.clicked() {
