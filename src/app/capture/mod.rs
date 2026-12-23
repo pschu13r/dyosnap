@@ -10,6 +10,8 @@ mod overlay;
 mod rec_session;
 mod select;
 
+#[cfg(target_os = "macos")]
+pub(super) use overlay::dismiss_overlays;
 pub(super) use rec_session::*;
 pub(super) use select::*;
 

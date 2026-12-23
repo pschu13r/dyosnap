@@ -432,6 +432,11 @@ impl eframe::App for DyoSnap {
         if editor {
             self.end_editor_style(&ctx);
         }
+        // The selection ended (or never ran): eframe closes its windows after this frame.
+        #[cfg(target_os = "macos")]
+        if self.select.is_none() {
+            capture::dismiss_overlays();
+        }
         // Again after this frame's changes, so the window has its shape before it shows.
         #[cfg(target_os = "macos")]
         {

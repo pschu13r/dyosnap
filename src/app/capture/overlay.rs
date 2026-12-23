@@ -120,6 +120,12 @@ fn draw_loupe(painter: &egui::Painter, full: Rect, origin: Pos2, tex: &TextureHa
     painter.galley(irect.min + vec2(8.0, 4.0), galley, Color32::WHITE);
 }
 
+/// macOS: takes the overlay windows off the screen, all at once (see `platform::dismiss_overlays`).
+#[cfg(target_os = "macos")]
+pub(in crate::app) fn dismiss_overlays() {
+    platform::dismiss_overlays(OVERLAY_TITLE);
+}
+
 impl DyoSnap {
     /// `root`: on Linux the main window is the window of one screen (full screen, where the
     /// compositor opened it); every other screen gets one more full-screen window on its monitor.

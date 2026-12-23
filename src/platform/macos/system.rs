@@ -396,6 +396,40 @@ pub fn set_overlay_srgb(title: &str) {
     }
 }
 
+/// Takes all windows whose title starts with `title` off the screen at once and without an
+/// animation, before they are closed. The closing alone is not enough: eframe drops a
+/// window's graphics surface first, and until the window is gone it shows its plain
+/// background, a flash over the whole screen. Only for windows that are closed right after.
+pub fn dismiss_overlays(title: &str) {
+    // NSWindowAnimationBehaviorNone
+    const NO_ANIMATION: isize = 2;
+    let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    unsafe {
+        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
+        let n: usize = msg_send![&*windows, count];
+        for i in 0..n {
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
+            let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
+            if s.is_null() || !std::ffi::CStr::from_ptr(s).to_string_lossy().starts_with(title) {
+                continue;
+            }
+            let visible: Bool = msg_send![&*w, isVisible];
+            if !visible.as_bool() {
+                continue;
+            }
+            let _: () = msg_send![&*w, setAnimationBehavior: NO_ANIMATION];
+            let _: () = msg_send![&*w, setAlphaValue: 0.0_f64];
+            let _: () = msg_send![&*w, orderOut: None::<&AnyObject>];
+        }
+        // Now, not at the end of this turn of the event loop: the surfaces go before that.
+        if let Some(cls) = AnyClass::get(c"CATransaction") {
+            let _: () = msg_send![cls, flush];
+        }
+    }
+}
+
 /// Makes the windows with exactly this title invisible (`false`) or visible (`true`): the area
 /// overlay opens before its picture is there and must show the live screen until then. With
 /// several overlays, each has its own title, so one without a picture does not hide the others. Windows that
