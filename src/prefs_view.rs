@@ -14,7 +14,7 @@ use egui::{
 };
 use std::sync::Arc;
 
-pub(super) const WIN_W: f32 = 560.0;
+pub(super) const WIN_W: f32 = 480.0;
 /// The title, then the tabs, then the gap above the body.
 const HEADER_H: f32 = TITLE_H + TABS_H + 16.0;
 const TITLE_H: f32 = 48.0;
@@ -31,6 +31,8 @@ const HAIR: f32 = 0.5;
 /// Height of buttons, popup buttons and keycaps.
 const BUTTON_H: f32 = 26.0;
 const SLIDER_W: f32 = 170.0;
+/// The longest text a popup button shows, so that a long editor name stays clear of its label.
+const POPUP_TEXT_W: f32 = 200.0;
 /// The scroll bar ends this far above the window's bottom, clear of its round corner.
 const BAR_END: f32 = 14.0;
 
@@ -308,7 +310,7 @@ impl Page {
     /// `right`. Returns the item chosen. Returns the button's left edge too.
     fn popup(&self, ui: &mut Ui, id: &str, right: Pos2, current: &str, items: &[(&str, bool)]) -> (Option<usize>, f32) {
         let id = Id::new(("prefs_popup", id));
-        let text = self.line(ui.painter(), current, self.font(13.0, 400), self.c.fg, 260.0);
+        let text = self.line(ui.painter(), current, self.font(13.0, 400), self.c.fg, POPUP_TEXT_W);
         let w = text.size().x.ceil() + 12.0 + 7.0 + 10.0 + 12.0;
         let r = Rect::from_min_size(pos2(right.x - w, right.y - BUTTON_H / 2.0), vec2(w, BUTTON_H));
         let resp = ui.interact(r, id, Sense::click());
