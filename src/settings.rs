@@ -58,6 +58,7 @@ impl Hotkey {
     }
 
     /// Shown like the original: "⌘+⌥+6". On Linux: "Ctrl+Alt+6".
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub fn label(&self) -> String {
         if cfg!(target_os = "linux") {
             return self.linux_text();

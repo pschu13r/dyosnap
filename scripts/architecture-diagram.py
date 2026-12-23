@@ -65,7 +65,7 @@ box(80, 220, 580, 125, "Main window & control", "Component: egui · app/ (mod, f
      "global shortcuts, runs the screenshot and recording flow.",
      "Linux: app/linux.rs keeps the state while the window is gone."])
 box(760, 220, 300, 125, "Settings window", "Component: egui · prefs.rs, about.rs",
-    ["Own window with General,", "Advanced, Hotkeys and About tabs."])
+    ["Own window with General,", "Screenshots, Video and About tabs.", "macOS look: prefs_view.rs."])
 box(1160, 220, 300, 125, "Settings", "Component: serde_json · settings.rs",
     ["User settings in a small JSON file,", "read by almost every component."])
 line([(660, 282), (758, 282)], "opens", 709, 272)
@@ -114,7 +114,7 @@ mac = ["Tray & shortcuts: tray-icon, global-hotkey",
        "Area picker: in-process picture with ScreenCaptureKit",
        "Clipboard: NSPasteboard (objc2)",
        "Screens, mouse position: CoreGraphics",
-       "Editor window: title bar, aspect-keeping resize (NSWindow)",
+       "Editor and settings windows: title bar, resize (NSWindow)",
        "Recording: ffmpeg with AVFoundation, else screencapture -v",
        "Notifications: UserNotifications · Open files: open",
        "Permissions: reads the Privacy & Security state, no prompt"]
