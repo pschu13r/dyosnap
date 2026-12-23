@@ -113,8 +113,8 @@ fn load_thumb(path: &Path, ffmpeg: Option<&Path>) -> Option<ColorImage> {
 }
 
 impl DyoSnap {
-    /// macOS: the start page's title bar, or the normal one for a video. While a picture is
-    /// open the editor owns the window (see `sync_editor_window`).
+    /// macOS: the start page's title bar. While a picture or video is open the editor owns
+    /// the window (see `sync_editor_window`).
     pub(super) fn sync_home_window(&mut self, frame: &eframe::Frame) {
         use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
         if self.home_ui.window.is_none()
@@ -123,15 +123,11 @@ impl DyoSnap {
             // SAFETY: winit's view of the main window, on the main thread.
             self.home_ui.window = unsafe { platform::HomeWindow::new(h.ns_view) };
         }
-        if self.ed.is_some() {
-            return;
-        }
-        if let Some(w) = &mut self.home_ui.window {
-            if self.video.is_some() {
-                w.restore();
-            } else {
-                w.apply(f64::from(HEADER_H));
-            }
+        if self.ed.is_none()
+            && self.video.is_none()
+            && let Some(w) = &mut self.home_ui.window
+        {
+            w.apply(f64::from(HEADER_H));
         }
     }
 
