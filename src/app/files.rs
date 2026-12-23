@@ -161,7 +161,11 @@ impl DyoSnap {
                 } else {
                     p.file_stem().and_then(|s| s.to_str()).unwrap_or("Picture").to_string()
                 };
-                let mut ed = Editor::new(img.to_rgba8(), name.clone(), self.unknown_ppp());
+                #[cfg(target_os = "macos")]
+                let ppp = super::picture_scale::file_scale(p).unwrap_or(self.unknown_ppp());
+                #[cfg(not(target_os = "macos"))]
+                let ppp = self.unknown_ppp();
+                let mut ed = Editor::new(img.to_rgba8(), name.clone(), ppp);
                 if p.starts_with(&self.settings.save_dir) {
                     ed.saved = Some(p.to_path_buf());
                     ed.saved_name = name;
@@ -202,8 +206,8 @@ impl DyoSnap {
         self.fit_window(vec2((sz.x + 60.0).max(900.0), (sz.y + 52.0 + 64.0 + 40.0).max(480.0)));
     }
 
-    /// The scale of a picture that does not say (from a file or the clipboard). macOS: one
-    /// pixel is one point, on every screen.
+    /// The scale of a picture that does not say. macOS: one pixel is one point, on every
+    /// screen (what a file or the clipboard says is read in `picture_scale`).
     pub(super) fn unknown_ppp(&self) -> f32 {
         if cfg!(target_os = "macos") { 1.0 } else { self.native_ppp }
     }

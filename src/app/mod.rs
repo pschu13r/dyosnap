@@ -38,6 +38,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 mod capture;
+#[cfg(target_os = "macos")]
+mod picture_scale;
 mod editor_style;
 mod editor_view;
 mod events;

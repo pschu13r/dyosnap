@@ -374,7 +374,11 @@ impl DyoSnap {
         if platform::clipboard_png_to_file(&tmp) {
             match image::open(&tmp) {
                 Ok(img) => {
-                    let ed = Editor::new(img.to_rgba8(), self.settings.make_name("Screenshot"), self.unknown_ppp());
+                    #[cfg(target_os = "macos")]
+                    let ppp = super::picture_scale::file_scale(&tmp).unwrap_or(self.unknown_ppp());
+                    #[cfg(not(target_os = "macos"))]
+                    let ppp = self.unknown_ppp();
+                    let ed = Editor::new(img.to_rgba8(), self.settings.make_name("Screenshot"), ppp);
                     self.set_editor(ctx, ed);
                     // It came from there.
                     self.note_clipboard(OnClipboard::Picture);

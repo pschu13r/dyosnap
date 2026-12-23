@@ -162,4 +162,42 @@ mod tests {
         assert!(!marker.exists());
         release(&pb);
     }
+
+    /// The resolution reaches the file that is read for the picture's scale, as PNG and
+    /// as TIFF.
+    #[test]
+    fn the_resolution_survives_the_pasteboard() {
+        let dir = tmp_dir();
+        let png = dir.join("retina.png");
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(4, 2).write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        let mut bytes = bytes.into_inner();
+        // A `pHYs` chunk of 144 dpi, with its checksum, behind IHDR.
+        bytes.splice(33..33, *b"\0\0\0\x09pHYs\0\0\x16\x25\0\0\x16\x25\x01CHECK");
+        let end = 33 + 17;
+        let crc = crc(&bytes[37..end]);
+        bytes.splice(end..end + 5, crc.to_be_bytes());
+        std::fs::write(&png, &bytes).unwrap();
+        for tiff in [false, true] {
+            let pb = NSPasteboard::pasteboardWithUniqueName();
+            assert!(write_items(&pb, Some(&png), tiff, None));
+            let out = dir.join(format!("retina-out-{tiff}.png"));
+            assert!(read_png(&pb, &out));
+            let back = std::fs::read(&out).unwrap();
+            let at = back.windows(4).position(|w| w == b"pHYs").expect("no resolution");
+            assert_eq!(back[at + 4..at + 13], [0, 0, 0x16, 0x25, 0, 0, 0x16, 0x25, 1], "tiff {tiff}");
+            release(&pb);
+        }
+    }
+
+    fn crc(data: &[u8]) -> u32 {
+        let mut crc = !0u32;
+        for &b in data {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = (crc >> 1) ^ (0xedb8_8320 * (crc & 1));
+            }
+        }
+        !crc
+    }
 }
