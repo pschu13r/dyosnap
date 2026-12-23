@@ -29,7 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-latest, ubuntu-24.04, ubuntu-24.04-arm]
+        # Intel: GitHub often has no free Apple silicon runner. DyoSnap has no code per processor.
+        runner: [macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -54,7 +55,15 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # The app is for Apple silicon only, so check that build; the Intel runner cannot run it.
+      - name: Clippy (Apple silicon)
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin
+          cargo clippy --locked --all-targets --target aarch64-apple-darwin -- -D warnings
+
       - name: Clippy
+        if: runner.os == 'Linux'
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Test
