@@ -379,6 +379,8 @@ impl DyoSnap {
                             ed.saved_name = name;
                         }
                         self.set_editor(ctx, ed);
+                        // A window capture has no area: then the mouse is on what was taken.
+                        self.open_on = area.or_else(|| platform::mouse_position().map(|m| Rect::from_min_size(m, Vec2::ZERO)));
                         self.note_clipboard(match (copied, self.settings.copy_image) {
                             (false, _) => OnClipboard::Nothing,
                             (true, true) => OnClipboard::Picture,

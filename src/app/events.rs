@@ -659,6 +659,7 @@ impl DyoSnap {
                     v.seek(ctx, 0.0);
                     self.fit_video_window(v.size);
                     self.ed = None;
+                    self.open_on = self.rec_from.map(|(area, _)| area);
                     self.video = Some(v);
                     if self.settings.autosave_movies {
                         let dir = self.settings.video_dir.clone();

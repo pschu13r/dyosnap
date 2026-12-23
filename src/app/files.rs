@@ -147,6 +147,7 @@ impl DyoSnap {
                 v.seek(ctx, 0.0);
                 self.fit_video_window(v.size);
                 self.ed = None;
+                self.open_on = None;
                 self.video = Some(v);
             } else {
                 platform::open_path(p);
@@ -214,6 +215,7 @@ impl DyoSnap {
         // It is not on the clipboard either, until `note_clipboard` says so.
         self.note_clipboard(OnClipboard::Nothing);
         self.ed_serial += 1;
+        self.open_on = None;
         if cfg!(target_os = "macos") {
             // The editor sizes the window itself (see `sync_editor_window`).
             self.pending_size = None;

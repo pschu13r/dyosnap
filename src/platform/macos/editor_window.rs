@@ -247,9 +247,10 @@ impl EditorWindow {
     }
 
     /// Call every frame. `open` is the picture in the editor: its number (a new one for
-    /// every picture opened), size in pixels and pixels per point. Cheap when nothing
-    /// changed.
-    pub fn sync(&mut self, open: Option<(u64, [u32; 2], f32)>) {
+    /// every picture opened), size in pixels and pixels per point. `on`: for a new capture
+    /// or recording, what was taken (global points); the window opens on that screen.
+    /// Cheap when nothing changed.
+    pub fn sync(&mut self, open: Option<(u64, [u32; 2], f32)>, on: Option<egui::Rect>) {
         let Some(window) = self.view.window() else { return };
         let Some((serial, px, ppp)) = open else {
             self.leave(&window);
@@ -265,7 +266,7 @@ impl EditorWindow {
         if changed || (self.unplaced && LEFT_FULL.take()) {
             // A new picture opens in the middle of the screen; a changed one keeps its place.
             let centre = entering || !changed || self.sized_for.0 != serial;
-            self.unplaced = !self.place(&window, natural_size(px, ppp).into(), centre);
+            self.unplaced = !self.place(&window, natural_size(px, ppp).into(), centre, on);
             LEFT_FULL.set(false);
             self.sized_for = (serial, px, ppp);
         }
@@ -314,10 +315,15 @@ impl EditorWindow {
 
     /// Sizes the window for a picture of `natural` points, unless the person made it full
     /// screen or zoomed it: then the picture is fitted into what they chose, and this
-    /// returns false.
-    fn place(&self, window: &NSWindow, natural: [f32; 2], on_screen_centre: bool) -> bool {
+    /// returns false. It goes to the screen of `on`, if that is still there, else it stays
+    /// on its own.
+    fn place(&self, window: &NSWindow, natural: [f32; 2], on_screen_centre: bool, on: Option<egui::Rect>) -> bool {
         let Some(mtm) = MainThreadMarker::new() else { return false };
-        let Some(screen) = window.screen().or_else(|| NSScreen::mainScreen(mtm)) else { return false };
+        let current = window.screen();
+        let target = on.and_then(|area| screen_of(mtm, area));
+        // A zoomed window moves all the same when the capture was on another screen.
+        let moves = target.as_ref().zip(current.as_ref()).is_some_and(|(t, c)| t.frame() != c.frame());
+        let Some(screen) = target.or(current).or_else(|| NSScreen::mainScreen(mtm)) else { return false };
         let area = screen.visibleFrame();
         let free = egui::vec2(area.size.width as f32, area.size.height as f32);
         let fit = if VIDEO.get() { video::window_for } else { window_for };
@@ -325,7 +331,7 @@ impl EditorWindow {
         let shape = ratio_to_keep(VIDEO.get(), flush, natural);
         SHAPE.set(shape.map(|ratio| Shape { window: std::ptr::from_ref(window) as usize, ratio }));
         GRAB.set(None);
-        if window.styleMask().contains(NSWindowStyleMask::FullScreen) || window.isZoomed() {
+        if window.styleMask().contains(NSWindowStyleMask::FullScreen) || (!moves && window.isZoomed()) {
             return false;
         }
         let (w, h) = (size.x as f64, size.y as f64);
@@ -362,6 +368,29 @@ impl EditorWindow {
             place_window_buttons(window, height, Some(origins));
         }
     }
+}
+
+/// The index of the screen that holds the middle of `area`; `None` if no screen does any
+/// more. Both in global points, the origin at the top left of the first screen.
+fn screen_for(screens: &[egui::Rect], area: egui::Rect) -> Option<usize> {
+    screens.iter().position(|s| s.contains(area.center()))
+}
+
+/// The screen `area` (see `screen_for`) is on.
+fn screen_of(mtm: MainThreadMarker, area: egui::Rect) -> Option<Retained<NSScreen>> {
+    let screens = NSScreen::screens(mtm).to_vec();
+    // AppKit counts upwards from the bottom of the first screen.
+    let first = screens.first()?.frame();
+    let top = first.origin.y + first.size.height;
+    let frames: Vec<egui::Rect> = screens
+        .iter()
+        .map(|s| {
+            let f = s.frame();
+            let min = egui::pos2(f.origin.x as f32, (top - f.origin.y - f.size.height) as f32);
+            egui::Rect::from_min_size(min, egui::vec2(f.size.width as f32, f.size.height as f32))
+        })
+        .collect();
+    screen_for(&frames, area).map(|i| screens[i].clone())
 }
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
@@ -436,6 +465,23 @@ mod tests {
     fn resized(width: f64, height: f64, grab: Grab, ratio: f64, room: NSSize) -> (f64, f64) {
         let s = keep_shape(NSSize::new(width, height), grab, ratio, room);
         (s.width, s.height)
+    }
+
+    #[test]
+    fn a_capture_opens_on_the_screen_of_its_middle() {
+        use egui::{Rect, pos2, vec2};
+        let at = |x, y, w, h| Rect::from_min_size(pos2(x, y), vec2(w, h));
+        // The main screen, one to its left and above it.
+        let screens = [at(0.0, 0.0, 1512.0, 982.0), at(-1920.0, -200.0, 1920.0, 1200.0)];
+        assert_eq!(screen_for(&screens, at(100.0, 100.0, 300.0, 200.0)), Some(0));
+        assert_eq!(screen_for(&screens, at(-1500.0, -150.0, 300.0, 200.0)), Some(1));
+        // Across both: where the middle is.
+        assert_eq!(screen_for(&screens, at(-100.0, 100.0, 400.0, 200.0)), Some(0));
+        assert_eq!(screen_for(&screens, at(-300.0, 100.0, 400.0, 200.0)), Some(1));
+        // A window capture gives only the mouse's place.
+        assert_eq!(screen_for(&screens, at(-10.0, 10.0, 0.0, 0.0)), Some(1));
+        // The left screen is gone.
+        assert_eq!(screen_for(&screens[..1], at(-1500.0, 100.0, 300.0, 200.0)), None);
     }
 
     #[test]

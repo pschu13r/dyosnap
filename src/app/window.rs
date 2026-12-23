@@ -76,7 +76,7 @@ impl DyoSnap {
                 Some(v) => Some(v.window_shape()),
                 None => self.ed.as_ref().map(|e| (self.ed_serial, [e.doc.base.width(), e.doc.base.height()], e.ppp)),
             };
-            w.sync(open);
+            w.sync(open, self.open_on.take());
         }
         // After the editor, which gives the window back as it found it.
         self.sync_home_window(frame);

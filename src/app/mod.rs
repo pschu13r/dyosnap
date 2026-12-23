@@ -170,6 +170,10 @@ pub struct DyoSnap {
     rec_started_name: String,
     /// The area of that recording (global points) and the scale of its screen.
     rec_from: Option<(Rect, f32)>,
+    /// A new capture or recording whose window has not been placed yet: what was taken
+    /// (global points). The window opens on that screen (see `sync_editor_window`).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    open_on: Option<Rect>,
     video_saving: Option<Receiver<Result<PathBuf, String>>>,
     copy_after_save: bool,
     /// The video whose editor closes when its export is done (Save or Copy was clicked).
@@ -272,6 +276,7 @@ impl DyoSnap {
             finishing: None,
             rec_started_name: String::new(),
             rec_from: None,
+            open_on: None,
             video_saving: None,
             copy_after_save: false,
             close_video_after_save: None,
