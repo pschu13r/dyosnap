@@ -407,7 +407,8 @@ impl DyoSnap {
                 }
             }
             separator(ui, look);
-            if row(ui, look, "Settings…", "") {
+            let key = self.settings.settings_key().map(|k| k.short()).unwrap_or_default();
+            if row(ui, look, "Settings…", &key) {
                 *action = Some(Action::Settings);
             }
             separator(ui, look);

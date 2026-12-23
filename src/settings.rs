@@ -544,6 +544,16 @@ impl Settings {
         }
     }
 
+    /// macOS: the key that opens Settings, ⌘, unless it was recorded for a global shortcut.
+    pub fn settings_key(&self) -> Option<Hotkey> {
+        let key = Hotkey::new(true, false, "Comma");
+        let folders = self.extra_dirs.iter().map(|d| folder_action(d.id));
+        let mut ids =
+            HOTKEY_ACTIONS.iter().chain(VIDEO_HOTKEY_ACTIONS.iter()).map(|(id, _)| id.to_string()).chain(folders);
+        let taken = self.hotkeys && ids.any(|id| self.hotkey(&id).as_ref() == Some(&key));
+        (!taken).then_some(key)
+    }
+
     pub fn hotkey_short(&self, id: &str) -> String {
         if !self.hotkeys {
             return String::new();
@@ -719,6 +729,17 @@ mod tests {
         }
         assert_eq!(s.extra_dirs.len(), MAX_EXTRA_DIRS);
         assert!(!s.add_extra_dir("/one-too-many".into()));
+    }
+
+    #[test]
+    fn a_recorded_shortcut_takes_the_settings_key() {
+        let comma = Hotkey::new(true, false, "Comma");
+        let mut st = Settings::default();
+        assert_eq!(st.settings_key(), Some(comma.clone()));
+        st.keys.insert("area".into(), Some(comma.clone()));
+        assert_eq!(st.settings_key(), None);
+        st.hotkeys = false;
+        assert_eq!(st.settings_key(), Some(comma));
     }
 
     #[test]

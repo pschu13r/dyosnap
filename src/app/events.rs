@@ -112,7 +112,11 @@ pub(super) fn build_menu(recording: bool, st: &Settings) -> Vec<platform::MenuEn
         MenuEntry::Submenu { text: "Latest Snaps".into(), items: recent },
         item("folder", "Saved Snaps Folder"),
         MenuEntry::Separator,
-        if mac { command("settings", "Settings…", "Comma") } else { item("settings", "Preferences…") },
+        if mac {
+            MenuEntry::Item { id: "settings".into(), text: "Settings…".into(), enabled: true, key: st.settings_key() }
+        } else {
+            item("settings", "Preferences…")
+        },
         command("quit", "Quit", "KeyQ"),
     ]
 }

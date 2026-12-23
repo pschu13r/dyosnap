@@ -395,6 +395,14 @@ impl eframe::App for DyoSnap {
 
         self.permission_prompt(&ctx);
 
+        // macOS: ⌘, opens Settings with the window in front, as it does in the menu-bar menu.
+        if cfg!(target_os = "macos")
+            && self.settings.settings_key().is_some()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Comma))
+        {
+            action = Some(Action::Settings);
+        }
+
         // ⌘W closes the picture editor (or video) and puts the window away, like ⌘W in other Mac apps.
         if close_key {
             self.close_document(&ctx);
