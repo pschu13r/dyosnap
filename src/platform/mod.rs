@@ -26,8 +26,8 @@ compile_error!("DyoSnap runs on macOS and Linux. A port adds src/platform/<os>/ 
 /// what was allowed.
 pub const APP_ID: &str = "io.github.pschu13r.DyoSnap";
 
-/// The microphone permission (macOS; Linux never reads it).
-#[cfg_attr(target_os = "linux", allow(dead_code))]
+/// The microphone permission (macOS).
+#[cfg(target_os = "macos")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MicStatus {
     Allowed,
@@ -52,19 +52,6 @@ pub enum CaptureKind {
     Window,
     FullScreen,
     Timed(u32),
-}
-
-impl CaptureKind {
-    #[allow(dead_code)]
-    pub fn label(self) -> String {
-        match self {
-            CaptureKind::Area => "Capture Area".into(),
-            CaptureKind::Previous => "Capture Previous Area".into(),
-            CaptureKind::Window => "Capture Window".into(),
-            CaptureKind::FullScreen => "Capture Full Screen".into(),
-            CaptureKind::Timed(s) => format!("Timed Capture ({s} s)"),
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug)]

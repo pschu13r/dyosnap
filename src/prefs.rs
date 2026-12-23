@@ -130,7 +130,9 @@ pub struct Prefs {
     #[cfg(not(target_os = "macos"))]
     about_icon: Option<egui::TextureHandle>,
     /// macOS: the permissions as last read, and whether the window had the focus then.
+    #[cfg(target_os = "macos")]
     perms: Option<(bool, crate::platform::MicStatus)>,
+    #[cfg(target_os = "macos")]
     was_focused: bool,
 }
 
@@ -173,7 +175,9 @@ impl Default for Prefs {
             size_checks: 0,
             #[cfg(not(target_os = "macos"))]
             about_icon: None,
+            #[cfg(target_os = "macos")]
             perms: None,
+            #[cfg(target_os = "macos")]
             was_focused: false,
         }
     }
@@ -289,7 +293,10 @@ impl Prefs {
     pub fn close(&mut self, out: &mut PrefsOut) {
         self.open = false;
         self.sized_for = None;
-        self.perms = None;
+        #[cfg(target_os = "macos")]
+        {
+            self.perms = None;
+        }
         self.cancel_capture(out);
         out.changed = true;
     }
@@ -325,11 +332,14 @@ impl Prefs {
         let mut close = false;
         self.keep_in_front(ctx);
         // Back from System Settings: read the permissions again.
-        let focused = ctx.input(|i| i.viewport().focused) == Some(true);
-        if focused && !self.was_focused {
-            self.perms = None;
+        #[cfg(target_os = "macos")]
+        {
+            let focused = ctx.input(|i| i.viewport().focused) == Some(true);
+            if focused && !self.was_focused {
+                self.perms = None;
+            }
+            self.was_focused = focused;
         }
-        self.was_focused = focused;
         if self.sized_for != Some(self.tab) {
             self.sized_for = Some(self.tab);
             #[cfg(not(target_os = "macos"))]
@@ -529,10 +539,6 @@ impl Prefs {
             }
         });
         separator(ui);
-        if cfg!(target_os = "macos") {
-            self.permissions(ui);
-            separator(ui);
-        }
         ui.vertical_centered(|ui| {
             if ui.add(egui::Button::new("Reset all settings").min_size(vec2(190.0, 24.0))).clicked() {
                 *s = Settings::default();
@@ -542,45 +548,6 @@ impl Prefs {
             }
             ui.label(egui::RichText::new("ALL settings in the application will be reset").color(DIM));
         });
-    }
-
-    /// macOS: what DyoSnap may do, read from the system. The status is read again when
-    /// the window gets the focus back (the person comes from System Settings), not every frame.
-    #[cfg(not(target_os = "macos"))]
-    fn permissions(&mut self, ui: &mut Ui) {
-        use crate::platform::{MicStatus, Pane};
-        let (screen, mic) = *self
-            .perms
-            .get_or_insert_with(|| (crate::platform::screen_recording_allowed(), crate::platform::mic_status()));
-        ui.vertical_centered(|ui| ui.label(egui::RichText::new("Permissions").color(TEXT)));
-        let ok = Color32::from_rgb(90, 200, 120);
-        let bad = Color32::from_rgb(235, 170, 80);
-        let rows = [
-            ("Screen Recording:", Pane::ScreenRecording, screen, if screen { "Allowed" } else { "Not allowed" }),
-            (
-                "Microphone:",
-                Pane::Microphone,
-                mic == MicStatus::Allowed,
-                match mic {
-                    MicStatus::Allowed => "Allowed",
-                    MicStatus::Denied => "Not allowed",
-                    MicStatus::NotAsked => "Not asked yet",
-                },
-            ),
-        ];
-        for (label, pane, allowed, text) in rows {
-            row(ui, label, |ui| {
-                ui.allocate_ui_with_layout(vec2(CTRL_W, ROW_H), Layout::right_to_left(Align::Center), |ui| {
-                    ui.set_width(CTRL_W);
-                    if ui.button("Open System Settings").clicked() {
-                        crate::platform::open_privacy(pane);
-                    }
-                    ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                        ui.label(egui::RichText::new(text).color(if allowed { ok } else { bad }));
-                    });
-                });
-            });
-        }
     }
 
     // ------------------------------------------------------------ Screenshots

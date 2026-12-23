@@ -57,27 +57,10 @@ impl Hotkey {
         Self { shift: true, super_key: true, ..Self::new(false, false, code) }
     }
 
-    /// Shown like the original: "⌘+⌥+6". On Linux: "Ctrl+Alt+6".
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    /// The shortcut as the Linux settings window shows it (macOS draws keycaps instead).
+    #[cfg(not(target_os = "macos"))]
     pub fn label(&self) -> String {
-        if cfg!(target_os = "linux") {
-            return self.linux_text();
-        }
-        let mut parts: Vec<String> = Vec::new();
-        if self.ctrl {
-            parts.push("⌃".into());
-        }
-        if self.cmd {
-            parts.push("⌘".into());
-        }
-        if self.alt {
-            parts.push("⌥".into());
-        }
-        if self.shift {
-            parts.push("⇧".into());
-        }
-        parts.push(key_symbol(&self.code));
-        parts.join("+")
+        self.linux_text()
     }
 
     /// Linux style: "Super+Shift+C", "Ctrl+Alt+Shift+6" (`cmd` is Ctrl there).

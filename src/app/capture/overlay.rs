@@ -527,11 +527,7 @@ impl DyoSnap {
                         *settings_open = !*settings_open;
                     }
                     // Linux: the area stays on its screen.
-                    let hint = if cfg!(target_os = "linux") {
-                        "Drag to move or resize"
-                    } else {
-                        "Drag to move or resize — also onto another screen"
-                    };
+                    let hint = "Drag to move or resize";
                     let galley = painter.layout_no_wrap(hint.into(), FontId::proportional(13.0), Color32::WHITE);
                     let hr = Rect::from_center_size(pos2(c.x, rec_rect.min.y - 20.0), galley.size() + vec2(16.0, 8.0));
                     painter.rect_filled(hr, 6.0, Color32::from_black_alpha(170));
@@ -593,10 +589,6 @@ impl DyoSnap {
                         draw_loupe(&painter, full, origin, t, img.size, px, grid.scale, &info);
                     }
                 }
-                // macOS: the other screens' lines go when the mouse leaves; nothing else
-                // wakes a window the mouse is not on.
-                #[cfg(target_os = "macos")]
-                ctx.request_repaint_after(Duration::from_millis(16));
                 let (enter, esc) = ctx.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
                 if esc || ctx.input(|i| i.viewport().close_requested()) {
                     out = SelectOut::Cancel;

@@ -23,8 +23,8 @@
 //! - `menu`, `row`, `check_row`, `separator`: popup menus
 //! - `switch`: on or off
 
-// Not every window uses every part, and the windows move over one by one.
-#![allow(dead_code)]
+// Linux does not compile the views that use the rest (see `home_view`, `prefs_view`).
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
 
 use super::vector_icons::Icons;
 use super::*;
@@ -32,7 +32,6 @@ use egui::epaint::Shadow;
 use egui::{Popup, PopupCloseBehavior, Response};
 use std::sync::PoisonError;
 
-#[allow(unused_imports)]
 pub(crate) use super::editor_style::{ACCENT, Look, family, font};
 pub(crate) use super::vector_icons::Glyph;
 
@@ -259,15 +258,13 @@ pub(crate) enum Tone {
 }
 
 /// A button 36 points high with a text, an icon or both, and if wanted a dim hint behind the
-/// text (a shortcut). `Button::new("Stop").tone(Tone::Red).width(96.0).show(ui, &look)`.
+/// text (a shortcut). `Button::new("Stop").tone(Tone::Red).at(ui, &look, r)`.
 #[must_use = "call show or at"]
 pub(crate) struct Button<'a> {
     label: &'a str,
     tone: Tone,
     icon: Option<&'a Glyph>,
     hint: Option<&'a str>,
-    weight: Option<u16>,
-    width: Option<f32>,
     padding: f32,
     enabled: bool,
     id: Option<Id>,
@@ -279,7 +276,7 @@ impl<'a> Button<'a> {
     const HINT_GAP: f32 = 10.0;
 
     pub fn new(label: &'a str) -> Self {
-        Self { label, tone: Tone::Neutral, icon: None, hint: None, weight: None, width: None, padding: 16.0, enabled: true, id: None }
+        Self { label, tone: Tone::Neutral, icon: None, hint: None, padding: 16.0, enabled: true, id: None }
     }
 
     pub fn tone(mut self, tone: Tone) -> Self {
@@ -294,19 +291,6 @@ impl<'a> Button<'a> {
 
     pub fn hint(mut self, hint: &'a str) -> Self {
         self.hint = Some(hint);
-        self
-    }
-
-    /// The text's weight, one of those of `family`. Without it: 600 on `Soft`, `Blue` and
-    /// `Red`, else 510.
-    pub fn weight(mut self, weight: u16) -> Self {
-        self.weight = Some(weight);
-        self
-    }
-
-    /// A fixed width; without it the content and the padding.
-    pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
         self
     }
 
@@ -329,7 +313,7 @@ impl<'a> Button<'a> {
 
     fn font(&self) -> FontId {
         let strong = matches!(self.tone, Tone::Soft | Tone::Blue | Tone::Red);
-        font(13.0, self.weight.unwrap_or(if strong { 600 } else { 510 }))
+        font(13.0, if strong { 600 } else { 510 })
     }
 
     fn content_width(&self, p: &egui::Painter) -> f32 {
@@ -341,17 +325,16 @@ impl<'a> Button<'a> {
 
     /// The size `show` takes; an icon alone makes a round button.
     pub fn size(&self, ui: &Ui) -> Vec2 {
-        let width = self.width.unwrap_or_else(|| {
-            if self.label.is_empty() && self.hint.is_none() {
-                Self::HEIGHT
-            } else {
-                (self.content_width(ui.painter()) + 2.0 * self.padding).round()
-            }
-        });
+        let width = if self.label.is_empty() && self.hint.is_none() {
+            Self::HEIGHT
+        } else {
+            (self.content_width(ui.painter()) + 2.0 * self.padding).round()
+        };
         vec2(width, Self::HEIGHT)
     }
 
     /// Lays the button out as the next widget of `ui`.
+    #[cfg(test)]
     pub fn show(mut self, ui: &mut Ui, look: &Look) -> Response {
         let (auto, r) = ui.allocate_space(self.size(ui));
         self.id.get_or_insert(auto);

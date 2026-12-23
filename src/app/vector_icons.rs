@@ -30,7 +30,7 @@ impl Glyph {
     }
 
     /// The same icon in another size on screen; the line grows with it.
-    #[allow(dead_code)]
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub const fn sized(self, size: f32) -> Self {
         Self { size, ..self }
     }
