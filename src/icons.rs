@@ -1,4 +1,4 @@
-//! Linux: the icons of Settings and the capture overlay, drawn with simple shapes (no image
+//! Linux: the icons of Settings, drawn with simple shapes (no image
 //! files needed).
 
 use egui::{Color32, Painter, Rect, Shape, Stroke, pos2, vec2};
@@ -6,7 +6,6 @@ use egui::{Color32, Painter, Rect, Shape, Stroke, pos2, vec2};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Icon {
     CameraPlus,
-    Resize,
     Folder,
     Gear,
     Video,
@@ -28,19 +27,6 @@ pub fn draw(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             p.circle_filled(at(8.0, 11.2), 2.0 * u, color);
             p.line_segment([at(15.5, 11.0), at(19.5, 11.0)], st);
             p.line_segment([at(17.5, 9.0), at(17.5, 13.0)], st);
-        }
-        Icon::Resize => {
-            p.line_segment([at(5.0, 15.0), at(15.0, 5.0)], st);
-            p.add(Shape::convex_polygon(
-                vec![at(17.0, 3.0), at(10.5, 4.0), at(16.0, 9.5)],
-                color,
-                Stroke::NONE,
-            ));
-            p.add(Shape::convex_polygon(
-                vec![at(3.0, 17.0), at(4.0, 10.5), at(9.5, 16.0)],
-                color,
-                Stroke::NONE,
-            ));
         }
         Icon::Folder => {
             p.rect_filled(Rect::from_min_max(at(2.5, 5.0), at(9.0, 8.0)), 1.5 * u, color);

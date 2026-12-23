@@ -4,8 +4,7 @@
 use super::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-#[cfg(target_os = "linux")]
-mod linux_overlay;
+mod look;
 #[cfg(target_os = "macos")]
 pub(super) mod mac;
 mod overlay;

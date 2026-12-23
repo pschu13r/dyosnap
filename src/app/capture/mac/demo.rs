@@ -6,6 +6,7 @@
 //! LS_CAPTURE_DEMO_AREA: the area as "x,y,w,h".
 //! Run it with `--no-focus`.
 
+use super::super::look::{Overlay, overlay};
 use super::*;
 
 /// The size of the design's screen.
@@ -119,6 +120,8 @@ pub(in crate::app) fn demo(app: &mut DyoSnap, ui: &mut Ui) -> bool {
                 save: false,
                 drag: shot.then_some(SelDrag::New(from)),
                 shot,
+                windows: false,
+                window: None,
                 bounds: full,
                 offset: Vec2::ZERO,
                 scale: 1.0,

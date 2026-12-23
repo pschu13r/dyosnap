@@ -1,14 +1,17 @@
 //! The panel in the middle of the area before a recording: "Record", what will be recorded,
-//! and behind that the options, with the same choices as `video_options`.
+//! and behind that the options.
 
 use super::*;
 use crate::app::widgets::{self, Button, Glyph, Look, Tone, font};
 
-const WIDTH: f32 = 288.0;
+/// Wide enough that what the options button says is not cut off.
+const WIDTH: f32 = 336.0;
 /// The line with the two buttons; also the panel's height while the options are closed.
 const ROW_H: f32 = 52.0;
-/// What the options add below it, and the note shown without ffmpeg.
-const OPTIONS_H: f32 = 194.0;
+/// Wayland tells no app about clicks in other apps' windows: Linux has no switch for them.
+const CLICKS: bool = !cfg!(target_os = "linux");
+/// What the options add below it, and the note under them (see `note`).
+const OPTIONS_H: f32 = if CLICKS { 194.0 } else { 160.0 };
 const NOTE_H: f32 = 34.0;
 const RADIUS: f32 = 26.0;
 /// How far from a handle of the area a drag still takes it (see `edges_near`).
@@ -36,11 +39,23 @@ pub(super) struct Panel<'a> {
     pub save: bool,
 }
 
+/// What is said under the options, if anything.
+fn note(has_ff: bool) -> Option<&'static str> {
+    if !has_ff {
+        return Some("Install ffmpeg for frame rate, quality, pause and trimming.");
+    }
+    // Linux: the system's ffmpeg may lack the usual encoder.
+    #[cfg(target_os = "linux")]
+    return crate::platform::encoder_note();
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
 pub(super) fn height(open: bool, has_ff: bool) -> f32 {
-    match (open, has_ff) {
+    match (open, note(has_ff)) {
         (false, _) => ROW_H,
-        (true, true) => ROW_H + OPTIONS_H,
-        (true, false) => ROW_H + OPTIONS_H + NOTE_H,
+        (true, None) => ROW_H + OPTIONS_H,
+        (true, Some(_)) => ROW_H + OPTIONS_H + NOTE_H,
     }
 }
 
@@ -173,7 +188,8 @@ fn rows(ui: &mut Ui, look: &Look, si: usize, panel: Rect, s: &mut Settings, devi
 
     line(y);
     y += 5.0;
-    for (text, on) in [("Capture mouse cursor", &mut s.capture_cursor), ("Capture mouse clicks", &mut s.capture_clicks)] {
+    let switches = [("Capture mouse cursor", &mut s.capture_cursor), ("Capture mouse clicks", &mut s.capture_clicks)];
+    for (text, on) in switches.into_iter().take(if CLICKS { 2 } else { 1 }) {
         name(y, text);
         let at = Rect::from_min_size(pos2(right - 38.0, y + 6.0), vec2(38.0, 22.0));
         let builder = egui::UiBuilder::new().id_salt(("rec_switch", si, text)).max_rect(at);
@@ -181,8 +197,7 @@ fn rows(ui: &mut Ui, look: &Look, si: usize, panel: Rect, s: &mut Settings, devi
         y += 34.0;
     }
 
-    if !has_ff {
-        let note = "Install ffmpeg for frame rate, quality, pause and trimming.";
+    if let Some(note) = note(has_ff) {
         let galley = painter.layout(note.into(), font(11.0, 400), look.dim, right - left);
         painter.galley(pos2(left, y + 2.0), galley, look.dim);
     }
@@ -260,11 +275,40 @@ mod tests {
     }
 
     #[test]
+    fn the_summary_is_not_cut_off() {
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        crate::app::editor_style::add_fonts(&mut fonts);
+        ctx.set_fonts(fonts);
+        let devices = Arc::new(Mutex::new(None));
+        for fps in [10, 15, 24, 30, 60] {
+            for quality in [Quality::High, Quality::Medium, Quality::Low] {
+                for audio in [None, Some("Default"), Some("Microphone"), Some("System audio")] {
+                    let mut settings = Settings { fps, quality, audio: audio.map(String::from), ..Settings::default() };
+                    let mut open = false;
+                    let output = ctx.run_ui(Default::default(), |ui| {
+                        let look = widgets::begin_style(ui, true);
+                        let rect = Rect::from_min_size(pos2(100.0, 100.0), vec2(WIDTH, ROW_H));
+                        let panel = Panel { si: 0, rect, open: &mut open, settings: &mut settings, devices: &devices, has_ff: true, save: false };
+                        show(ui, &look, panel);
+                        widgets::end_style(ui.ctx());
+                    });
+                    let quality = quality.short_label().split(' ').next().unwrap_or_default();
+                    let summary = format!("{fps} fps · {quality} · {}", audio.unwrap_or("No audio"));
+                    let whole = output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == summary));
+                    output.drop_without_applying_deltas();
+                    assert!(whole, "{summary}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_panel_leaves_the_handles_of_a_small_area_free() {
         let full = Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0));
         let area = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(pos2(x, y), vec2(w, h));
         // Wide and high enough: it stays over the area.
-        assert_eq!(side(area(500.0, 300.0, 304.0, 68.0), full), Side::Over);
+        assert_eq!(side(area(500.0, 300.0, WIDTH + 16.0, 68.0), full), Side::Over);
         // Too low or too narrow: below.
         for a in [area(500.0, 300.0, 600.0, 60.0), area(500.0, 300.0, 300.0, 300.0), area(500.0, 300.0, 40.0, 40.0)] {
             for h in [height(false, true), height(true, true)] {
