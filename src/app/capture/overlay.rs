@@ -229,6 +229,9 @@ impl DyoSnap {
                     *focus = Some(scr.bounds.min);
                     ctx.send_viewport_cmd(ViewportCommand::Focus);
                 }
+                // The picture is sRGB and must look as the screen does (see `set_overlay_srgb`).
+                #[cfg(target_os = "macos")]
+                platform::set_overlay_srgb(&title);
                 // macOS: the window opens while the picture is still being taken. It draws nothing
                 // until then (the live screen shows through, no gray flash), the mouse does
                 // nothing, and Esc cancels.

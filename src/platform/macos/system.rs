@@ -369,6 +369,33 @@ pub fn raise_recbar(title: &str) {
     }
 }
 
+/// Says that what the windows with exactly this title draw is sRGB, so macOS converts it for
+/// the screen. Untagged, the values go to the screen as they are: the frozen picture of the
+/// area overlay then has other colours than the live screen (stronger ones on a P3 display),
+/// and they jump when the overlay opens or goes. Changed only once, so it can run every frame.
+pub fn set_overlay_srgb(title: &str) {
+    let (Some(app_cls), Some(space_cls)) = (AnyClass::get(c"NSApplication"), AnyClass::get(c"NSColorSpace")) else { return };
+    unsafe {
+        let Some(app): Option<Retained<AnyObject>> = msg_send![app_cls, sharedApplication] else { return };
+        let Some(srgb): Option<Retained<AnyObject>> = msg_send![space_cls, sRGBColorSpace] else { return };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
+        let n: usize = msg_send![&*windows, count];
+        for i in 0..n {
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
+            let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
+            if s.is_null() || std::ffi::CStr::from_ptr(s).to_string_lossy() != title {
+                continue;
+            }
+            let now: Option<Retained<AnyObject>> = msg_send![&*w, colorSpace];
+            let same: bool = now.is_some_and(|now| msg_send![&*now, isEqual: &*srgb]);
+            if !same {
+                let _: () = msg_send![&*w, setColorSpace: &*srgb];
+            }
+        }
+    }
+}
+
 /// Makes the windows with exactly this title invisible (`false`) or visible (`true`): the area
 /// overlay opens before its picture is there and must show the live screen until then. With
 /// several overlays, each has its own title, so one without a picture does not hide the others. Windows that
