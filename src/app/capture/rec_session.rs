@@ -29,12 +29,12 @@ pub(in crate::app) struct RecState {
     /// The screen being recorded (global points).
     pub(in crate::app) screen: Rect,
     pub(in crate::app) last_secs: u64,
-    /// The control bar (macOS; see `recbar`): where it was placed (the builder's position
-    /// changes only when the bar is collapsed or expanded, else it would fight a drag),
-    /// where it is now, and whether it is collapsed (on macOS it starts so).
+    /// macOS: where the control bar (see `recbar`) was placed (the builder's position changes
+    /// only when the bar grows, else it would fight a drag), and where it is now.
+    #[cfg(target_os = "macos")]
     pub(in crate::app) bar_pos: Option<Pos2>,
+    #[cfg(target_os = "macos")]
     pub(in crate::app) bar_seen: Option<Rect>,
-    pub(in crate::app) bar_collapsed: bool,
     /// macOS: how long the time in the bar is, which its width follows.
     #[cfg(target_os = "macos")]
     pub(in crate::app) bar_chars: usize,
@@ -45,28 +45,6 @@ pub(in crate::app) struct RecState {
     /// Dropped with the recording, which removes it.
     #[cfg(target_os = "linux")]
     pub(in crate::app) frame: Option<crate::platform::RecFrame>,
-}
-
-impl RecState {
-    /// Collapses or expands the bar where it is now. The builder gets the new place, so the
-    /// window follows.
-    fn set_bar_collapsed(&mut self, collapsed: bool, can_pause: bool) {
-        let size = self.bar_size(collapsed, can_pause);
-        let from = self.bar_seen.or(self.bar_pos.map(|p| Rect::from_min_size(p, self.bar_size(self.bar_collapsed, can_pause))));
-        if let Some(from) = from {
-            let at = recbar::resized(from, size, self.screen);
-            self.bar_pos = Some(at.min);
-            self.bar_seen = Some(at);
-        }
-        self.bar_collapsed = collapsed;
-    }
-
-    fn bar_size(&self, collapsed: bool, can_pause: bool) -> Vec2 {
-        #[cfg(target_os = "macos")]
-        return recbar::size_for(collapsed, can_pause, self.bar_chars);
-        #[cfg(not(target_os = "macos"))]
-        recbar::size(collapsed, can_pause)
-    }
 }
 
 impl DyoSnap {
@@ -130,9 +108,10 @@ impl DyoSnap {
                     rect,
                     screen: screen_bounds,
                     last_secs: u64::MAX,
+                    #[cfg(target_os = "macos")]
                     bar_pos: None,
+                    #[cfg(target_os = "macos")]
                     bar_seen: None,
-                    bar_collapsed: cfg!(target_os = "macos"),
                     #[cfg(target_os = "macos")]
                     bar_chars: 5,
                     #[cfg(target_os = "macos")]
@@ -155,8 +134,6 @@ impl DyoSnap {
         let rect = r.rect;
         let screen = r.screen;
         let paused = r.rec.is_paused();
-        let can_pause = r.rec.can_pause();
-        let elapsed = record::format_elapsed(r.rec.elapsed());
         let full_screen = recbar::is_full_screen(rect, screen);
 
         // Red frame around the area: four thin solid bars just outside it, so nothing covers
@@ -193,137 +170,65 @@ impl DyoSnap {
             }
         }
 
-        // Small control bar below the area (or at the bottom right for a full-screen
-        // recording). It moves by dragging its left part and collapses to a pill.
+        // The control bar is the Mac's; Linux has a layer surface (see platform::RecFrame).
+        #[cfg(target_os = "macos")]
+        return self.recording_bar(ctx);
+        #[cfg(not(target_os = "macos"))]
+        None
+    }
+
+    /// The small control bar below the area (or at the bottom right for a full-screen
+    /// recording). It moves by dragging anywhere but on its buttons.
+    #[cfg(target_os = "macos")]
+    fn recording_bar(&mut self, ctx: &egui::Context) -> Option<Action> {
+        let pause_key = self.settings.hotkey_short("rec_pause");
+        let stop_key = self.settings.hotkey_short("rec_stop");
         let r = self.recording.as_mut()?;
+        let (rect, screen) = (r.rect, r.screen);
+        let paused = r.rec.is_paused();
+        let can_pause = r.rec.can_pause();
+        let elapsed = record::format_elapsed(r.rec.elapsed());
         if r.bar_pos.is_none() {
             // Clear of the Dock and the menu bar, wherever they are.
-            let at = recbar::place(rect, screen, platform::visible_frame(screen), r.bar_size(r.bar_collapsed, can_pause));
-            #[cfg(target_os = "macos")]
-            {
-                r.bar_flat = recbar::gap_shrunk(at, rect);
-            }
+            let size = recbar::size_for(can_pause, elapsed.len());
+            let at = recbar::place(rect, screen, platform::visible_frame(screen), size);
+            r.bar_flat = recbar::gap_shrunk(at, rect);
+            r.bar_chars = elapsed.len();
             r.bar_pos = Some(at.min);
             r.bar_seen = Some(at);
         }
-        // From an hour on the time is longer: the bar grows with it.
-        #[cfg(target_os = "macos")]
+        let size = recbar::size_for(can_pause, elapsed.len());
+        // From an hour on the time is longer: the bar grows with it, where it is now.
         if r.bar_chars != elapsed.len() {
             r.bar_chars = elapsed.len();
-            r.set_bar_collapsed(r.bar_collapsed, can_pause);
+            if let Some(from) = r.bar_seen {
+                let at = recbar::resized(from, size, screen);
+                r.bar_pos = Some(at.min);
+                r.bar_seen = Some(at);
+            }
         }
-        let collapsed = r.bar_collapsed;
-        let size = r.bar_size(collapsed, can_pause);
-        let pos = r.bar_pos.unwrap_or(Pos2::ZERO);
         let builder = ViewportBuilder::default()
             .with_app_id(crate::platform::APP_ID)
             .with_title("Recording")
             .with_decorations(false)
             .with_window_level(WindowLevel::AlwaysOnTop)
-            .with_position(pos)
+            .with_position(r.bar_pos.unwrap_or(Pos2::ZERO))
             .with_inner_size(size)
             .with_resizable(false)
             .with_taskbar(false)
             .with_active(false);
-        #[cfg(target_os = "macos")]
         let builder = if r.bar_flat { builder.with_has_shadow(false) } else { builder };
-        let dot_color = if paused { Color32::from_rgb(255, 170, 0) } else { RED };
-        let (act, seen, toggle) = crate::show_immediate(ctx, ViewportId::from_hash_of("dyosnap_recbar"), builder, |ui, _| {
-            let ctx = ui.ctx().clone();
+        let (act, seen) = crate::show_immediate(ctx, ViewportId::from_hash_of("dyosnap_recbar"), builder, |ui, _| {
             // Above the Dock, also when it is dragged there.
             platform::raise_recbar("Recording");
-            // The Mac has its own look (see `mac`). All that follows is the older one.
-            #[cfg(target_os = "macos")]
-            if cfg!(target_os = "macos") {
-                let (act, toggle) = mac::bar(ui, &mac::Bar { elapsed: &elapsed, paused, can_pause, collapsed });
-                mac::round_bar("Recording");
-                return (act, ctx.input(|i| i.viewport().outer_rect), toggle);
-            }
-            let mut act = None;
-            let mut toggle = false;
-            // Dragging the window is left to the system; it starts on the first movement.
-            let grab = |ui: &Ui, resp: &egui::Response| {
-                if resp.drag_started() {
-                    ctx.send_viewport_cmd(ViewportCommand::StartDrag);
-                }
-                if resp.hovered() {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-                }
-            };
-            Frame::new().fill(Color32::from_rgb(236, 236, 238)).inner_margin(Margin::symmetric(8, 6)).show(ui, |ui| {
-                ui.set_min_size(ui.available_size());
-                if collapsed {
-                    // The whole pill: a click expands it, a drag moves it.
-                    let resp = ui.interact(ui.max_rect().expand2(vec2(8.0, 6.0)), Id::new("recbar_pill"), Sense::click_and_drag());
-                    ui.horizontal_centered(|ui| {
-                        ui.spacing_mut().item_spacing.x = 6.0;
-                        let (dot, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
-                        ui.painter().circle_filled(dot.center(), 5.0, dot_color);
-                        ui.add(egui::Label::new(egui::RichText::new(elapsed.clone()).size(BAR_FONT).color(Color32::from_gray(30))).selectable(false));
-                    });
-                    grab(ui, &resp);
-                    if resp.on_hover_text("Show the controls").clicked() {
-                        toggle = true;
-                    }
-                    return;
-                }
-                ui.horizontal_centered(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    let (dot, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 5.0, dot_color);
-                    let label = ui.add(egui::Label::new(egui::RichText::new(elapsed.clone()).size(BAR_FONT).color(Color32::from_gray(30))).selectable(false));
-                    // Dot and timer: the grip.
-                    let full = ui.max_rect().expand2(vec2(8.0, 6.0));
-                    let grip = Rect::from_min_max(full.min, pos2(label.rect.max.x + 4.0, full.max.y));
-                    let resp = ui.interact(grip, Id::new("recbar_grip"), Sense::click_and_drag());
-                    grab(ui, &resp);
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let cancel = ui.add(
-                            egui::Button::new(egui::RichText::new("Cancel").color(Color32::from_gray(40)))
-                                .fill(Color32::from_gray(214))
-                                .min_size(vec2(58.0, TOOL_H)),
-                        );
-                        if cancel.clicked() {
-                            act = Some(Action::CancelRec);
-                        }
-                        if can_pause {
-                            let (r, pr) = ui.allocate_exact_size(vec2(TOOL_W, TOOL_H), Sense::click());
-                            ui.painter().rect_filled(r, 4.0, if pr.hovered() { Color32::from_gray(200) } else { Color32::from_gray(214) });
-                            icons::draw(ui.painter(), r.shrink(7.0), if paused { Icon::Play } else { Icon::Pause }, Color32::from_gray(40));
-                            if pr.on_hover_text(if paused { "Resume" } else { "Pause" }).clicked() {
-                                act = Some(Action::PauseRec);
-                            }
-                        }
-                        let stop = ui.add(
-                            egui::Button::new(egui::RichText::new("Stop").color(Color32::WHITE).size(BAR_FONT))
-                                .fill(RED)
-                                .min_size(vec2(62.0, TOOL_H)),
-                        );
-                        if stop.clicked() {
-                            act = Some(Action::FinishRec);
-                        }
-                        // Collapse: a minus, left of Stop.
-                        let (r, cr) = ui.allocate_exact_size(vec2(recbar::COLLAPSE_W, TOOL_H), Sense::click());
-                        ui.painter().rect_filled(r, 4.0, if cr.hovered() { Color32::from_gray(200) } else { Color32::from_gray(214) });
-                        ui.painter().line_segment([r.center() - vec2(5.0, 0.0), r.center() + vec2(5.0, 0.0)], Stroke::new(2.0, Color32::from_gray(40)));
-                        if cr.on_hover_text("Collapse").clicked() {
-                            toggle = true;
-                        }
-                    });
-                });
-            });
-            let seen = ctx.input(|i| i.viewport().outer_rect);
-            (act, seen, toggle)
+            let content = mac::Bar { elapsed: &elapsed, paused, can_pause, pause_key: &pause_key, stop_key: &stop_key };
+            let (act, tips) = mac::bar(ui, &content);
+            mac::finish_bar_window("Recording", &tips);
+            (act, ui.ctx().input(|i| i.viewport().outer_rect))
         });
-        // The window's real place, so a collapse starts from where it was dragged to.
-        if let Some(r) = self.recording.as_mut() {
-            if let Some(s) = seen {
-                r.bar_seen = Some(s);
-            }
-            if toggle {
-                r.set_bar_collapsed(!collapsed, can_pause);
-                ctx.request_repaint();
-            }
+        // The window's real place, so that it grows from where it was dragged to.
+        if let (Some(r), Some(s)) = (self.recording.as_mut(), seen) {
+            r.bar_seen = Some(s);
         }
         act
     }

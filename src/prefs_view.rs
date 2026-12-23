@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::app::widgets::{self, Glyph, Look};
-use crate::settings::key_symbol;
+use crate::settings::{Appearance, key_symbol};
 use egui::epaint::Shadow;
 use egui::scroll_area::ScrollSource;
 use egui::text::{LayoutJob, TextWrapping};
@@ -705,7 +705,8 @@ impl Prefs {
                 Tab::Video => self.video_page(ui, page, s, out),
                 Tab::About => about_page(ui, page),
             }
-            ui.add_space(24.0);
+            // Just small enough for General to fit without scrolling.
+            ui.add_space(18.0);
         });
         let offset = shown.state.offset().y;
         if scrolled.offset.is_some_and(|before| (before - offset).abs() > 0.5) {
@@ -734,6 +735,10 @@ impl Prefs {
             let r = rows.next(ui, ROW_H);
             page.label(ui, r, "Sound effects");
             out.changed |= page.switch(ui, "sound", right(r), &mut s.sound);
+            let r = rows.next(ui, ROW_H);
+            page.label(ui, r, "Appearance");
+            let options = [Appearance::System, Appearance::Light, Appearance::Dark].map(|a| (a, a.label()));
+            out.changed |= page.choose(ui, "appearance", right(r), &mut s.appearance, &options).0;
         });
 
         page.heading(ui, "File names");

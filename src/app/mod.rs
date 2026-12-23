@@ -269,6 +269,9 @@ impl DyoSnap {
         let (font, font_bytes) = crate::doc::load_font();
         setup_style(&ctx, font_bytes);
         let settings = Settings::load();
+        // Before any window is shown.
+        #[cfg(target_os = "macos")]
+        platform::set_appearance(settings.appearance.dark());
         let (tx, rx) = channel();
 
         let mut app = Self {
@@ -405,6 +408,9 @@ impl DyoSnap {
         kind: DialogKind,
         fut: impl std::future::Future<Output = Option<rfd::FileHandle>> + Send + 'static,
     ) {
+        // The dialog is on the screen once its future is made.
+        #[cfg(target_os = "macos")]
+        platform::dress_dialogs();
         let tx = self._tx.clone();
         let ctx = ctx.clone();
         std::thread::spawn(move || {

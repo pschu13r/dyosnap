@@ -1,12 +1,12 @@
-//! Debug builds only: LS_CAPTURE_DEMO=select|record|options|bar|paused|collapsed|window draws
+//! Debug builds only: LS_CAPTURE_DEMO=select|record|options|bar|paused|window draws
 //! that view in the main window, over a sample picture and a made-up screen, with the real
 //! drawing code. Nothing is captured or recorded, no overlay opens. "window" also opens the bar
 //! as its own window, behind every other. LS_CAPTURE_DEMO_PICTURE: a PNG for the picture,
-//! LS_CAPTURE_DEMO_TIME: the time in the bar, LS_CAPTURE_DEMO_AREA: the area as "x,y,w,h".
+//! LS_CAPTURE_DEMO_TIME: the time in the bar, LS_CAPTURE_DEMO_NO_PAUSE: a bar without Pause,
+//! LS_CAPTURE_DEMO_AREA: the area as "x,y,w,h".
 //! Run it with `--no-focus`.
 
 use super::*;
-use crate::recbar;
 
 /// The size of the design's screen.
 const DESIGN: Vec2 = vec2(1440.0, 900.0);
@@ -20,7 +20,6 @@ struct Demo {
     settings: Settings,
     devices: Arc<Mutex<Option<Devices>>>,
     paused: bool,
-    collapsed: bool,
 }
 
 impl Demo {
@@ -49,7 +48,6 @@ impl Demo {
             settings,
             devices: Arc::new(Mutex::new(Some(devices))),
             paused: what == "paused",
-            collapsed: what == "collapsed",
         }
     }
 }
@@ -145,11 +143,11 @@ pub(in crate::app) fn demo(app: &mut DyoSnap, ui: &mut Ui) -> bool {
         _ => {
             let area = area();
             painter.rect_stroke(area.expand(2.0), 0.0, Stroke::new(3.0, tone(d.paused)), StrokeKind::Outside);
-            let size = recbar::size_for(d.collapsed, true, elapsed.len());
-            let at = recbar::initial_rect(area, full, full, true);
-            let at = recbar::resized(at, size, full);
-            let content = Bar { elapsed: &elapsed, paused: d.paused, can_pause: true, collapsed: d.collapsed };
-            let (act, toggle) = if what == "window" {
+            let can_pause = std::env::var_os("LS_CAPTURE_DEMO_NO_PAUSE").is_none();
+            let size = recbar::size_for(can_pause, elapsed.len());
+            let at = recbar::place(area, full, full, size);
+            let content = Bar { elapsed: &elapsed, paused: d.paused, can_pause, pause_key: "", stop_key: "" };
+            let act = if what == "window" {
                 let builder = ViewportBuilder::default()
                     .with_title("Recording")
                     .with_decorations(false)
@@ -160,15 +158,13 @@ pub(in crate::app) fn demo(app: &mut DyoSnap, ui: &mut Ui) -> bool {
                     .with_taskbar(false)
                     .with_active(false);
                 crate::show_immediate(&ctx, ViewportId::from_hash_of("dyosnap_demo_recbar"), builder, |ui, _| {
-                    round_bar("Recording");
-                    bar(ui, &content)
+                    let (act, tips) = bar(ui, &content);
+                    finish_bar_window("Recording", &tips);
+                    act
                 })
             } else {
-                ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| bar(ui, &content)).inner
+                ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| bar(ui, &content)).inner.0
             };
-            if toggle {
-                d.collapsed = !d.collapsed;
-            }
             match act {
                 Some(Action::PauseRec) => d.paused = !d.paused,
                 Some(a) => eprintln!("DEMO {a:?}"),

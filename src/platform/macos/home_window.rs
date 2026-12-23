@@ -1,12 +1,12 @@
 //! The main window while the start page is shown: like the editor's (`editor_window`), a
 //! transparent title bar with the page under it, the window buttons in the page's header
-//! and the system's light or dark. A picture or video takes the window over from the page
+//! and light or dark. A picture or video takes the window over from the page
 //! and gives it back as it found it.
 
-use super::editor_window::place_window_buttons;
+use super::editor_window::{dress, place_window_buttons};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSAppearanceCustomization, NSView, NSWindowStyleMask, NSWindowTitleVisibility};
+use objc2_app_kit::{NSView, NSWindowStyleMask, NSWindowTitleVisibility};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 pub struct HomeWindow {
@@ -64,11 +64,8 @@ impl HomeWindow {
         if window.titleVisibility() != NSWindowTitleVisibility::Hidden {
             window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
         }
-        // egui sets the window to dark when it first paints; without a look of its own the
-        // window follows the system.
-        if window.appearance().is_some() {
-            window.setAppearance(None);
-        }
+        // egui sets the window to dark when it first paints.
+        dress(&window);
         // AppKit puts them back when it lays out the title bar.
         if !full_screen {
             place_window_buttons(&window, header, None);

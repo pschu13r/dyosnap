@@ -1,8 +1,9 @@
-//! What the settings window needs from AppKit: the system's light or dark, and the window
+//! What the settings window needs from AppKit: light or dark, and the window
 //! buttons placed where the design has them, in the header that lies under the title bar.
 
+use super::editor_window::dress;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSAppearanceCustomization, NSApplication, NSWindow, NSWindowButton, NSWindowStyleMask};
+use objc2_app_kit::{NSApplication, NSWindow, NSWindowButton, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 /// The title bar's height: the buttons sit in its middle, 27 points below the top.
@@ -19,10 +20,8 @@ pub fn dress_settings_window(title: &str) {
         if window.title().to_string() != title {
             continue;
         }
-        // egui makes its windows dark; without a look of its own the window follows the system.
-        if window.appearance().is_some() {
-            window.setAppearance(None);
-        }
+        // egui makes its windows dark.
+        dress(&window);
         // AppKit puts the buttons back when it lays out the title bar.
         place_buttons(&window);
     }

@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::app::widgets::font;
+use crate::recbar;
 use egui::epaint::Shadow;
 
 mod bar;
@@ -15,7 +16,7 @@ mod demo;
 mod overlay;
 mod panel;
 
-pub(super) use bar::{Bar, bar, round_bar, tone};
+pub(super) use bar::{Bar, bar, finish_bar_window, tone};
 #[cfg(debug_assertions)]
 pub(in crate::app) use demo::demo;
 pub(super) use overlay::{Overlay, overlay};
