@@ -29,6 +29,9 @@ struct EditFile {
     saved: Option<PathBuf>,
     saved_name: String,
     ppp: f32,
+    /// The resolution of the picture's files (see `Editor::dpi`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dpi: Option<[f32; 2]>,
     base: BaseRef,
     shapes: Vec<Shape>,
 }
@@ -58,6 +61,7 @@ pub(super) fn save(ed: &Editor) {
         saved: ed.saved.clone(),
         saved_name: ed.saved_name.clone(),
         ppp: ed.ppp,
+        dpi: ed.dpi,
         base: if ed.base_is_latest() { BaseRef::Latest } else { BaseRef::Own },
         shapes: ed.doc.shapes.clone(),
     };
@@ -78,7 +82,7 @@ pub(super) fn save(ed: &Editor) {
         }
         if file.base == BaseRef::Own {
             let tmp = png.with_extension("png.tmp");
-            let ok = encode_image(&base, &png, 100).ok().is_some_and(|b| std::fs::write(&tmp, b).is_ok())
+            let ok = encode_image(&base, &png, 100, file.dpi).ok().is_some_and(|b| std::fs::write(&tmp, b).is_ok())
                 && std::fs::rename(&tmp, &png).is_ok();
             if !ok {
                 let _ = std::fs::remove_file(&tmp);
@@ -108,6 +112,7 @@ pub(super) fn load(native_ppp: f32) -> Option<Editor> {
     };
     let mut ed = Editor::new(img.to_rgba8(), file.name, if file.ppp.is_finite() { file.ppp } else { native_ppp });
     ed.doc.shapes = file.shapes;
+    ed.dpi = file.dpi;
     // A file that was saved and is gone since is saved again under a new name.
     if let Some(p) = file.saved.filter(|p| p.is_file()) {
         ed.saved = Some(p);
@@ -146,6 +151,7 @@ mod tests {
             saved: Some(PathBuf::from("pic.png")),
             saved_name: "Screenshot".into(),
             ppp: 2.0,
+            dpi: Some([144.0; 2]),
             base: BaseRef::Own,
             shapes,
         };

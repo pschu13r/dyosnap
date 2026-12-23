@@ -1,5 +1,6 @@
 //! macOS: the scale a picture says it was taken at, from the resolution in its file (PNG
-//! `pHYs`, JPEG JFIF or EXIF): 144 dpi is a Retina picture, 72 dpi a normal one.
+//! `pHYs`, JPEG JFIF or EXIF): 144 dpi is a Retina picture, 72 dpi a normal one. The
+//! pictures DyoSnap writes carry that resolution again (JPEG: see `files::encode_image`).
 
 use std::io::Read;
 use std::path::Path;
@@ -7,22 +8,100 @@ use std::path::Path;
 /// The resolution stands before the pixels; this much of a file is enough to find it.
 const HEAD: u64 = 1 << 20;
 
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+
 /// The scale of the picture in the file, if it says one that makes sense.
 pub(super) fn file_scale(p: &Path) -> Option<f32> {
+    data_scale(&head(p)?)
+}
+
+/// The resolution of the picture in the file as it is, in dots per inch across and down.
+pub(super) fn file_dpi(p: &Path) -> Option<[f32; 2]> {
+    data_dpi(&head(p)?)
+}
+
+/// The resolution of a picture taken at `scale` pixels per point.
+pub(super) fn scale_dpi(scale: f32) -> [f32; 2] {
+    [scale * 72.0; 2]
+}
+
+/// Puts the resolution into a PNG that has none, as a `pHYs` chunk in pixels per metre.
+/// Anything else stays as it is.
+pub(super) fn add_png_dpi(png: &mut Vec<u8>, dpi: [f32; 2]) {
+    // Behind the signature and IHDR, which is always the first chunk.
+    const AT: usize = 33;
+    if !png.starts_with(PNG_SIGNATURE) || png.get(12..16) != Some(b"IHDR") || png.len() < AT || has_phys(png) {
+        return;
+    }
+    let mut chunk = [0; 21];
+    chunk[..4].copy_from_slice(&9_u32.to_be_bytes());
+    chunk[4..8].copy_from_slice(b"pHYs");
+    for (at, v) in [(8, dpi[0]), (12, dpi[1])] {
+        chunk[at..at + 4].copy_from_slice(&((v / 0.0254).round().max(1.0) as u32).to_be_bytes());
+    }
+    // Unit: metre.
+    chunk[16] = 1;
+    let crc = crc32(&chunk[4..17]);
+    chunk[17..].copy_from_slice(&crc.to_be_bytes());
+    png.splice(AT..AT, chunk);
+}
+
+/// `add_png_dpi` for a file. The pixels are not encoded again.
+pub(super) fn add_file_dpi(p: &Path, dpi: [f32; 2]) {
+    let Ok(mut data) = std::fs::read(p) else { return };
+    let len = data.len();
+    add_png_dpi(&mut data, dpi);
+    if data.len() != len
+        && let Err(e) = std::fs::write(p, data)
+    {
+        log::warn!(target: "dyosnap", "could not write the resolution: {e}");
+    }
+}
+
+fn has_phys(png: &[u8]) -> bool {
+    let mut at = PNG_SIGNATURE.len();
+    while let (Some(len), Some(kind)) = (u32_at(png, at, false), png.get(at + 4..at + 8)) {
+        match kind {
+            b"pHYs" => return true,
+            b"IDAT" => break,
+            // Length, name, data and checksum.
+            _ => at = at.saturating_add(len as usize).saturating_add(12),
+        }
+    }
+    false
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    let mut crc = !0_u32;
+    for &b in data {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb8_8320 * (crc & 1));
+        }
+    }
+    !crc
+}
+
+fn head(p: &Path) -> Option<Vec<u8>> {
     let mut head = Vec::new();
     std::fs::File::open(p).ok()?.take(HEAD).read_to_end(&mut head).ok()?;
-    data_scale(&head)
+    Some(head)
 }
 
 /// Like `file_scale`, for the (first bytes of the) file.
 pub(super) fn data_scale(data: &[u8]) -> Option<f32> {
-    let (x, y) = if let Some(chunks) = data.strip_prefix(b"\x89PNG\r\n\x1a\n") {
+    let [x, y] = data_dpi(data)?;
+    // Resolutions are stored rounded (144 dpi is 5669 pixels per metre).
+    ((x - y).abs() < 0.5 && (71.5..=288.5).contains(&x)).then(|| ((x / 72.0 * 100.0).round() / 100.0).max(1.0))
+}
+
+fn data_dpi(data: &[u8]) -> Option<[f32; 2]> {
+    let (x, y) = if let Some(chunks) = data.strip_prefix(PNG_SIGNATURE) {
         png_dpi(chunks)?
     } else {
         jpeg_dpi(data.strip_prefix(&[0xff, 0xd8])?)?
     };
-    // Resolutions are stored rounded (144 dpi is 5669 pixels per metre).
-    ((x - y).abs() < 0.5 && (71.5..=288.5).contains(&x)).then(|| ((x / 72.0 * 100.0).round() / 100.0).max(1.0))
+    (x > 0.0 && y > 0.0).then_some([x, y])
 }
 
 fn u16_at(d: &[u8], at: usize, little: bool) -> Option<u16> {
@@ -218,6 +297,58 @@ pub(super) mod tests {
         }
         assert_eq!(data_scale(b"\x89PNG\r\n\x1a\n\xff\xff\xff\xffabcd"), None);
         assert_eq!(data_scale(&[0xff, 0xd8, 0xff, 0xe0, 0, 0]), None);
+    }
+
+    fn gradient() -> image::RgbaImage {
+        image::RgbaImage::from_fn(40, 20, |x, y| image::Rgba([(x * 6) as u8, (y * 12) as u8, 90, 255]))
+    }
+
+    fn written(dir: &Path, name: &str, dpi: Option<[f32; 2]>) -> std::path::PathBuf {
+        let p = dir.join(name);
+        std::fs::write(&p, crate::app::files::encode_image(&gradient(), &p, 90, dpi).unwrap()).unwrap();
+        p
+    }
+
+    fn test_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("dyosnap-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn written_pictures_carry_their_resolution_and_the_same_pixels() {
+        let dir = test_dir("writescale");
+        for ext in ["png", "jpg"] {
+            let bare = image::open(written(&dir, &format!("bare.{ext}"), None)).unwrap().to_rgba8();
+            // Scale 1 and 2 (also a shrunk Retina capture, which has scale 1), and 96 dpi.
+            for (dpi, scale) in [(scale_dpi(1.0), 1.0), (scale_dpi(2.0), 2.0), ([96.0; 2], 1.33)] {
+                let p = written(&dir, &format!("{scale}.{ext}"), Some(dpi));
+                assert_eq!(file_scale(&p), Some(scale), "{ext}");
+                let back = file_dpi(&p).unwrap();
+                assert!((back[0] - dpi[0]).abs() < 0.1 && back[0] == back[1], "{ext} {back:?}");
+                assert_eq!(image::open(&p).unwrap().to_rgba8(), bare, "{ext}");
+                // Opened and saved again: the same resolution.
+                assert_eq!(file_dpi(&written(&dir, &format!("again.{ext}"), Some(back))), Some(back), "{ext}");
+            }
+        }
+        assert_eq!(file_dpi(&written(&dir, "none.png", None)), None);
+        assert_eq!(file_scale(&written(&dir, "none.jpg", None)), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_resolution_is_added_only_where_there_is_none() {
+        let dir = test_dir("addscale");
+        let p = written(&dir, "bare.png", None);
+        add_file_dpi(&p, scale_dpi(2.0));
+        assert_eq!(std::fs::read(&p).unwrap(), std::fs::read(written(&dir, "with.png", Some(scale_dpi(2.0)))).unwrap());
+        assert!(image::open(&p).is_ok());
+        add_file_dpi(&p, scale_dpi(1.0));
+        assert_eq!(file_scale(&p), Some(2.0));
+        let mut jpeg = vec![0xff, 0xd8, 0xff];
+        add_png_dpi(&mut jpeg, scale_dpi(2.0));
+        assert_eq!(jpeg, [0xff, 0xd8, 0xff]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Autosave copies a PNG as it is, so what `screencapture` wrote into it stays.

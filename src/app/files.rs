@@ -2,20 +2,39 @@
 
 use super::*;
 
-/// The picture as the bytes of a file; the format follows the extension of `dest`.
-pub(super) fn encode_image(img: &image::RgbaImage, dest: &Path, jpeg_quality: u8) -> Result<Vec<u8>, String> {
+/// The picture as the bytes of a file; the format follows the extension of `dest`. `dpi`
+/// is the resolution it carries (macOS, see `picture_scale`); Linux passes none.
+pub(super) fn encode_image(img: &image::RgbaImage, dest: &Path, jpeg_quality: u8, dpi: Option<[f32; 2]>) -> Result<Vec<u8>, String> {
     let ext = dest.extension().and_then(|e| e.to_str()).unwrap_or("png").to_lowercase();
     let mut out = std::io::Cursor::new(Vec::new());
     if ext == "jpg" || ext == "jpeg" {
         let rgb = image::DynamicImage::ImageRgba8(img.clone()).to_rgb8();
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, jpeg_quality.clamp(10, 100))
-            .encode_image(&rgb)
-            .map_err(|e| e.to_string())?;
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, jpeg_quality.clamp(10, 100));
+        if let Some(d) = dpi {
+            let [x, y] = d.map(|v| v.round().clamp(1.0, f32::from(u16::MAX)) as u16);
+            let unit = image::codecs::jpeg::PixelDensityUnit::Inches;
+            encoder.set_pixel_density(image::codecs::jpeg::PixelDensity { density: (x, y), unit });
+        }
+        encoder.encode_image(&rgb).map_err(|e| e.to_string())?;
     } else {
         let fmt = image::ImageFormat::from_extension(&ext).unwrap_or(image::ImageFormat::Png);
         img.write_to(&mut out, fmt).map_err(|e| e.to_string())?;
     }
-    Ok(out.into_inner())
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut bytes = out.into_inner();
+    #[cfg(target_os = "macos")]
+    if let Some(d) = dpi {
+        super::picture_scale::add_png_dpi(&mut bytes, d);
+    }
+    Ok(bytes)
+}
+
+/// Writes the picture to the PNG file `path`, with its resolution if it has one.
+fn save_png(img: &image::RgbaImage, path: &Path, dpi: Option<[f32; 2]>) -> bool {
+    match dpi {
+        None => img.save(path).is_ok(),
+        Some(_) => encode_image(img, path, 100, dpi).is_ok_and(|bytes| std::fs::write(path, bytes).is_ok()),
+    }
 }
 
 /// Writes `bytes` into a new file in `dir` named `stem.ext` (or the next free "(n)" name);
@@ -166,6 +185,10 @@ impl DyoSnap {
                 #[cfg(not(target_os = "macos"))]
                 let ppp = self.unknown_ppp();
                 let mut ed = Editor::new(img.to_rgba8(), name.clone(), ppp);
+                #[cfg(target_os = "macos")]
+                {
+                    ed.dpi = super::picture_scale::file_dpi(p);
+                }
                 if p.starts_with(&self.settings.save_dir) {
                     ed.saved = Some(p.to_path_buf());
                     ed.saved_name = name;
@@ -251,6 +274,7 @@ impl DyoSnap {
         self.clip_due = None;
         self.clip_version = ed.version;
         let doc = ed.doc.clone();
+        let dpi = ed.dpi;
         let saved = if self.settings.copy_path { ed.saved.clone() } else { None };
         let image = self.settings.copy_image;
         let tiff = self.settings.clip_format == crate::settings::ClipFormat::Tiff;
@@ -268,7 +292,7 @@ impl DyoSnap {
             let img = crate::doc::render(&doc, &font, None);
             let tmp = platform::temp_file("autocopy", "png");
             // A newer edit wins: skip this one if another copy was started meanwhile.
-            let written = img.save(&tmp).is_ok() && gen_now.load(std::sync::atomic::Ordering::SeqCst) == gen_id;
+            let written = save_png(&img, &tmp, dpi) && gen_now.load(std::sync::atomic::Ordering::SeqCst) == gen_id;
             let done = written && platform::set_clipboard(if image { Some(&tmp) } else { None }, tiff, saved.as_deref());
             let _ = std::fs::remove_file(tmp);
             if let Ok(mut s) = state.lock()
@@ -354,7 +378,11 @@ impl DyoSnap {
             crate::settings::ImageFormat::Png => std::fs::read(src).ok()?,
             crate::settings::ImageFormat::Jpg => {
                 let img = image::open(src).ok()?;
-                encode_image(&img.to_rgba8(), Path::new(&format!("x.{ext}")), self.settings.jpeg_quality).ok()?
+                #[cfg(target_os = "macos")]
+                let dpi = super::picture_scale::file_dpi(src);
+                #[cfg(not(target_os = "macos"))]
+                let dpi = None;
+                encode_image(&img.to_rgba8(), Path::new(&format!("x.{ext}")), self.settings.jpeg_quality, dpi).ok()?
             }
         };
         write_new(dir, name, ext, &bytes).ok()
@@ -398,7 +426,7 @@ impl DyoSnap {
         };
         let img = ed.flatten(&font);
         let probe = target.clone().unwrap_or_else(|| PathBuf::from(format!("x.{}", fmt.ext())));
-        let written = encode_image(&img, &probe, q).and_then(|bytes| match &target {
+        let written = encode_image(&img, &probe, q, ed.dpi).and_then(|bytes| match &target {
             Some(d) => std::fs::write(d, bytes).map(|_| d.clone()).map_err(|e| e.to_string()),
             None => {
                 let _ = std::fs::create_dir_all(&self.settings.save_dir);
@@ -433,10 +461,11 @@ impl DyoSnap {
         let Some(ed) = self.ed.as_mut() else { return };
         ed.commit_text();
         let img = ed.flatten(&font);
+        let dpi = ed.dpi;
         // The path needs a saved file; save first (without closing: that comes below).
         let saved = if self.settings.copy_path { self.save_picture_ex(false, false) } else { None };
         let tmp = platform::temp_file("copy", "png");
-        if img.save(&tmp).is_ok() && self.copy_file_to_clipboard(&tmp, saved.as_deref()) {
+        if save_png(&img, &tmp, dpi) && self.copy_file_to_clipboard(&tmp, saved.as_deref()) {
             self.toast("Copied to clipboard", saved);
             // Like Save: copying finishes the picture, it goes on in another app.
             let ctx = self.egui_ctx.clone();
@@ -454,7 +483,7 @@ impl DyoSnap {
         ed.commit_text();
         let img = ed.flatten(&font);
         let tmp = platform::temp_file(&crate::settings::sanitize(&ed.name), "png");
-        if img.save(&tmp).is_ok() {
+        if save_png(&img, &tmp, ed.dpi) {
             platform::open_with(&self.settings.external_editor, &tmp);
         }
     }

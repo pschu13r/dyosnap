@@ -112,6 +112,9 @@ pub struct Editor {
     pub saved_name: String,
     /// Image pixels per screen point (2 for Retina captures).
     pub ppp: f32,
+    /// The resolution (dots per inch across and down) every written file of the picture
+    /// carries. None on Linux and for a picture that came without one.
+    pub dpi: Option<[f32; 2]>,
     pub selected: Option<usize>,
     drag: Option<Drag>,
     text: Option<TextState>,
@@ -193,6 +196,7 @@ impl Editor {
             saved: None,
             saved_name: String::new(),
             ppp: ppp.max(1.0),
+            dpi: None,
             selected: None,
             drag: None,
             text: None,

@@ -234,7 +234,15 @@ impl DyoSnap {
                         .and_then(|p| std::fs::read_to_string(p.with_extension("txt")).ok())
                         .map_or((String::new(), None), |t| latest_note(&t));
                     let name = if name.is_empty() { self.settings.make_name("Screenshot") } else { name };
-                    let ed = Editor::new(img.to_rgba8(), name, ppp.unwrap_or_else(|| self.unknown_ppp()));
+                    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+                    let mut ed = Editor::new(img.to_rgba8(), name, ppp.unwrap_or_else(|| self.unknown_ppp()));
+                    #[cfg(target_os = "macos")]
+                    {
+                        // A copy kept by an older version may have none; its note says the scale.
+                        ed.dpi = latest_capture_path()
+                            .and_then(|p| super::picture_scale::file_dpi(&p))
+                            .or_else(|| ppp.map(super::picture_scale::scale_dpi));
+                    }
                     self.set_editor(ctx, ed);
                 } else if let Some(p) = recent_files(&self.settings.save_dir, 20).into_iter().find(|p| is_picture(p)) {
                     self.open_file(ctx, &p);
@@ -378,7 +386,12 @@ impl DyoSnap {
                     let ppp = super::picture_scale::file_scale(&tmp).unwrap_or(self.unknown_ppp());
                     #[cfg(not(target_os = "macos"))]
                     let ppp = self.unknown_ppp();
-                    let ed = Editor::new(img.to_rgba8(), self.settings.make_name("Screenshot"), ppp);
+                    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+                    let mut ed = Editor::new(img.to_rgba8(), self.settings.make_name("Screenshot"), ppp);
+                    #[cfg(target_os = "macos")]
+                    {
+                        ed.dpi = super::picture_scale::file_dpi(&tmp);
+                    }
                     self.set_editor(ctx, ed);
                     // It came from there.
                     self.note_clipboard(OnClipboard::Picture);

@@ -310,7 +310,11 @@ impl DyoSnap {
         let name = self.settings.make_name("Screenshot");
         // The scale of the screen the picture came from, not of the screen the window was
         // last on: a snap from a normal screen shows at its real size, one from Retina too.
-        let mut ppp = capture_scale(area.map(|a| a.center())).unwrap_or(self.native_ppp);
+        let taken = capture_scale(area.map(|a| a.center()));
+        // A window capture has no area: then the file of `screencapture` says it.
+        #[cfg(target_os = "macos")]
+        let taken = taken.or_else(|| super::picture_scale::file_scale(&path));
+        let mut ppp = taken.unwrap_or(self.native_ppp);
         // "Shrink Retina snaps": store at normal (non-Retina) size.
         if self.settings.shrink_retina && ppp > 1.01 && let Ok(img) = image::open(&path) {
             let w = (img.width() as f32 / ppp).round().max(1.0) as u32;
@@ -319,6 +323,10 @@ impl DyoSnap {
             let _ = small.save(&path);
             ppp = 1.0;
         }
+        // Every file made from the capture gets its resolution from here. `screencapture`
+        // writes one itself; the own selection and the shrinking do not.
+        #[cfg(target_os = "macos")]
+        super::picture_scale::add_file_dpi(&path, super::picture_scale::scale_dpi(ppp));
         // Keep a copy of the newest screenshot for "Open Latest Image".
         if let Some(latest) = latest_capture_path() {
             if let Some(d) = latest.parent() {
@@ -374,6 +382,10 @@ impl DyoSnap {
                     Ok(img) => {
                         let mut ed = Editor::new(img.to_rgba8(), name.clone(), ppp);
                         ed.mark_latest_base();
+                        #[cfg(target_os = "macos")]
+                        {
+                            ed.dpi = super::picture_scale::file_dpi(&path);
+                        }
                         if let Some(p) = &saved {
                             ed.saved = Some(p.clone());
                             ed.saved_name = name;
