@@ -13,7 +13,8 @@
 //! - `editor_view`: the picture editor's new look (`editor_style` its colours and fonts,
 //!   `vector_icons` its icons)
 //! - `widgets`: the new design's look and widgets, shared by all windows
-//! - `views`: the older bars, the start page, the video view and shared widgets
+//! - `home_view`: macOS, the start page in the new design (`home_art` its tile pictures)
+//! - `views`: the older bars, Linux's start page, the video view and shared widgets
 
 use crate::platform::{self, CaptureKind};
 use crate::doc::Style;
@@ -41,6 +42,10 @@ mod editor_view;
 mod events;
 mod files;
 mod frame;
+#[cfg(target_os = "macos")]
+mod home_art;
+#[cfg(target_os = "macos")]
+mod home_view;
 mod last_edit;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -237,6 +242,9 @@ pub struct DyoSnap {
     /// macOS: the main window's editor shape, made when the first picture opens.
     #[cfg(target_os = "macos")]
     mac_window: Option<platform::EditorWindow>,
+    /// macOS: the start page's textures and title bar (see `home_view`).
+    #[cfg(target_os = "macos")]
+    home_ui: home_view::HomeUi,
 }
 
 impl DyoSnap {
@@ -314,6 +322,8 @@ impl DyoSnap {
             clip_watch: None,
             #[cfg(target_os = "macos")]
             mac_window: None,
+            #[cfg(target_os = "macos")]
+            home_ui: Default::default(),
         };
         app.refresh_screen();
         if !quiet && !platform::screenshot_allowed() {

@@ -60,7 +60,7 @@ P.append('<text x="40" y="1205" font-size="17" font-weight="700" fill="#333">Dyo
 P.append('<text x="40" y="1225" font-size="13" fill="#555">[Container: desktop app, one process. Rust, egui/eframe + OpenGL]</text>')
 
 # Row 1
-box(80, 220, 580, 125, "Main window & control", "Component: egui · app/ (mod, frame, window, events, views, theme, widgets), icons.rs",
+box(80, 220, 580, 125, "Main window & control", "Component: egui · app/ (mod, frame, window, events, views, home_*, theme, widgets), icons.rs",
     ["Main window, start page, bars. Handles the tray menu and",
      "global shortcuts, runs the screenshot and recording flow.",
      "Linux: app/linux.rs keeps the state while the window is gone."])

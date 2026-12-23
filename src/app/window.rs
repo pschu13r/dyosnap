@@ -43,6 +43,11 @@ impl DyoSnap {
         // stays as it was: empty, eframe adds none on desktop.
         ctx.set_glyph_rasterizers(Vec::new());
         widgets::forget_icons(ctx);
+        #[cfg(target_os = "macos")]
+        {
+            self.home_ui.forget();
+            self.recent_dirty = true;
+        }
         // The main window is hidden; let it paint so the new letters reach the card.
         ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
     }
@@ -69,6 +74,8 @@ impl DyoSnap {
             let open = self.ed.as_ref().map(|e| (self.ed_serial, [e.doc.base.width(), e.doc.base.height()], e.ppp));
             w.sync(open);
         }
+        // After the editor, which gives the window back as it found it.
+        self.sync_home_window(frame);
     }
 
     /// Linux: GNOME asks once whether DyoSnap may take screenshots, and only while
