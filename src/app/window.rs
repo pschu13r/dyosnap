@@ -139,8 +139,29 @@ impl DyoSnap {
         }
     }
 
+    /// Puts the window away once its picture or video is closed (see `close_after_save`).
+    /// Without a menu-bar icon it stays, with the start page.
+    pub(super) fn put_away_closed(&mut self, ctx: &egui::Context) {
+        if !std::mem::take(&mut self.close_after_save) {
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        let can_hide = self.tray.is_some() || self.no_tray;
+        #[cfg(not(target_os = "linux"))]
+        let can_hide = self.tray.is_some();
+        if can_hide {
+            self.hide_window(ctx);
+        }
+    }
+
     pub(super) fn hide_window(&mut self, ctx: &egui::Context) {
         ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        // macOS: the command is carried out after this frame is on the screen. The window
+        // must be gone before that: after a close the frame already shows the start page.
+        #[cfg(target_os = "macos")]
+        if let Some(w) = &self.mac_window {
+            w.take_off_screen();
+        }
         // Wayland can't hide a window: it is closed. `logic` does that in the next frame
         // (see there). main.rs keeps the app running and opens the window again when it is
         // needed (see `wants_window`), in the size it had.

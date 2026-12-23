@@ -241,6 +241,17 @@ impl EditorWindow {
         Some(Self { view, saved: None, sized_for: (0, [0; 2], 0.0), unplaced: false, _observers: observers })
     }
 
+    /// Takes the window off the screen at once, with what it shows now.
+    pub fn take_off_screen(&self) {
+        let Some(window) = self.view.window() else { return };
+        window.orderOut(None);
+        // Now: what is drawn next goes to the screen before the end of this turn.
+        if let Some(cls) = AnyClass::get(c"CATransaction") {
+            // SAFETY: +[CATransaction flush] takes no arguments and returns nothing.
+            let _: () = unsafe { msg_send![cls, flush] };
+        }
+    }
+
     /// Whether `sync` is given a video. Call it before `sync`.
     pub fn set_video(&mut self, video: bool) {
         VIDEO.set(video);

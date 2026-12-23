@@ -94,7 +94,12 @@ impl eframe::App for DyoSnap {
             self.hide_window(ctx);
         }
         #[cfg(target_os = "macos")]
-        self.sync_editor_window(_frame);
+        {
+            // An export that just finished has closed its video: the window goes before it
+            // could take the start page's size and look.
+            self.put_away_closed(ctx);
+            self.sync_editor_window(_frame);
+        }
 
         // Linux: nothing wants the window any more (see `hide_window`): close it. Not in the
         // frame that ended a selection, but in the next one: the extra windows of the selection
@@ -414,16 +419,7 @@ impl eframe::App for DyoSnap {
             self.close_after_save = true;
         }
         self.editor_shortcuts(&ctx);
-        if self.close_after_save {
-            self.close_after_save = false;
-            #[cfg(target_os = "linux")]
-            let can_hide = self.tray.is_some() || self.no_tray;
-            #[cfg(not(target_os = "linux"))]
-            let can_hide = self.tray.is_some();
-            if can_hide {
-                self.hide_window(&ctx);
-            }
-        }
+        self.put_away_closed(&ctx);
         self.resize_window(&ctx);
 
         if let Some(a) = action {
