@@ -11,9 +11,9 @@ const DIM: Color32 = Color32::from_rgba_premultiplied(3, 4, 12, 128);
 
 const FULL_SCREEN: Glyph = Glyph::line("M11.500 4H16v4.500M16 4l-5 5M8.500 16H4v-4.500M4 16l5-5", 20.0, 17.0, 1.6);
 
-/// The loupe: 156 points across, 15 x 15 pixels at 10 points each inside a white ring.
-const LOUPE: f32 = 156.0;
-const CELL: f32 = 10.0;
+/// The loupe: 105 points across, 15 x 15 pixels at 7 points each inside a white ring.
+const LOUPE: f32 = 105.0;
+const CELL: f32 = 7.0;
 const PIXELS: u32 = 15;
 
 /// Everything the overlay of one screen is drawn from. Areas and points are global, as in
@@ -291,8 +291,11 @@ fn crosshair(painter: &egui::Painter, full: Rect, origin: Pos2, scale: f32, px: 
 /// Where the loupe goes for the mouse at `mouse`: at its bottom right, left of it or above
 /// where that would leave the screen.
 fn loupe_rect(full: Rect, mouse: Pos2) -> Rect {
-    let x = if mouse.x + 176.0 > full.max.x { mouse.x - 176.0 } else { mouse.x + 20.0 };
-    let y = if mouse.y + 230.0 > full.max.y { mouse.y - 218.0 } else { mouse.y + 20.0 };
+    // Between loupe and mouse, the room of the pill below the loupe, and left to the edge.
+    let (apart, pill, margin) = (20.0, 42.0, 12.0);
+    let beside = apart + LOUPE;
+    let x = if mouse.x + beside > full.max.x { mouse.x - beside } else { mouse.x + apart };
+    let y = if mouse.y + beside + pill + margin > full.max.y { mouse.y - beside - pill } else { mouse.y + apart };
     Rect::from_min_size(pos2(x, y), vec2(LOUPE, LOUPE))
 }
 
@@ -301,7 +304,7 @@ fn loupe_rect(full: Rect, mouse: Pos2) -> Rect {
 fn loupe(painter: &egui::Painter, full: Rect, mouse: Pos2, tex: &TextureHandle, img_size: [usize; 2], px: [u32; 2]) {
     let r = loupe_rect(full, mouse);
     let (c, radius) = (r.center(), LOUPE / 2.0);
-    drop_shadow(painter, r, radius, 14, 40, black(0.5));
+    drop_shadow(painter, r, radius, 9, 27, black(0.5));
     // egui draws a circle's line outside its radius.
     painter.circle_stroke(c, radius, Stroke::new(0.5, black(0.6)));
     // The middle pixel sits in the middle of the circle.
@@ -324,23 +327,23 @@ fn loupe(painter: &egui::Painter, full: Rect, mouse: Pos2, tex: &TextureHandle, 
     }
     inner_shade(painter, c, radius);
     // The middle pixel.
-    let cell = Rect::from_min_size(r.min + vec2(73.0, 73.0), vec2(11.0, 11.0));
+    let cell = Rect::from_min_size(r.min + Vec2::splat(inset + (PIXELS / 2) as f32 * CELL), Vec2::splat(CELL + 1.0));
     painter.rect_stroke(cell, 0.0, Stroke::new(1.0, Color32::BLACK), StrokeKind::Outside);
-    painter.rect_stroke(cell, 0.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Inside);
-    painter.rect_stroke(cell.shrink(1.5), 0.0, Stroke::new(0.5, Color32::BLACK), StrokeKind::Inside);
+    painter.rect_stroke(cell, 0.0, Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
+    painter.rect_stroke(cell.shrink(1.0), 0.0, Stroke::new(0.5, Color32::BLACK), StrokeKind::Inside);
     // The white ring.
-    painter.circle_stroke(c, radius - 5.5, Stroke::new(0.5, black(0.3)));
-    painter.circle_stroke(c, radius - 5.0, Stroke::new(5.0, Color32::WHITE));
+    painter.circle_stroke(c, radius - 4.0, Stroke::new(0.5, black(0.3)));
+    painter.circle_stroke(c, radius - 3.5, Stroke::new(3.5, Color32::WHITE));
 }
 
-/// The soft shade inside the loupe's rim, stronger at the top (CSS: inset 0 8px 18px, black
+/// The soft shade inside the loupe's rim, stronger at the top (CSS: inset 0 5.3px 12px, black
 /// at 0.22). egui has no inner shadows, so it is a ring of triangles.
 fn inner_shade(painter: &egui::Painter, c: Pos2, radius: f32) {
     const STEPS: u32 = 72;
-    const DEPTHS: [f32; 6] = [4.0, 8.0, 12.0, 17.0, 24.0, 34.0];
-    // The share of a blurred edge (standard deviation 9) that lies `x` points outside of it.
+    const DEPTHS: [f32; 6] = [2.7, 5.3, 8.0, 11.3, 16.0, 22.7];
+    // The share of a blurred edge (standard deviation 6) that lies `x` points outside of it.
     let covered = |x: f32| {
-        let t = x / 9.0;
+        let t = x / 6.0;
         0.5 * (1.0 + t.signum() * (1.0 - (-2.0 * t * t / std::f32::consts::PI).exp()).sqrt())
     };
     let mut mesh = Mesh::default();
@@ -349,7 +352,7 @@ fn inner_shade(painter: &egui::Painter, c: Pos2, radius: f32) {
         let dir = vec2(a.cos(), a.sin());
         for (k, depth) in DEPTHS.iter().enumerate() {
             let p = dir * (radius - depth);
-            let alpha = if k + 1 == DEPTHS.len() { 0.0 } else { 0.22 * covered((p - vec2(0.0, 8.0)).length() - radius) };
+            let alpha = if k + 1 == DEPTHS.len() { 0.0 } else { 0.22 * covered((p - vec2(0.0, 5.3)).length() - radius) };
             mesh.colored_vertex(c + p, black(alpha));
         }
     }
