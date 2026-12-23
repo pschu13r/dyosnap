@@ -15,6 +15,9 @@ const FULL_SCREEN: Glyph = Glyph::line("M11.500 4H16v4.500M16 4l-5 5M8.500 16H4v
 const LOUPE: f32 = 77.0;
 const CELL: f32 = 7.0;
 const PIXELS: u32 = 11;
+/// The card under the loupe.
+const CARD_GAP: f32 = 8.0;
+const CARD_HEIGHT: f32 = 38.0;
 
 /// Everything the overlay of one screen is drawn from. Areas and points are global, as in
 /// `Select`; `offset` is where the window's top-left is.
@@ -291,11 +294,11 @@ fn crosshair(painter: &egui::Painter, full: Rect, origin: Pos2, scale: f32, px: 
 /// Where the loupe goes for the mouse at `mouse`: at its bottom right, left of it or above
 /// where that would leave the screen.
 fn loupe_rect(full: Rect, mouse: Pos2) -> Rect {
-    // Between loupe and mouse, the room of the pill below the loupe, and left to the edge.
-    let (apart, pill, margin) = (20.0, 42.0, 12.0);
+    // Between loupe and mouse, the room of the card below the loupe, and left to the edge.
+    let (apart, card, margin) = (20.0, CARD_GAP + CARD_HEIGHT, 12.0);
     let beside = apart + LOUPE;
     let x = if mouse.x + beside > full.max.x { mouse.x - beside } else { mouse.x + apart };
-    let y = if mouse.y + beside + pill + margin > full.max.y { mouse.y - beside - pill } else { mouse.y + apart };
+    let y = if mouse.y + beside + card + margin > full.max.y { mouse.y - beside - card } else { mouse.y + apart };
     Rect::from_min_size(pos2(x, y), vec2(LOUPE, LOUPE))
 }
 
@@ -367,20 +370,25 @@ fn inner_shade(painter: &egui::Painter, c: Pos2, radius: f32) {
     painter.add(mesh);
 }
 
-/// The pill under the loupe: the colour under the crosshair and the size.
+/// The card under the loupe: the size, and below it the colour under the crosshair. As wide
+/// as the loupe, wider only for numbers that do not fit.
 fn readout(painter: &egui::Painter, full: Rect, mouse: Pos2, size: &str, c: [u8; 3]) {
     let l = loupe_rect(full, mouse);
-    let strong = font(13.0, 600);
-    let hex = painter.layout_no_wrap(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]), font(13.0, 400), Color32::from_rgb(0xd3, 0xd6, 0xdd));
-    let width = 9.0 + 16.0 + 8.0 + digits_width(painter, size, &strong) + 8.0 + hex.size().x + 13.0;
+    let strong = font(12.0, 600);
+    let hex = painter.layout_no_wrap(format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]), font(11.0, 400), Color32::from_rgb(0xc3, 0xc6, 0xce));
+    let size_width = digits_width(painter, size, &strong);
+    // The swatch, the gap and the colour's code.
+    let row_width = 8.0 + 4.0 + hex.size().x;
+    let width = LOUPE.max(size_width.max(row_width) + 14.0);
     let x = (l.center().x - width / 2.0).clamp(full.min.x + 4.0, (full.max.x - 4.0 - width).max(full.min.x + 4.0));
-    let r = Rect::from_min_size(pos2(x, l.max.y + 10.0), vec2(width, 32.0));
-    glass(painter, r, 16.0, true);
-    let swatch = pos2(r.min.x + 9.0 + 8.0, r.center().y);
-    painter.circle_filled(swatch, 8.0, Color32::from_rgb(c[0], c[1], c[2]));
-    painter.circle_stroke(swatch, 7.0, Stroke::new(1.0, white(0.5)));
-    let end = digits(painter, pos2(swatch.x + 16.0, r.center().y), size, &strong, Color32::WHITE);
-    painter.galley(pos2(end + 8.0, r.center().y - hex.size().y / 2.0), hex, Color32::WHITE);
+    let r = Rect::from_min_size(pos2(x, l.max.y + CARD_GAP), vec2(width, CARD_HEIGHT));
+    glass(painter, r, 10.0, true);
+    digits(painter, pos2(r.center().x - size_width / 2.0, r.min.y + 12.0), size, &strong, Color32::WHITE);
+    let row = pos2(r.center().x - row_width / 2.0, r.min.y + 27.0);
+    let swatch = Rect::from_min_size(pos2(row.x, row.y - 4.0), Vec2::splat(8.0));
+    painter.rect_filled(swatch, 2.0, Color32::from_rgb(c[0], c[1], c[2]));
+    painter.rect_stroke(swatch, 2.0, Stroke::new(1.0, white(0.5)), StrokeKind::Inside);
+    painter.galley(pos2(swatch.max.x + 4.0, row.y - hex.size().y / 2.0), hex, Color32::WHITE);
 }
 
 #[cfg(test)]
@@ -392,8 +400,8 @@ mod tests {
         let full = Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0));
         for m in [pos2(0.0, 0.0), pos2(1439.0, 0.0), pos2(0.0, 899.0), pos2(1439.0, 899.0), pos2(700.0, 450.0)] {
             let l = loupe_rect(full, m);
-            // With the pill below it.
-            assert!(full.contains_rect(l.with_max_y(l.max.y + 42.0)), "{m:?}: {l:?}");
+            // With the card below it.
+            assert!(full.contains_rect(l.with_max_y(l.max.y + CARD_GAP + CARD_HEIGHT)), "{m:?}: {l:?}");
             assert!(!l.contains(m));
         }
     }
