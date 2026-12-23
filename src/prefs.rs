@@ -83,12 +83,6 @@ impl Tab {
         }
     }
     /// The height a tab gets when it opens, before it is fitted to its contents.
-    #[cfg(target_os = "macos")]
-    fn size(self, s: &Settings) -> Vec2 {
-        vec2(WIN_W, view::opening_height(self, s))
-    }
-
-    /// The height a tab gets when it opens, before it is fitted to its contents.
     #[cfg(not(target_os = "macos"))]
     fn size(self, s: &Settings) -> Vec2 {
         match self {
@@ -117,7 +111,11 @@ pub struct Prefs {
     /// and another app may be in front, so it asks again until it has it.
     focus_tries: u8,
     /// Height of the current tab's contents, to fit the window to it.
+    #[cfg(not(target_os = "macos"))]
     content_h: f32,
+    /// macOS: the height the last drawn tab's contents have.
+    #[cfg(all(test, target_os = "macos"))]
+    body_h: f32,
     /// The desktop can open its own page for changing the shortcuts (Linux).
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub can_configure_keys: bool,
@@ -126,6 +124,7 @@ pub struct Prefs {
     /// Check pictures: the height the frame inside the main window loses to its title bar.
     embed_extra: f32,
     /// Frames left to check that the window got the height it was sent.
+    #[cfg(not(target_os = "macos"))]
     size_checks: u32,
     /// The app icon on the About tab, loaded when first shown.
     #[cfg(not(target_os = "macos"))]
@@ -163,10 +162,14 @@ impl Default for Prefs {
             capturing: None,
             sized_for: None,
             focus_tries: 0,
+            #[cfg(not(target_os = "macos"))]
             content_h: 0.0,
+            #[cfg(all(test, target_os = "macos"))]
+            body_h: 0.0,
             can_configure_keys: false,
             wait: 0,
             embed_extra: 0.0,
+            #[cfg(not(target_os = "macos"))]
             size_checks: 0,
             #[cfg(not(target_os = "macos"))]
             about_icon: None,
@@ -203,13 +206,11 @@ impl Prefs {
             ctx.request_repaint_after(std::time::Duration::from_millis(16));
             return out;
         }
-        let size = self.tab.size(s);
+        let size = vec2(WIN_W, self.height(ctx, s));
         let mut builder = ViewportBuilder::default()
             .with_app_id(crate::platform::APP_ID)
             .with_title(self.title())
-            // The tab's last fitted height, or its usual one: the window then rarely has to
-            // grow after it opens.
-            .with_inner_size(vec2(size.x, if self.content_h > 0.0 { self.content_h } else { size.y }))
+            .with_inner_size(size)
             .with_resizable(false)
             .with_minimize_button(false)
             .with_maximize_button(false);
@@ -221,8 +222,7 @@ impl Prefs {
             // Check pictures draw the settings inside the main window. Give them the
             // size the real window gets.
             // The frame's own title bar takes `embed_extra` of that height.
-            let h = if self.content_h > 0.0 { self.content_h } else { size.y };
-            let fixed = vec2(size.x, h + self.embed_extra);
+            let fixed = vec2(size.x, size.y + self.embed_extra);
             builder = builder.with_min_inner_size(fixed).with_max_inner_size(fixed);
         }
         let mut close = false;
@@ -233,6 +233,21 @@ impl Prefs {
             self.close(&mut out);
         }
         out
+    }
+
+    /// macOS: one height for all tabs (see `view::WINDOW_H`), less only on a screen too
+    /// small for it.
+    #[cfg(target_os = "macos")]
+    fn height(&self, ctx: &egui::Context, _s: &Settings) -> f32 {
+        let screen = ctx.input(|i| i.viewport().monitor_size);
+        screen.map_or(view::WINDOW_H, |m| view::WINDOW_H.min(m.y - 40.0))
+    }
+
+    /// Linux: the tab's last fitted height, or its usual one: the window then rarely has
+    /// to grow after it opens.
+    #[cfg(not(target_os = "macos"))]
+    fn height(&self, _ctx: &egui::Context, s: &Settings) -> f32 {
+        if self.content_h > 0.0 { self.content_h } else { self.tab.size(s).y }
     }
 
     /// Linux: the size and title of a window that only shows Preferences: the width of the
@@ -317,7 +332,10 @@ impl Prefs {
         self.was_focused = focused;
         if self.sized_for != Some(self.tab) {
             self.sized_for = Some(self.tab);
-            self.content_h = 0.0;
+            #[cfg(not(target_os = "macos"))]
+            {
+                self.content_h = 0.0;
+            }
             ctx.send_viewport_cmd(ViewportCommand::Title(self.title()));
         }
         if ctx.input(|i| i.viewport().close_requested()) {
@@ -331,9 +349,8 @@ impl Prefs {
 
     /// Check pictures draw the window inside the main one: learns how much of its height
     /// the frame's own title bar takes.
-    fn measure_embedding(&mut self, ctx: &egui::Context, size: Vec2, height: f32) {
+    fn measure_embedding(&mut self, ctx: &egui::Context, h: f32, height: f32) {
         if ctx.embed_viewports() {
-            let h = if self.content_h > 0.0 { self.content_h } else { size.y };
             let extra = h + self.embed_extra - height;
             if (extra - self.embed_extra).abs() > 0.5 {
                 self.embed_extra = extra;
@@ -343,6 +360,7 @@ impl Prefs {
     }
 
     /// Fits the window height to the tab's contents.
+    #[cfg(not(target_os = "macos"))]
     fn fit(&mut self, ctx: &egui::Context, width: f32, want: f32) {
         if (want - self.content_h).abs() > 1.0 {
             self.content_h = want;
@@ -377,7 +395,8 @@ impl Prefs {
         let ctx = ui.ctx().clone();
         let close = self.begin_frame(&ctx);
         let full = ui.max_rect();
-        self.measure_embedding(&ctx, size, full.height());
+        let h = self.height(&ctx, s);
+        self.measure_embedding(&ctx, h, full.height());
         ui.painter().rect_filled(full, 0.0, BG);
 
         // Tab bar
@@ -1044,9 +1063,11 @@ pub fn key_to_code(k: Key) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(not(target_os = "macos"))]
     use egui::pos2;
 
     /// Draws the Video tab once and returns the height it fits to.
+    #[cfg(not(target_os = "macos"))]
     fn fitted_video_h(format: VideoFormat) -> f32 {
         let ctx = egui::Context::default();
         let mut s = Settings { video_format: format, ..Settings::default() };
@@ -1064,6 +1085,7 @@ mod tests {
     }
 
     /// The window opens at the height the contents fit to, so it does not jump.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn video_tab_opens_at_its_fitted_height() {
         for f in [VideoFormat::Mp4, VideoFormat::Mov, VideoFormat::Gif] {

@@ -20,8 +20,8 @@ const HEADER_H: f32 = TITLE_H + TABS_H + 16.0;
 const TITLE_H: f32 = 48.0;
 const TABS_H: f32 = 62.0;
 const TAB_W: f32 = 98.0;
-/// The body scrolls when it is taller than this, so the window is at most 600 points high.
-const BODY_MAX: f32 = 474.0;
+/// The height of the window, the same for every tab; a taller tab scrolls below the header.
+pub(super) const WINDOW_H: f32 = 600.0;
 const PAD_X: f32 = 22.0;
 const CARD_W: f32 = WIN_W - 2.0 * PAD_X;
 const ROW_H: f32 = 39.0;
@@ -35,21 +35,6 @@ const SLIDER_W: f32 = 170.0;
 const BAR_END: f32 = 14.0;
 
 const TABS: [Tab; 4] = [Tab::General, Tab::Screenshots, Tab::Video, Tab::About];
-
-/// The height a tab opens with: what it fits to once drawn, so the window does not jump.
-/// The test `every_tab_opens_at_its_fitted_height` checks these numbers.
-pub(super) fn opening_height(tab: Tab, s: &Settings) -> f32 {
-    let most = HEADER_H + BODY_MAX;
-    match tab {
-        Tab::General => 567.0,
-        Tab::Screenshots => most,
-        Tab::Video => {
-            let gif_rows = if s.video_format == VideoFormat::Gif { 3.0 } else { 0.0 };
-            (567.0 + gif_rows * (ROW_H + HAIR)).min(most)
-        }
-        Tab::About => 555.0,
-    }
-}
 
 // ---------------------------------------------------------------- icons
 
@@ -616,8 +601,8 @@ impl Prefs {
         let ctx = ui.ctx().clone();
         let close = self.begin_frame(&ctx);
         let full = ui.max_rect();
-        let size = self.tab.size(s);
-        self.measure_embedding(&ctx, size, full.height());
+        let h = self.height(&ctx, s);
+        self.measure_embedding(&ctx, h, full.height());
         if !ctx.embed_viewports() {
             crate::platform::dress_settings_window(&self.title());
         }
@@ -631,9 +616,8 @@ impl Prefs {
         ui.painter().rect_filled(full, 0.0, page.c.window);
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         self.header(ui, &page, full, out);
-        let used = self.body(ui, &page, full, s, out);
+        self.body(ui, &page, full, s, out);
         widgets::end_style(&ctx);
-        self.fit(&ctx, size.x, (HEADER_H + used).ceil());
         close
     }
 
@@ -689,8 +673,8 @@ impl Prefs {
         }
     }
 
-    /// The scrolling part under the header. Returns the height it wants.
-    fn body(&mut self, ui: &mut Ui, page: &Page, full: Rect, s: &mut Settings, out: &mut PrefsOut) -> f32 {
+    /// The scrolling part under the header.
+    fn body(&mut self, ui: &mut Ui, page: &Page, full: Rect, s: &mut Settings, out: &mut PrefsOut) {
         let ctx = ui.ctx().clone();
         let rect = Rect::from_min_max(pos2(full.min.x, full.min.y + HEADER_H), full.max);
         let memory = Id::new(("prefs_scrolled", self.tab.name()));
@@ -700,8 +684,8 @@ impl Prefs {
         child.spacing_mut().scroll = scroll_style(opacity);
         let mut area = egui::ScrollArea::vertical()
             .id_salt(("prefs_body", self.tab.name()))
-            .max_height(BODY_MAX)
-            .auto_shrink([false, true])
+            .max_height(rect.height())
+            .auto_shrink([false, false])
             .scroll_bar_rect(rect.with_max_y(rect.max.y - BAR_END));
         // As under a macOS menu, nothing scrolls while a popup is open: it would follow
         // its button over the title and the tabs.
@@ -730,7 +714,10 @@ impl Prefs {
         }
         scrolled.offset = Some(offset);
         ctx.data_mut(|d| d.insert_temp(memory, scrolled));
-        shown.content_size.y.min(BODY_MAX)
+        #[cfg(test)]
+        {
+            self.body_h = shown.content_size.y;
+        }
     }
 
     // ------------------------------------------------------------ General
@@ -1278,35 +1265,41 @@ mod tests {
         fonts
     }
 
-    /// Draws `tab` once and returns the height it fits to. The permissions are given, so
-    /// nothing is asked of the system.
-    fn fitted_h(tab: Tab, s: &mut Settings, perms: (bool, MicStatus)) -> f32 {
-        let ctx = egui::Context::default();
-        ctx.set_fonts(fonts());
-        let mut p = Prefs { open: true, tab, perms: Some(perms), ..Prefs::default() };
+    /// Draws `tab` once. The permissions are given, so nothing is asked of the system.
+    /// Returns the height of its contents and whether it asked for another window size.
+    fn drawn(p: &mut Prefs, ctx: &egui::Context, tab: Tab, s: &mut Settings) -> (f32, bool) {
+        p.tab = tab;
         let mut out = PrefsOut::default();
         let input = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(WIN_W, 900.0))),
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(WIN_W, WINDOW_H))),
             ..Default::default()
         };
-        ctx.run_ui(input, |ui| {
+        let full = ctx.run_ui(input, |ui| {
             p.draw(ui, s, &mut out);
-        })
-        .drop_without_applying_deltas();
-        p.content_h
+        });
+        let resized = full
+            .viewport_output
+            .values()
+            .any(|v| v.commands.iter().any(|c| matches!(c, egui::ViewportCommand::InnerSize(_))));
+        full.drop_without_applying_deltas();
+        (p.body_h, resized)
     }
 
-    /// The window opens at the height the contents fit to, so it does not jump.
+    /// All tabs are as high: none asks for another size, and only the long ones scroll.
     #[test]
-    fn every_tab_opens_at_its_fitted_height() {
-        for tab in TABS {
+    fn switching_tabs_keeps_the_window_size() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts());
+        for perms in [(true, MicStatus::Allowed), (false, MicStatus::NotAsked)] {
+            let mut p = Prefs { open: true, perms: Some(perms), ..Prefs::default() };
             for format in [VideoFormat::Mp4, VideoFormat::Gif] {
-                for perms in [(true, MicStatus::Allowed), (false, MicStatus::NotAsked)] {
-                    let mut s = Settings { video_format: format, ..Settings::default() };
-                    let opens = opening_height(tab, &s);
-                    let fits = fitted_h(tab, &mut s, perms);
-                    let case = (tab.name(), format, perms.0);
-                    assert!((fits - opens).abs() <= 1.0, "{case:?}: opens at {opens}, fits to {fits}");
+                let mut s = Settings { video_format: format, ..Settings::default() };
+                for tab in TABS {
+                    let (body, resized) = drawn(&mut p, &ctx, tab, &mut s);
+                    let case = (tab.name(), format);
+                    assert!(!resized, "{case:?}");
+                    let scrolls = tab == Tab::Screenshots || (tab == Tab::Video && format == VideoFormat::Gif);
+                    assert_eq!(body > WINDOW_H - HEADER_H + 0.5, scrolls, "{case:?}: {body}");
                 }
             }
         }
