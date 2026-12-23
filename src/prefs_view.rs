@@ -705,7 +705,8 @@ impl Prefs {
                 Tab::Video => self.video_page(ui, page, s, out),
                 Tab::About => about_page(ui, page),
             }
-            ui.add_space(24.0);
+            // Just small enough for General to fit without scrolling.
+            ui.add_space(18.0);
         });
         let offset = shown.state.offset().y;
         if scrolled.offset.is_some_and(|before| (before - offset).abs() > 0.5) {
@@ -1302,9 +1303,7 @@ mod tests {
                     let (body, resized) = drawn(&mut p, &ctx, tab, &mut s);
                     let case = (tab.name(), format);
                     assert!(!resized, "{case:?}");
-                    // General: by 6 points of the margin at its end, with the Appearance row.
-                    let scrolls = matches!(tab, Tab::General | Tab::Screenshots)
-                        || (tab == Tab::Video && format == VideoFormat::Gif);
+                    let scrolls = tab == Tab::Screenshots || (tab == Tab::Video && format == VideoFormat::Gif);
                     assert_eq!(body > WINDOW_H - HEADER_H + 0.5, scrolls, "{case:?}: {body}");
                 }
             }
