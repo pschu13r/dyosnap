@@ -275,7 +275,9 @@ impl DyoSnap {
                 if let (Some(t0), Some(r)) = (*countdown, *rect) {
                     return countdown_overlay(ui, &painter, full, to_local(r), t0, r, si == main_i);
                 }
-                let resp = ui.interact(full, Id::new(("sel_bg", si)), Sense::click_and_drag());
+                // macOS: the keyboard goes to the panel's buttons only, not to the picture.
+                let sense = if cfg!(target_os = "macos") { Sense::CLICK | Sense::DRAG } else { Sense::click_and_drag() };
+                let resp = ui.interact(full, Id::new(("sel_bg", si)), sense);
                 let pointer = global.or_else(|| resp.interact_pointer_pos().map(|p| p + offset));
 
                 if resp.drag_started() {
@@ -372,6 +374,38 @@ impl DyoSnap {
                     ctx.set_cursor_icon(icon);
                 } else {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+                }
+
+                // The Mac has its own look (see `mac`). All that follows is the Linux one.
+                #[cfg(target_os = "macos")]
+                if cfg!(target_os = "macos") {
+                    let Some(img) = &scr.img else { return SelectOut::None };
+                    let local_mouse = ctx.input(|i| i.pointer.latest_pos()).map(|p| p + offset);
+                    return mac::overlay(ui, &painter, mac::Overlay {
+                        si,
+                        rect: &mut *rect,
+                        before_full: &mut *before_full,
+                        options_open: &mut *settings_open,
+                        settings: &mut *settings,
+                        devices,
+                        has_ff,
+                        save: true,
+                        drag: *drag,
+                        shot: shot_mode,
+                        bounds: scr.bounds,
+                        offset,
+                        scale: scr.scale,
+                        grid: grids[si],
+                        img,
+                        tex: scr.tex.as_ref(),
+                        has_area: si == main_i,
+                        has_mouse: si == mouse_i,
+                        mouse_screen: bounds_list[mouse_i],
+                        local_mouse,
+                        drag_mouse: global,
+                        real_mouse,
+                        shot_taken,
+                    });
                 }
 
                 // Dim everything outside the area, but only on the screen with the mouse or the

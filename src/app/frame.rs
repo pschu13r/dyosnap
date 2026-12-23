@@ -143,6 +143,11 @@ impl eframe::App for DyoSnap {
         if self.prefs_only_frame(ui) {
             return;
         }
+        // Debug builds: LS_CAPTURE_DEMO draws the capture views in this window.
+        #[cfg(all(debug_assertions, target_os = "macos"))]
+        if capture::mac::demo(self, ui) {
+            return;
+        }
         // Take ⌘W before anything is drawn: on Linux COMMAND is Ctrl, and an active text box
         // would see Ctrl+W first and delete the last word before the editor closes.
         let close_key = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
