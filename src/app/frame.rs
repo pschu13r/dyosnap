@@ -355,7 +355,15 @@ impl eframe::App for DyoSnap {
                 title_double_click = out.title_double_click;
             });
         } else if home {
-            egui::CentralPanel::no_frame().show(ui, |ui| action = self.home(ui).or(action));
+            // Not into a window that has just been put away: a second safeguard behind
+            // `take_off_screen`.
+            #[cfg(target_os = "macos")]
+            let put_away = std::mem::take(&mut self.put_away);
+            #[cfg(not(target_os = "macos"))]
+            let put_away = false;
+            if !put_away {
+                egui::CentralPanel::no_frame().show(ui, |ui| action = self.home(ui).or(action));
+            }
         } else if video {
             // Dark whatever the system says.
             let look = widgets::begin_style(ui, true);

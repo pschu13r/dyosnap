@@ -11,6 +11,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{MainThreadMarker, class, msg_send, sel};
 use objc2_app_kit::{
+    NSWindowAnimationBehavior,
     NSAppearance, NSAppearanceCustomization, NSApplication, NSEvent, NSScreen, NSView, NSWindow, NSWindowButton,
     NSWindowStyleMask, NSWindowTitleVisibility,
 };
@@ -241,14 +242,24 @@ impl EditorWindow {
         Some(Self { view, saved: None, sized_for: (0, [0; 2], 0.0), unplaced: false, _observers: observers })
     }
 
-    /// Takes the window off the screen at once, with what it shows now.
+    /// Takes the window off the screen at once, with what it shows now. Without
+    /// `NSWindowAnimationBehaviorNone` AppKit fades it out for about a quarter of a second,
+    /// and what is drawn into it meanwhile (the start page) is seen.
     pub fn take_off_screen(&self) {
         let Some(window) = self.view.window() else { return };
+        window.setAnimationBehavior(NSWindowAnimationBehavior::None);
         window.orderOut(None);
         // Now: what is drawn next goes to the screen before the end of this turn.
         if let Some(cls) = AnyClass::get(c"CATransaction") {
             // SAFETY: +[CATransaction flush] takes no arguments and returns nothing.
             let _: () = unsafe { msg_send![cls, flush] };
+        }
+    }
+
+    /// The window is about to be shown again: it opens as any window does.
+    pub fn restore_animation(&self) {
+        if let Some(window) = self.view.window() {
+            window.setAnimationBehavior(NSWindowAnimationBehavior::Default);
         }
     }
 

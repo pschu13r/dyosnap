@@ -155,6 +155,9 @@ impl DyoSnap {
         let shown = ctx.input(|i| i.viewport().occluded == Some(false));
         let was_visible = self.visible || self.prefs.open || shown;
         if self.prefs.open {
+            // macOS: at once, not fading out, and empty, while the capture starts.
+            #[cfg(target_os = "macos")]
+            platform::dismiss_overlays("DyoSnap | ");
             let mut out = crate::prefs::PrefsOut::default();
             self.prefs.close(&mut out);
             self.handle_prefs_out(ctx, out);

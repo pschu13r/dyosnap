@@ -215,6 +215,9 @@ pub struct DyoSnap {
     /// macOS: show the window once its new contents are painted (see `show_document`).
     #[cfg(target_os = "macos")]
     show_after_paint: bool,
+    /// macOS: the window was just hidden: the next frame paints no start page into it.
+    #[cfg(target_os = "macos")]
+    put_away: bool,
     /// Linux: the open main window was made only to show Preferences (see `prefs_only`).
     #[cfg(target_os = "linux")]
     root_prefs: bool,
@@ -320,6 +323,8 @@ impl DyoSnap {
             picking: false,
             #[cfg(target_os = "macos")]
             show_after_paint: false,
+            #[cfg(target_os = "macos")]
+            put_away: false,
             #[cfg(target_os = "linux")]
             root_prefs: false,
             #[cfg(target_os = "linux")]

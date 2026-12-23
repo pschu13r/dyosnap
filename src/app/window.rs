@@ -4,6 +4,13 @@ use super::*;
 
 impl DyoSnap {
     pub(super) fn show_window(&mut self, ctx: &egui::Context) {
+        #[cfg(target_os = "macos")]
+        {
+            self.put_away = false;
+            if let Some(w) = &self.mac_window {
+                w.restore_animation();
+            }
+        }
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
         self.visible = true;
@@ -161,6 +168,7 @@ impl DyoSnap {
         #[cfg(target_os = "macos")]
         if let Some(w) = &self.mac_window {
             w.take_off_screen();
+            self.put_away = true;
         }
         // Wayland can't hide a window: it is closed. `logic` does that in the next frame
         // (see there). main.rs keeps the app running and opens the window again when it is

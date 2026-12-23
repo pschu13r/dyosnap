@@ -397,7 +397,7 @@ pub fn set_overlay_srgb(title: &str) {
 }
 
 /// Takes all windows whose title starts with `title` off the screen at once and without an
-/// animation, before they are closed. The closing alone is not enough: eframe drops a
+/// animation, before they are closed (the area overlays, and Settings when a capture starts). The closing alone is not enough: eframe drops a
 /// window's graphics surface first, and until the window is gone it shows its plain
 /// background, a flash over the whole screen. Only for windows that are closed right after.
 pub fn dismiss_overlays(title: &str) {
