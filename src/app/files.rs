@@ -105,6 +105,19 @@ fn scan_recent(dir: &Path, exts: &[&str], n: usize) -> Vec<PathBuf> {
     v.into_iter().take(n).map(|(_, p)| p).collect()
 }
 
+/// The folder a file dialog starts in. GNOME's says "Unable to find" for one that is not
+/// there, as the save folder before the first save.
+pub(super) fn dialog_dir(dir: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") { dir.to_path_buf() } else { make_or_nearest(dir) }
+}
+
+/// Makes `dir` as saving does. If that fails (a drive that is not plugged in), the nearest
+/// folder above it that is there.
+fn make_or_nearest(dir: &Path) -> PathBuf {
+    let _ = std::fs::create_dir_all(dir);
+    dir.ancestors().find(|d| d.is_dir()).unwrap_or(dir).to_path_buf()
+}
+
 /// Where the newest screenshot is kept (one file, replaced by each new capture).
 pub(super) fn latest_capture_path() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("DyoSnap").join("latest-capture.png"))
@@ -118,6 +131,11 @@ pub(super) enum OnClipboard {
     Picture,
     Path,
 }
+
+/// Linux: how long a new picture waits for the focus to be copied. Later the person may
+/// have copied something else, which must stay.
+#[cfg(target_os = "linux")]
+const FOCUS_COPY_WAIT: Duration = Duration::from_secs(3);
 
 /// The state of the automatic copy, shared with the thread that does it.
 #[derive(Default)]
@@ -247,6 +265,10 @@ impl DyoSnap {
         // A freshly opened picture is not an edit; don't copy it again.
         self.clip_version = ed.version;
         self.clip_due = None;
+        #[cfg(target_os = "linux")]
+        {
+            self.focus_copy = None;
+        }
         // It is not on the clipboard either, until `note_clipboard` says so.
         self.note_clipboard(OnClipboard::Nothing);
         self.ed_serial += 1;
@@ -267,8 +289,27 @@ impl DyoSnap {
     pub(super) fn auto_copy_edits(&mut self, ctx: &egui::Context) {
         let Some(ed) = &self.ed else {
             self.clip_due = None;
+            #[cfg(target_os = "linux")]
+            {
+                self.focus_copy = None;
+            }
             return;
         };
+        // Not edited since (an edit is copied below): see `copy_on_focus`.
+        #[cfg(target_os = "linux")]
+        if let Some(since) = self.focus_copy
+            && ed.version == self.clip_version
+        {
+            if since.elapsed() > FOCUS_COPY_WAIT {
+                self.focus_copy = None;
+                self.note_clipboard(OnClipboard::Nothing);
+            } else if platform::clipboard_ready_known() && !ed.is_busy() {
+                self.copy_edited(ctx);
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(20));
+            }
+            return;
+        }
         if ed.version == self.clip_version || ed.is_busy() {
             return;
         }
@@ -278,7 +319,29 @@ impl DyoSnap {
             ctx.request_repaint_after(due - now);
             return;
         }
+        self.copy_edited(ctx);
+    }
+
+    /// Linux: GNOME lets only the focused app copy, and a window picked in the desktop's own
+    /// picker leaves DyoSnap without the focus. Copies the picture in the editor once its
+    /// window has it (see `auto_copy_edits`); until then the clipboard is being updated.
+    #[cfg(target_os = "linux")]
+    pub(super) fn copy_on_focus(&mut self) {
+        self.focus_copy = Some(Instant::now());
+        if let Ok(mut s) = self.clip_state.lock() {
+            s.ticket += 1;
+            s.pending = true;
+        }
+    }
+
+    /// Puts the finished picture on the clipboard, in the background.
+    fn copy_edited(&mut self, ctx: &egui::Context) {
+        let Some(ed) = &self.ed else { return };
         self.clip_due = None;
+        #[cfg(target_os = "linux")]
+        {
+            self.focus_copy = None;
+        }
         self.clip_version = ed.version;
         let doc = ed.doc.clone();
         let dpi = ed.dpi;
@@ -404,7 +467,7 @@ impl DyoSnap {
             let fmt = self.settings.format;
             let name = self.ed.as_ref()?.name.clone();
             let d = rfd::AsyncFileDialog::new()
-                .set_directory(&self.settings.save_dir)
+                .set_directory(dialog_dir(&self.settings.save_dir))
                 .set_file_name(format!("{}.{}", crate::settings::sanitize(&name), fmt.ext()))
                 .add_filter("Picture", &["png", "jpg", "jpeg"]);
             let ctx = self.egui_ctx.clone();
@@ -606,5 +669,18 @@ mod tests {
     fn the_latest_capture_keeps_its_scale() {
         assert_eq!(latest_note("Screenshot 1\n2"), ("Screenshot 1".into(), Some(2.0)));
         assert_eq!(latest_note("Screenshot 1"), ("Screenshot 1".into(), None));
+    }
+
+    #[test]
+    fn the_dialog_folder_exists() {
+        let base = std::env::temp_dir().join(format!("dyosnap-dialog-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let new = base.join("a").join("DyoSnap");
+        assert_eq!(make_or_nearest(&new), new);
+        assert!(new.is_dir());
+        // Nothing can be made below a file: the folder that holds it.
+        std::fs::write(base.join("file"), b"").unwrap();
+        assert_eq!(make_or_nearest(&base.join("file").join("x")), base);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

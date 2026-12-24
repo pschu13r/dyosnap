@@ -197,6 +197,10 @@ pub struct DyoSnap {
     /// Last editor version put on the clipboard, and when the next copy is due.
     clip_version: u64,
     clip_due: Option<Instant>,
+    /// Linux: a new picture that waits for the focus to be copied, and since when
+    /// (see `copy_on_focus`).
+    #[cfg(target_os = "linux")]
+    focus_copy: Option<Instant>,
     clip_gen: Arc<std::sync::atomic::AtomicU64>,
     test_dialog_done: bool,
     test_select_since: Option<Instant>,
@@ -318,6 +322,8 @@ impl DyoSnap {
             test_prefs_done: false,
             clip_version: 0,
             clip_due: None,
+            #[cfg(target_os = "linux")]
+            focus_copy: None,
             clip_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             test_dialog_done: false,
             test_select_since: None,

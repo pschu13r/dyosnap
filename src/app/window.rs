@@ -242,24 +242,24 @@ impl DyoSnap {
         }
         if test_env("LS_TEST_DIALOG") && self.prefs.open && !self.test_dialog_done {
             self.test_dialog_done = true;
-            let d = rfd::AsyncFileDialog::new().set_directory(&self.settings.save_dir);
+            let d = rfd::AsyncFileDialog::new().set_directory(dialog_dir(&self.settings.save_dir));
             self.spawn_dialog(ctx, DialogKind::SaveDir, d.pick_folder());
         }
         if out.pick_save_dir {
-            let d = rfd::AsyncFileDialog::new().set_directory(&self.settings.save_dir);
+            let d = rfd::AsyncFileDialog::new().set_directory(dialog_dir(&self.settings.save_dir));
             self.spawn_dialog(ctx, DialogKind::SaveDir, d.pick_folder());
         }
         if out.pick_video_dir {
-            let d = rfd::AsyncFileDialog::new().set_directory(&self.settings.video_dir);
+            let d = rfd::AsyncFileDialog::new().set_directory(dialog_dir(&self.settings.video_dir));
             self.spawn_dialog(ctx, DialogKind::VideoDir, d.pick_folder());
         }
         if out.pick_extra_dir {
-            let d = rfd::AsyncFileDialog::new().set_directory(&self.settings.save_dir);
+            let d = rfd::AsyncFileDialog::new().set_directory(dialog_dir(&self.settings.save_dir));
             self.spawn_dialog(ctx, DialogKind::ExtraDir, d.pick_folder());
         }
         if out.pick_editor_app {
             let d = rfd::AsyncFileDialog::new()
-                .set_directory(platform::EDITOR_DIR)
+                .set_directory(dialog_dir(Path::new(platform::EDITOR_DIR)))
                 .add_filter("Application", &[platform::EDITOR_EXT]);
             // Without one, KDE's dialog is headed "xdg-desktop-portal-kde".
             #[cfg(target_os = "linux")]

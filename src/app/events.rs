@@ -428,7 +428,11 @@ impl DyoSnap {
                 return;
             }
         }
-        self.show_window(ctx);
+        // Linux, from the tray: the dialog comes on its own. A window shown along with it
+        // would cover it (KDE); the chosen file opens one (see `handle_events`).
+        if self.visible {
+            self.show_window(ctx);
+        }
         let d = rfd::AsyncFileDialog::new().add_filter("Pictures", TYPES);
         self.spawn_dialog(ctx, DialogKind::OpenImage, d.pick_file());
     }
