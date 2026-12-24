@@ -105,6 +105,19 @@ fn scan_recent(dir: &Path, exts: &[&str], n: usize) -> Vec<PathBuf> {
     v.into_iter().take(n).map(|(_, p)| p).collect()
 }
 
+/// The folder a file dialog starts in. GNOME's says "Unable to find" for one that is not
+/// there, as the save folder before the first save.
+pub(super) fn dialog_dir(dir: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") { dir.to_path_buf() } else { make_or_nearest(dir) }
+}
+
+/// Makes `dir` as saving does. If that fails (a drive that is not plugged in), the nearest
+/// folder above it that is there.
+fn make_or_nearest(dir: &Path) -> PathBuf {
+    let _ = std::fs::create_dir_all(dir);
+    dir.ancestors().find(|d| d.is_dir()).unwrap_or(dir).to_path_buf()
+}
+
 /// Where the newest screenshot is kept (one file, replaced by each new capture).
 pub(super) fn latest_capture_path() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("DyoSnap").join("latest-capture.png"))
@@ -404,7 +417,7 @@ impl DyoSnap {
             let fmt = self.settings.format;
             let name = self.ed.as_ref()?.name.clone();
             let d = rfd::AsyncFileDialog::new()
-                .set_directory(&self.settings.save_dir)
+                .set_directory(dialog_dir(&self.settings.save_dir))
                 .set_file_name(format!("{}.{}", crate::settings::sanitize(&name), fmt.ext()))
                 .add_filter("Picture", &["png", "jpg", "jpeg"]);
             let ctx = self.egui_ctx.clone();
@@ -606,5 +619,18 @@ mod tests {
     fn the_latest_capture_keeps_its_scale() {
         assert_eq!(latest_note("Screenshot 1\n2"), ("Screenshot 1".into(), Some(2.0)));
         assert_eq!(latest_note("Screenshot 1"), ("Screenshot 1".into(), None));
+    }
+
+    #[test]
+    fn the_dialog_folder_exists() {
+        let base = std::env::temp_dir().join(format!("dyosnap-dialog-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let new = base.join("a").join("DyoSnap");
+        assert_eq!(make_or_nearest(&new), new);
+        assert!(new.is_dir());
+        // Nothing can be made below a file: the folder that holds it.
+        std::fs::write(base.join("file"), b"").unwrap();
+        assert_eq!(make_or_nearest(&base.join("file").join("x")), base);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
