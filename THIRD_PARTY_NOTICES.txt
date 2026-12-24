@@ -1653,9 +1653,9 @@ Apache License
 Apache License 2.0 (Apache-2.0)
 
 Used by:
-  - ab_glyph 0.2.32  https://crates.io/crates/ab_glyph/0.2.32
+  - ab_glyph 0.2.33  https://crates.io/crates/ab_glyph/0.2.33
   - ab_glyph_rasterizer 0.1.10  https://crates.io/crates/ab_glyph_rasterizer/0.1.10
-  - owned_ttf_parser 0.25.1  https://crates.io/crates/owned_ttf_parser/0.25.1
+  - owned_ttf_parser 0.25.3  https://crates.io/crates/owned_ttf_parser/0.25.3
 
 Apache License
 Version 2.0, January 2004
