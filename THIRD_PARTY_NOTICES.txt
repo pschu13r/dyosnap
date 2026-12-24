@@ -3036,7 +3036,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-  - global-hotkey 0.10.0  https://crates.io/crates/global-hotkey/0.10.0
+  - global-hotkey 0.11.0  https://crates.io/crates/global-hotkey/0.11.0
   - muda 0.22.2  https://crates.io/crates/muda/0.22.2
   - tray-icon 0.28.0  https://crates.io/crates/tray-icon/0.28.0
 
