@@ -676,6 +676,7 @@ pub fn ffmpeg_input_args(screen_index: usize, audio: Option<&str>, fps: u32, _cu
     };
     let fifo = temp_file("frames", "raw");
     let c = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap_or_default();
+    // SAFETY: `c` is a NUL-terminated string that lives across the call; mkfifo only reads it.
     if unsafe { libc::mkfifo(c.as_ptr(), 0o600) } != 0 {
         log::warn!(target: "dyosnap", "mkfifo failed: {}", std::io::Error::last_os_error());
     }
@@ -731,6 +732,8 @@ fn feed(fifo: &Path, cut: Cut, fw: u32, fh: u32, fps: u32) {
         return;
     };
     // From now on, writes wait until ffmpeg has room.
+    // SAFETY: `fd` belongs to `file`, which stays open for the whole block. F_GETFL takes no
+    // argument and F_SETFL an int.
     unsafe {
         use std::os::fd::AsRawFd;
         let fd = file.as_raw_fd();

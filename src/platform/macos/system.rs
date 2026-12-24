@@ -58,11 +58,16 @@ define_class!(
 fn notify_from_app(title: &str, body: &str) -> bool {
     static DELEGATE: std::sync::Once = std::sync::Once::new();
     let Some(cls) = AnyClass::get(c"UNUserNotificationCenter") else { return false };
+    // SAFETY: The class method takes no arguments and returns the center or nil. It needs an app
+    // bundle, which the only caller checks.
     let Some(center): Option<Retained<AnyObject>> = (unsafe { msg_send![cls, currentNotificationCenter] }) else {
         return false;
     };
     DELEGATE.call_once(|| {
+        // SAFETY: `new` comes from NSObject and returns an instance of the class defined above.
         let delegate: Retained<NotifyDelegate> = unsafe { msg_send![NotifyDelegate::class(), new] };
+        // SAFETY: `delegate` implements the delegate method with the signature declared above. The
+        // center holds it weakly; it is leaked below, so it never dangles.
         let _: () = unsafe { msg_send![&*center, setDelegate: &*delegate] };
         // The center does not keep the delegate alive.
         std::mem::forget(delegate);
@@ -82,6 +87,9 @@ fn notify_from_app(title: &str, body: &str) -> bool {
         ) else {
             return;
         };
+        // SAFETY: The selectors exist on these UserNotifications classes with the argument and
+        // return types used here. Strings and objects are alive for each call, trigger and
+        // completion handler may be nil, and the API may be used from the queue this block runs on.
         unsafe {
             let content: Retained<AnyObject> = msg_send![content_cls, new];
             let _: () = msg_send![&*content, setTitle: &*NSString::from_str("DyoSnap")];
@@ -102,6 +110,8 @@ fn notify_from_app(title: &str, body: &str) -> bool {
         }
     });
     // UNAuthorizationOptionAlert
+    // SAFETY: The options are an NSUInteger and the block takes (BOOL, NSError *). The center
+    // copies the block, and it owns the strings it captured.
     let _: () = unsafe { msg_send![&*center, requestAuthorizationWithOptions: 1usize << 2, completionHandler: &*send] };
     true
 }
@@ -162,7 +172,12 @@ define_class!(
         #[unsafe(method(willFinishLaunching:))]
         fn will_finish_launching(&self, _note: &AnyObject) {
             let Some(cls) = AnyClass::get(c"NSAppleEventManager") else { return };
+            // SAFETY: The class method takes no arguments and returns the shared manager, never
+            // nil.
             let manager: Retained<AnyObject> = unsafe { msg_send![cls, sharedAppleEventManager] };
+            // SAFETY: `self` implements the selector with two object arguments, and the codes are
+            // four-byte integers as declared. The manager does not retain the handler, which
+            // `listen_for_opened_files` leaks.
             let _: () = unsafe {
                 msg_send![&*manager,
                     setEventHandler: self,
@@ -175,16 +190,23 @@ define_class!(
         #[unsafe(method(openDocuments:withReplyEvent:))]
         fn open_documents(&self, event: &AnyObject, _reply: &AnyObject) {
             let Some(list): Option<Retained<AnyObject>> =
+                // SAFETY: `event` is the NSAppleEventDescriptor the manager passes in; the keyword
+                // is a four-byte integer and the result may be nil.
                 (unsafe { msg_send![event, paramDescriptorForKeyword: DIRECT_OBJECT] })
             else {
                 return;
             };
             // DyoSnap shows one file at a time: the first one is opened.
+            // SAFETY: `list` is a live descriptor and `numberOfItems` returns an NSInteger.
             let count: isize = unsafe { msg_send![&*list, numberOfItems] };
             let item: Option<Retained<AnyObject>> =
+                // SAFETY: Descriptor indices start at 1 and there is at least one item; the result may
+                // be nil.
                 if count > 0 { unsafe { msg_send![&*list, descriptorAtIndex: 1isize] } } else { Some(list) };
             let Some(item) = item else { return };
+            // SAFETY: `item` is a live descriptor; `fileURLValue` returns an NSURL or nil.
             let Some(url): Option<Retained<AnyObject>> = (unsafe { msg_send![&*item, fileURLValue] }) else { return };
+            // SAFETY: `url` is a live NSURL; `path` returns an NSString or nil.
             let Some(path): Option<Retained<NSString>> = (unsafe { msg_send![&*url, path] }) else { return };
             file_opened(PathBuf::from(path.to_string()));
         }
@@ -194,10 +216,14 @@ define_class!(
 /// Takes over the Finder's "open documents" event (see `OpenHandler`).
 fn listen_for_opened_files() {
     let Some(cls) = AnyClass::get(c"NSNotificationCenter") else { return };
+    // SAFETY: `new` comes from NSObject and returns an instance of the class defined above.
     let handler: Retained<OpenHandler> = unsafe { msg_send![OpenHandler::class(), new] };
+    // SAFETY: The class method takes no arguments and returns the default center, never nil.
     let center: Retained<AnyObject> = unsafe { msg_send![cls, defaultCenter] };
     let name = NSString::from_str("NSApplicationWillFinishLaunchingNotification");
     let none: Option<&AnyObject> = None;
+    // SAFETY: `handler` implements the selector with one argument, the name is an NSString and the
+    // object may be nil. The center does not retain the observer, which is leaked below.
     let _: () = unsafe {
         msg_send![&*center,
             addObserver: &*handler,
@@ -284,6 +310,9 @@ fn in_app_bundle() -> bool {
 /// take the front with winit's "focus" (the old activation call is ignored).
 pub fn raise_window(title: &str) {
     let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
+    // match AppKit's types, nil results are handled, `i` is below the array's count and no window
+    // is closed in the loop. The title's C string is null checked and used while `t` is alive.
     unsafe {
         let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
         let _: () = msg_send![&*app, activate];
@@ -312,6 +341,10 @@ pub fn raise_overlay(title: &str) {
     // canJoinAllSpaces | stationary | fullScreenAuxiliary
     const BEHAVIOR: usize = (1 << 0) | (1 << 4) | (1 << 8);
     let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
+    // match AppKit's types, nil results are handled, `i` is below the array's count and no window
+    // is closed in the loop. The title's C string is null checked and used while `t` is alive. The
+    // setters get an NSInteger, an NSUInteger, an NSRect and a BOOL, as declared.
     unsafe {
         let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
         let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
@@ -348,6 +381,10 @@ pub fn raise_recbar(title: &str) {
     // canJoinAllSpaces | stationary | fullScreenAuxiliary
     const BEHAVIOR: usize = (1 << 0) | (1 << 4) | (1 << 8);
     let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
+    // match AppKit's types, nil results are handled, `i` is below the array's count and no window
+    // is closed in the loop. The title's C string is null checked and used while `t` is alive. The
+    // setters get an NSInteger and an NSUInteger, as declared.
     unsafe {
         let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
         let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
@@ -375,6 +412,10 @@ pub fn raise_recbar(title: &str) {
 /// and they jump when the overlay opens or goes. Changed only once, so it can run every frame.
 pub fn set_overlay_srgb(title: &str) {
     let (Some(app_cls), Some(space_cls)) = (AnyClass::get(c"NSApplication"), AnyClass::get(c"NSColorSpace")) else { return };
+    // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
+    // match AppKit's types, nil results are handled, `i` is below the array's count and no window
+    // is closed in the loop. The title's C string is null checked and used while `t` is alive. The
+    // color space is a live NSColorSpace object.
     unsafe {
         let Some(app): Option<Retained<AnyObject>> = msg_send![app_cls, sharedApplication] else { return };
         let Some(srgb): Option<Retained<AnyObject>> = msg_send![space_cls, sRGBColorSpace] else { return };
@@ -404,6 +445,10 @@ pub fn dismiss_overlays(title: &str) {
     // NSWindowAnimationBehaviorNone
     const NO_ANIMATION: isize = 2;
     let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
+    // match AppKit's types, nil results are handled, `i` is below the array's count and no window
+    // is closed in the loop. The title's C string is null checked and used while `t` is alive. The
+    // setters get an NSInteger, a CGFloat and a nil sender, as declared.
     unsafe {
         let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
         let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
@@ -437,6 +482,10 @@ pub fn dismiss_overlays(title: &str) {
 pub fn set_overlay_visible(title: &str, visible: bool) {
     let alpha: f64 = if visible { 1.0 } else { 0.0 };
     let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
+    // match AppKit's types, nil results are handled, `i` is below the array's count and no window
+    // is closed in the loop. The title's C string is null checked and used while `t` is alive.
+    // `alphaValue` is a CGFloat, which is f64.
     unsafe {
         let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
         let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
@@ -460,6 +509,9 @@ pub fn set_overlay_visible(title: &str, visible: bool) {
 /// without the app knowing (macOS restores it); this asks AppKit itself.
 pub fn window_visible(title: &str) -> bool {
     let Some(cls) = AnyClass::get(c"NSApplication") else { return false };
+    // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
+    // match AppKit's types, nil results are handled, `i` is below the array's count and no window
+    // is closed in the loop. The title's C string is null checked and used while `t` is alive.
     unsafe {
         let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return false };
         let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return false };
@@ -482,12 +534,15 @@ pub fn window_visible(title: &str) -> bool {
 
 fn main_app_service() -> Option<Retained<AnyObject>> {
     let cls = AnyClass::get(c"SMAppService")?;
+    // SAFETY: The class method takes no arguments and returns the service of this app;
+    // ServiceManagement is linked above.
     unsafe { msg_send![cls, mainAppService] }
 }
 
 pub fn login_item_enabled() -> bool {
     if in_app_bundle() {
         let Some(svc) = main_app_service() else { return false };
+        // SAFETY: `svc` is a live SMAppService and `status` returns an NSInteger.
         let status: isize = unsafe { msg_send![&*svc, status] };
         // 1 = enabled, 2 = waiting for approval in System Settings.
         return matches!(status, 1 | 2);
@@ -504,6 +559,8 @@ pub fn set_login_item(on: bool) {
         }
         let Some(svc) = main_app_service() else { return };
         let no_error: *mut *mut AnyObject = std::ptr::null_mut();
+        // SAFETY: `svc` is a live SMAppService. Both methods return a BOOL and accept a null error
+        // pointer.
         let _ok: bool = unsafe {
             if on {
                 msg_send![&*svc, registerAndReturnError: no_error]

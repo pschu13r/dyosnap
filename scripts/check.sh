@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs the fast checks before a push: clippy, tests and (on macOS) the
-# third-party notices. The pre-push hook in .githooks/ calls this. Turn the
+# Runs the fast checks before a push: clippy, tests, ShellCheck and (on macOS)
+# the third-party notices. The pre-push hook in .githooks/ calls this. Turn the
 # hook on once per clone with:
 #   git config core.hooksPath .githooks
 # Skip it for one push with `git push --no-verify`.
@@ -16,6 +16,13 @@ cargo clippy --all-targets --quiet -- -D warnings
 
 step "cargo test"
 cargo test --quiet
+
+step "shellcheck"
+if command -v shellcheck > /dev/null; then
+    shellcheck scripts/*.sh .githooks/*
+else
+    echo "SKIPPED: needs shellcheck (CI runs it)"
+fi
 
 # The notices need cargo-about and the macOS ffmpeg build, so only check them
 # where both are there.

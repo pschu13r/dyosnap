@@ -109,8 +109,9 @@ fn start(id: u32, need_own: bool) -> Result<Pending, String> {
     let (w, h) = super::display_pixel_size(id).ok_or("no size for the screen")?;
     let (tx, rx) = channel();
     let block = RcBlock::new(move |img: *mut CGImage, e: *mut NSError| {
-        // SAFETY: `img` is valid inside the handler; it is retained to outlive it.
         let r = match NonNull::new(img) {
+            // SAFETY: `p` is the non-null CGImage passed to the handler; retaining it keeps it
+            // alive after the handler returns.
             Some(p) => Ok(SendPtr(unsafe { CFRetained::retain(p) })),
             None => Err(error_text(e)),
         };

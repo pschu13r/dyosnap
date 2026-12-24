@@ -19,6 +19,8 @@ pub fn copy_text(text: &str) {
     objc2::rc::autoreleasepool(|_| {
         let pb = NSPasteboard::generalPasteboard();
         pb.clearContents();
+        // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never
+        // changed.
         pb.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
     });
 }
@@ -42,11 +44,15 @@ pub fn copy_file_ref(p: &Path) -> bool {
 // The pasteboard is passed in so tests can use a private one instead of the person's clipboard.
 
 fn read_png(pb: &NSPasteboard, dest: &Path) -> bool {
+    // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never changed.
     let png = match pb.dataForType(unsafe { NSPasteboardTypePNG }) {
         Some(d) => Some(d.to_vec()),
         None => pb
+            // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never
+            // changed.
             .dataForType(unsafe { NSPasteboardTypeTIFF })
             .and_then(|d| NSBitmapImageRep::imageRepWithData(&d))
+            // SAFETY: The properties dictionary is empty, so it holds no value of a wrong type.
             .and_then(|rep| unsafe {
                 rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
             })
@@ -65,14 +71,20 @@ fn write_items(pb: &NSPasteboard, png: Option<&Path>, tiff: bool, path: Option<&
         let data = NSData::from_vec(bytes);
         if tiff {
             if let Some(t) = NSBitmapImageRep::imageRepWithData(&data).and_then(|rep| rep.TIFFRepresentation()) {
+                // SAFETY: An NSString constant of AppKit, set when the framework is loaded and
+                // never changed.
                 any |= item.setData_forType(&t, unsafe { NSPasteboardTypeTIFF });
             }
         } else {
+            // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never
+            // changed.
             any |= item.setData_forType(&data, unsafe { NSPasteboardTypePNG });
         }
     }
     if let Some(p) = path {
         let s = NSString::from_str(&p.display().to_string());
+        // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never
+        // changed.
         any |= item.setString_forType(&s, unsafe { NSPasteboardTypeString });
     }
     if !any {
@@ -95,6 +107,8 @@ mod tests {
 
     /// Frees the private pasteboard (not bound by objc2-app-kit, so sent directly).
     fn release(pb: &NSPasteboard) {
+        // SAFETY: `releaseGlobally` takes no arguments and returns nothing; every caller passes a
+        // pasteboard made with a unique name.
         let _: () = unsafe { objc2::msg_send![pb, releaseGlobally] };
     }
 
@@ -119,6 +133,8 @@ mod tests {
         let pb = NSPasteboard::pasteboardWithUniqueName();
         let path = Path::new("/Users/x/Snap \"quoted\" \\ back.png");
         assert!(write_items(&pb, Some(&png), false, Some(path)));
+        // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never
+        // changed.
         let s = pb.stringForType(unsafe { NSPasteboardTypeString }).unwrap();
         assert_eq!(s.to_string(), path.display().to_string());
         let out = dir.join("out.png");
@@ -135,7 +151,11 @@ mod tests {
         let png = small_png(&dir);
         let pb = NSPasteboard::pasteboardWithUniqueName();
         assert!(write_items(&pb, Some(&png), true, None));
+        // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never
+        // changed.
         assert!(pb.dataForType(unsafe { NSPasteboardTypePNG }).is_none());
+        // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never
+        // changed.
         assert!(pb.dataForType(unsafe { NSPasteboardTypeTIFF }).is_some());
         let out = dir.join("out-tiff.png");
         assert!(read_png(&pb, &out));
@@ -156,6 +176,8 @@ mod tests {
         let p = PathBuf::from("/Users/x/Movies").join(&name);
         let pb = NSPasteboard::pasteboardWithUniqueName();
         assert!(write_file_ref(&pb, &p));
+        // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never
+        // changed.
         let url = pb.stringForType(unsafe { NSPasteboardTypeFileURL }).unwrap().to_string();
         let back = NSURL::URLWithString(&NSString::from_str(&url)).and_then(|u| u.path()).unwrap();
         assert_eq!(back.to_string(), p.display().to_string());

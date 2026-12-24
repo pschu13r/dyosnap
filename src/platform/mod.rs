@@ -220,6 +220,7 @@ mod tests {
 
     #[test]
     fn temp_folder_is_private() {
+        // SAFETY: getuid has no preconditions and cannot fail.
         let uid = unsafe { libc::getuid() };
         let base = std::env::temp_dir().join(format!("dyosnap-privtest-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
