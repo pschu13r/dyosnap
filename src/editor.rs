@@ -1,5 +1,6 @@
 //! The picture editor canvas: draw, select, move, type text, crop.
 
+use crate::app::widgets::{Button, Look, Tone, control};
 use crate::doc::{self, Doc, Shape, Style};
 use ab_glyph::FontVec;
 use egui::{
@@ -722,21 +723,12 @@ impl Editor {
                 painter.text(at, egui::Align2::LEFT_BOTTOM, size_text, FontId::proportional(12.0), Color32::WHITE);
             }
             if self.drag.is_none() {
-                let bar = Rect::from_center_size(
-                    pos2(cr.center().x, (cr.max.y + 22.0).min(rect.max.y - 18.0)),
-                    vec2(170.0, 30.0),
-                );
-                let mut apply = false;
-                let mut cancel = false;
-                ui.scope_builder(egui::UiBuilder::new().max_rect(bar), |ui| {
-                    ui.horizontal_centered(|ui| {
-                        apply = ui.button("Crop (Enter)").clicked();
-                        cancel = ui.button("Cancel").clicked();
-                    });
-                });
-                if apply || ui.input(|i| i.key_pressed(Key::Enter)) {
+                let (apply, cancel) = crop_bar(ui, rect, cr);
+                // With the resize dialog open, the keys are meant for that.
+                let keys = self.resize.is_none();
+                if apply || (keys && ui.input(|i| i.key_pressed(Key::Enter))) {
                     self.apply_crop();
-                } else if cancel || ui.input(|i| i.key_pressed(Key::Escape)) {
+                } else if cancel || (keys && ui.input(|i| i.key_pressed(Key::Escape))) {
                     self.crop = None;
                 }
             }
@@ -859,6 +851,27 @@ impl Editor {
             self.commit_text();
         }
     }
+}
+
+/// "Crop" and "Cancel" in a capsule below the frame `cr`, kept inside the canvas `rect`.
+/// Returns which of the two was clicked.
+fn crop_bar(ui: &mut Ui, rect: Rect, cr: Rect) -> (bool, bool) {
+    // The editor's style is in place, so this is its light or dark.
+    let look = Look::new(ui.visuals().dark_mode);
+    let crop = Button::new("Crop").tone(Tone::Blue).hint("Enter");
+    let no = Button::new("Cancel").tone(Tone::Soft);
+    let (crop_w, no_w) = (crop.size(ui).x, no.size(ui).x);
+    let size = vec2(crop_w + no_w + 12.0, 42.0);
+    let x = (cr.center().x - size.x / 2.0).min(rect.max.x - 8.0 - size.x).max(rect.min.x + 8.0);
+    let y = (cr.max.y + 8.0).min(rect.max.y - 8.0 - size.y).max(rect.min.y + 8.0);
+    let bar = Rect::from_min_size(pos2(x, y).round(), size);
+    // Takes the presses between the buttons, so they do not start a new frame.
+    control(ui, Id::new("crop_bar"), bar, false);
+    look.capsule(ui.painter(), bar, bar.height() / 2.0);
+    let at = |x: f32, w: f32| Rect::from_min_size(pos2(x, bar.min.y + 3.0), vec2(w, 36.0));
+    let apply = crop.at(ui, &look, at(bar.min.x + 3.0, crop_w)).clicked();
+    let cancel = no.at(ui, &look, at(bar.max.x - 3.0 - no_w, no_w)).clicked();
+    (apply, cancel)
 }
 
 pub fn dashed_rect(p: &egui::Painter, r: Rect, color: Color32) {
