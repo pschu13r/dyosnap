@@ -364,8 +364,14 @@ impl Shared {
 }
 
 /// The portal describes keys as "Press <Shift><Super>c" (GNOME) or "Meta+Shift+C" (KDE).
-/// Show them like the rest of the app: "Super+Shift+C", "Ctrl+Alt+4".
+/// Show them like the rest of the app: "Super+Shift+C", "Ctrl+Alt+4". GNOME joins two
+/// shortcuts for one action with " or ", which stays between the two.
 fn tidy_trigger(s: &str) -> String {
+    s.split(" or ").map(tidy_combo).filter(|c| !c.is_empty()).collect::<Vec<_>>().join(" or ")
+}
+
+/// One shortcut of `tidy_trigger`.
+fn tidy_combo(s: &str) -> String {
     let s = s.trim().strip_prefix("Press ").unwrap_or(s.trim());
     if s.is_empty() {
         return String::new();
@@ -553,5 +559,11 @@ mod tests {
         assert_eq!(super::tidy_trigger("Ctrl+Alt+Shift+4"), "Ctrl+Alt+Shift+4");
         assert_eq!(super::tidy_trigger("Ctrl+Alt+6"), "Ctrl+Alt+6");
         assert_eq!(super::tidy_trigger(""), "");
+    }
+
+    #[test]
+    fn tidies_two_shortcuts_of_one_action() {
+        assert_eq!(super::tidy_trigger("Press <Shift><Super>g or Print"), "Super+Shift+G or Print");
+        assert_eq!(super::tidy_trigger("Print or <Control>g"), "Print or Ctrl+G");
     }
 }

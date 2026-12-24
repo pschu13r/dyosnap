@@ -175,7 +175,24 @@ impl DyoSnap {
 
     /// Opens or closes a menu at `button` and draws it below `anchor`.
     fn menu(&mut self, look: &Look, button: &Response, anchor: Rect, align: egui::RectAlign, rows: impl FnOnce(&mut Self, &mut Ui)) {
-        widgets::menu(look, button, anchor, align, MENU_W, |ui| rows(self, ui));
+        let width = self.menu_width(&button.ctx);
+        widgets::menu(look, button, anchor, align, width, |ui| rows(self, ui));
+    }
+
+    /// `MENU_W`, on Linux more if a name and its key would meet: an action can have two
+    /// shortcuts there ("Super+Shift+G or Print").
+    fn menu_width(&self, ctx: &egui::Context) -> f32 {
+        if !cfg!(target_os = "linux") {
+            return MENU_W;
+        }
+        let p = ctx.debug_painter();
+        let rows = [("Capture Previous Area", "previous"), ("Capture Full Screen", "full"), ("Capture Window", "window"),
+            ("Timed Capture (60 s)", "timed"), ("Open from Clipboard", "clipboard"), ("Open Latest Image", "latest")];
+        let widest = rows.iter().map(|(label, id)| {
+            text_width(&p, label, font(13.0, 400)) + text_width(&p, &self.settings.hotkey_short(id), font(13.0, 400))
+        });
+        // 12 on each side of a row, 24 between the two.
+        (widest.fold(0.0, f32::max) + 48.0).ceil().max(MENU_W)
     }
 
     /// One line of a menu, blue under the pointer or the keyboard.

@@ -157,7 +157,10 @@ impl Prefs {
         let mut close = false;
         crate::show_immediate(ctx, ViewportId::from_hash_of("dyosnap_prefs"), builder, |ui, _| {
             #[cfg(target_os = "linux")]
-            self.dress_title_bar(ui.ctx());
+            {
+                self.dress_title_bar(ui.ctx());
+                self.hold_size(ui.ctx(), size);
+            }
             close = self.draw(ui, s, &mut out);
         });
         if close {
@@ -226,6 +229,21 @@ impl Prefs {
             ctx.send_viewport_cmd(ViewportCommand::SetTheme(theme));
             ctx.request_repaint();
         }
+    }
+
+    /// Linux: states the size of Preferences' own window again while it is new. winit
+    /// (0.30) sets the size limits of a window of a fixed size before its own title bar
+    /// exists, so on GNOME the title bar took its height from the contents. Set once the
+    /// title bar is there, the limits include it. Where the desktop draws the title bar
+    /// (KDE), this changes nothing.
+    #[cfg(target_os = "linux")]
+    fn hold_size(&self, ctx: &egui::Context, size: Vec2) {
+        if ctx.embed_viewports() || self.focus_tries == 0 {
+            return;
+        }
+        ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(size));
+        ctx.send_viewport_cmd(ViewportCommand::MaxInnerSize(size));
+        ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
     }
 
     /// Closes Preferences.

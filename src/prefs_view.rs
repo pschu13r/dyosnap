@@ -296,7 +296,11 @@ impl Page {
 
     /// The width of each keycap, and of all of them side by side.
     fn cap_widths(&self, ui: &Ui, caps: &[String]) -> (Vec<f32>, f32) {
-        let widths: Vec<f32> = caps.iter().map(|k| (self.width(ui, k, 510) + 12.0).max(26.0)).collect();
+        let width = |k: &String| match k.as_str() {
+            OR => self.width(ui, k, 400) + 4.0,
+            _ => (self.width(ui, k, 510) + 12.0).max(26.0),
+        };
+        let widths: Vec<f32> = caps.iter().map(width).collect();
         let all = widths.iter().sum::<f32>() + 4.0 * caps.len().saturating_sub(1) as f32;
         (widths, all)
     }
@@ -306,11 +310,16 @@ impl Page {
         let mut x = min.x;
         for (cap, w) in caps.iter().zip(widths) {
             let k = Rect::from_min_size(pos2(x, min.y), vec2(*w, BUTTON_H));
+            x += w + 4.0;
+            // The word between two shortcuts is no key.
+            if cap == OR {
+                widgets::text_at(p, k.center(), cap, self.font(13.0, 400), self.c.dim);
+                continue;
+            }
             p.rect_filled(k.translate(vec2(0.0, 1.5)), 7.0, self.c.key_shadow);
             p.rect_filled(k, 7.0, self.c.key);
             p.rect_stroke(k, 7.0, Stroke::new(0.5, self.c.key_ring), StrokeKind::Outside);
             widgets::text_at(p, k.center(), cap, self.font(13.0, 510), self.c.fg);
-            x += w + 4.0;
         }
     }
 
@@ -362,7 +371,12 @@ impl Page {
             ctx.data_mut(|d| d.insert_temp(take_focus, true));
         }
         let widest = items.iter().map(|(name, _)| self.width(ui, name, 400)).fold(0.0, f32::max);
-        let width = (widest + 52.0).max(button.rect.width() - 10.0);
+        let mut width = (widest + 52.0).max(button.rect.width() - 10.0);
+        // Linux: an app's name can be longer than the window is wide. It is cut short then,
+        // and shown in full on hover.
+        if cfg!(target_os = "linux") {
+            width = width.min(WIN_W - 64.0);
+        }
         let mut chosen = None;
         Popup::from_toggle_button_response(button)
             .align(RectAlign::BOTTOM_END)
@@ -383,6 +397,7 @@ impl Page {
                             ui.painter().rect_filled(r, 7.0, widgets::ACCENT);
                         }
                         self.text(ui, pos2(r.min.x + 12.0, r.center().y), name, self.font(13.0, 400), fg, width - 40.0);
+                        let resp = if self.width(ui, name, 400) > width - 40.0 { resp.on_hover_text(*name) } else { resp };
                         if *checked {
                             let at = pos2(r.max.x - 17.0, r.center().y);
                             widgets::paint_icon(ui.painter(), at, &widgets::CHECK, fg);
@@ -587,14 +602,24 @@ fn linux_key(code: &str) -> String {
     }
 }
 
-/// The keycaps of a shortcut as the desktop words it ("Super+Shift+C"). Anything else it
-/// may say, such as two shortcuts, stays in one piece.
+/// What stands between the keycaps of two shortcuts for one action, as GNOME words it.
+const OR: &str = "or";
+
+/// The keycaps of a shortcut as the desktop words it ("Super+Shift+C"), or of two ("Super+C
+/// or Print") with `OR` between them. Anything else it may say stays in one piece.
 fn worded_caps(text: &str) -> Vec<String> {
-    let parts: Vec<&str> = text.split('+').collect();
-    if text.contains(", ") || parts.iter().any(|p| p.is_empty()) {
-        return vec![text.to_string()];
+    let mut caps: Vec<String> = Vec::new();
+    for combo in text.split(" or ") {
+        let parts: Vec<&str> = combo.split('+').collect();
+        if combo.contains(", ") || parts.iter().any(|p| p.is_empty()) {
+            return vec![text.to_string()];
+        }
+        if !caps.is_empty() {
+            caps.push(OR.to_string());
+        }
+        caps.extend(parts.into_iter().map(str::to_string));
     }
-    parts.into_iter().map(str::to_string).collect()
+    caps
 }
 
 /// When the body last scrolled, for the scroll bar that shows only then.
@@ -661,6 +686,9 @@ impl Prefs {
             crate::platform::dress_settings_window(&self.title());
         }
         let look = widgets::begin_style(ui, widgets::system_dark(&ctx));
+        // Linux: tooltips wrap inside the window (a folder's path can be long).
+        #[cfg(target_os = "linux")]
+        ctx.all_styles_mut(|style| style.spacing.tooltip_width = WIN_W - 48.0);
         let family = widgets::family(400);
         let page = Page {
             look,
@@ -1459,7 +1487,8 @@ mod tests {
         assert_eq!(worded_caps("Super+Shift+C"), ["Super", "Shift", "C"]);
         assert_eq!(worded_caps("F5"), ["F5"]);
         assert_eq!(worded_caps("Ctrl+Page Up"), ["Ctrl", "Page Up"]);
-        // Two shortcuts, or a key that is the plus itself, stay as they are.
+        assert_eq!(worded_caps("Super+Shift+G or Print"), ["Super", "Shift", "G", "or", "Print"]);
+        // Other wordings, or a key that is the plus itself, stay as they are.
         assert_eq!(worded_caps("Super+C, Print"), ["Super+C, Print"]);
         assert_eq!(worded_caps("Ctrl++"), ["Ctrl++"]);
     }
