@@ -724,11 +724,9 @@ impl Editor {
             }
             if self.drag.is_none() {
                 let (apply, cancel) = crop_bar(ui, rect, cr);
-                // With the resize dialog open, the keys are meant for that.
-                let keys = self.resize.is_none();
-                if apply || (keys && ui.input(|i| i.key_pressed(Key::Enter))) {
+                if apply || ui.input(|i| i.key_pressed(Key::Enter)) {
                     self.apply_crop();
-                } else if cancel || (keys && ui.input(|i| i.key_pressed(Key::Escape))) {
+                } else if cancel || ui.input(|i| i.key_pressed(Key::Escape)) {
                     self.crop = None;
                 }
             }

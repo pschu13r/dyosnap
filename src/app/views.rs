@@ -176,8 +176,13 @@ impl DyoSnap {
     }
 
     pub(super) fn editor_shortcuts(&mut self, ctx: &egui::Context) {
-        if self.ed.is_none() {
+        let Some(ed) = &self.ed else {
             self.video_shortcuts(ctx);
+            return;
+        };
+        // The resize dialog is modal: no key reaches the picture, and ⌘Z stays with its
+        // number fields.
+        if ed.resize.is_some() {
             return;
         }
         let editing_text = self.ed.as_ref().is_some_and(|e| e.is_editing_text());
@@ -247,8 +252,7 @@ impl DyoSnap {
         if del {
             ed.delete_selected();
         }
-        // With the resize dialog open, Esc only closes that.
-        if esc && ed.crop.is_none() && ed.resize.is_none() {
+        if esc && ed.crop.is_none() {
             ed.selected = None;
         }
     }

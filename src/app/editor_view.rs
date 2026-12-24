@@ -465,6 +465,8 @@ impl DyoSnap {
                         if let Some(e) = &mut self.ed {
                             // An open text box would take the dialog's Enter and Esc.
                             e.commit_text();
+                            // A crop frame would not fit the resized picture.
+                            e.crop = None;
                             // Opened with the keyboard, this Enter must not resize at once.
                             ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
                             e.resize = Some(ResizeDlg { w: e.doc.base.width(), h: e.doc.base.height(), keep: true });
