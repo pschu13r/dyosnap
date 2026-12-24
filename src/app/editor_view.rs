@@ -327,7 +327,7 @@ impl DyoSnap {
                     .id(Id::new(("editor", "file_name")))
                     .frame(Frame::NONE)
                     .margin(Margin::ZERO)
-                    .horizontal_align(Align::Center)
+                    .align(egui::Align2::CENTER_TOP)
                     .font(font(13.5, 650))
                     .text_color(look.fg)
                     .desired_width(f32::INFINITY);

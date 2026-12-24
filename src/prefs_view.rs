@@ -10,7 +10,7 @@ use egui::epaint::Shadow;
 use egui::scroll_area::ScrollSource;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
-    Align, Align2, Color32, CornerRadius, Event, EventFilter, FontId, Frame, Galley, Id, Modifiers, Painter, Popup,
+    Align2, Color32, CornerRadius, Event, EventFilter, FontId, Frame, Galley, Id, Modifiers, Painter, Popup,
     PopupCloseBehavior, Pos2, Rect, RectAlign, Response, Sense, Shape, Stroke, StrokeKind, TextFormat, UiBuilder, pos2,
 };
 use std::sync::Arc;
@@ -1265,7 +1265,7 @@ fn text_field(ui: &mut Ui, page: &Page, right: Pos2, text: &mut String) -> bool 
         .text_color(page.c.fg)
         .desired_width(inner.width())
         .min_size(inner.size())
-        .vertical_align(Align::Center);
+        .align(egui::Align2::LEFT_CENTER);
     let resp = child.put(inner, edit);
     follow_focus(ui, &resp);
     // A text field shows that it has the keyboard, however it got it.

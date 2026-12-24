@@ -67,6 +67,8 @@ pub(super) fn setup_style(ctx: &egui::Context, font_bytes: Vec<u8>) {
         v.widgets.hovered.bg_fill = BTN_HOVER;
         v.widgets.noninteractive.fg_stroke.color = TEXT;
         v.widgets.inactive.fg_stroke.color = TEXT;
+        // Set here, not left to egui's defaults: the dialogs are laid out with it.
+        style.spacing.item_spacing = vec2(8.0, 3.0);
         style.spacing.button_padding = vec2(8.0, 3.0);
         style.spacing.interact_size.y = 22.0;
         for (ts, f) in style.text_styles.iter_mut() {

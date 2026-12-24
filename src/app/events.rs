@@ -445,9 +445,9 @@ impl DyoSnap {
         for (i, img) in res.into_iter().enumerate() {
             let d = indices.get(i).and_then(|&k| displays.get(k)).copied().unwrap_or(platform::Display {
                 bounds: Rect::from_min_size(Pos2::ZERO, self.monitor),
-                scale: img.size[0] as f32 / self.monitor.x.max(1.0),
+                scale: img.width() as f32 / self.monitor.x.max(1.0),
             });
-            log::info!("select area: screen {i} at {:?} scale {} picture {}x{}", d.bounds, d.scale, img.size[0], img.size[1]);
+            log::info!("select area: screen {i} at {:?} scale {} picture {}x{}", d.bounds, d.scale, img.width(), img.height());
             screens.push(SelScreen { bounds: d.bounds, scale: d.scale, img: Some(Arc::new(img)), tex: None });
         }
         screens

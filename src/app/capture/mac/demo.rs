@@ -105,7 +105,7 @@ pub(in crate::app) fn demo(app: &mut DyoSnap, ui: &mut Ui) -> bool {
     match what.as_str() {
         "select" | "record" | "options" => {
             let shot = what == "select";
-            let grid = PixelGrid { bounds: full, scale: d.img.size[0] as f32 / full.width(), size: d.img.size };
+            let grid = PixelGrid { bounds: full, scale: d.img.width() as f32 / full.width(), size: d.img.resolution() };
             let (from, to) = (full.min + vec2(153.0, 526.0), full.min + vec2(894.0, 674.0));
             let mut selection = shot.then(|| grid.drag_rect(from, to));
             let mouse = if shot { Some(to) } else { ctx.input(|i| i.pointer.latest_pos()) };
