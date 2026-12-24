@@ -1,6 +1,7 @@
 //! Opening, saving and copying pictures and videos.
 
 use super::*;
+use crate::editor::Origin;
 
 /// The picture as the bytes of a file; the format follows the extension of `dest`. `dpi`
 /// is the resolution it carries (macOS, see `picture_scale`); Linux passes none.
@@ -188,7 +189,7 @@ impl DyoSnap {
                 }
                 v.seek(ctx, 0.0);
                 self.fit_video_window(&v);
-                self.ed = None;
+                self.keep_edit();
                 self.open_on = None;
                 self.video = Some(v);
             } else {
@@ -261,7 +262,7 @@ impl DyoSnap {
         if cfg!(target_os = "macos") { 1.0 } else { self.native_ppp }
     }
 
-    pub(super) fn set_editor(&mut self, ctx: &egui::Context, ed: Editor) {
+    pub(super) fn set_editor(&mut self, ctx: &egui::Context, mut ed: Editor) {
         // A freshly opened picture is not an edit; don't copy it again.
         self.clip_version = ed.version;
         self.clip_due = None;
@@ -281,6 +282,9 @@ impl DyoSnap {
             self.fit_window(ed.doc.size() / ed.ppp, crate::editor::window_for);
         }
         self.video = None;
+        if self.keep_edit() && ed.origin == Origin::Slot {
+            ed.origin = Origin::Traded;
+        }
         self.ed = Some(ed);
         let _ = ctx;
     }
@@ -632,16 +636,39 @@ impl DyoSnap {
         self.close_video_after_save = close.then(|| v.path.clone());
     }
 
-    /// Closes the picture editor and the video: commits typed text, keeps the picture and its
-    /// shapes for "Open Latest Image" (written in the background) and frees the picture.
+    /// Takes the picture editor away, if one is open: commits typed text and keeps the picture
+    /// and its shapes for "Open Latest Image" (written in the background). Every way an editor
+    /// goes comes through here: closing it, another document in its place, quitting. Returns
+    /// whether it was written (see `Editor::goes_into_slot`).
+    pub(super) fn keep_edit(&mut self) -> bool {
+        let Some(mut ed) = self.ed.take() else { return false };
+        ed.commit_text();
+        let keep = ed.goes_into_slot(last_edit::has_edit());
+        if keep {
+            last_edit::save(&ed);
+        }
+        keep
+    }
+
+    /// What quitting does before the process ends.
+    pub(super) fn prepare_quit(&mut self) {
+        if let Some(r) = self.recording.take() {
+            r.rec.cancel();
+        }
+        self.settings.save();
+        // `exit` drops nothing: a playing video's sound would go on without DyoSnap.
+        self.video = None;
+        self.keep_edit();
+        last_edit::wait_for_writes();
+    }
+
+    /// Closes the picture editor and the video, keeping the edit (see `keep_edit`), and frees
+    /// the picture.
     pub(super) fn close_document(&mut self, ctx: &egui::Context) {
         if let Some(v) = &mut self.video {
             v.stop();
         }
-        if let Some(mut ed) = self.ed.take() {
-            ed.commit_text();
-            last_edit::save(&ed);
-        }
+        self.keep_edit();
         self.video = None;
         self.recent_dirty = true;
         self.tray_menu_dirty = true;

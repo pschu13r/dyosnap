@@ -437,9 +437,6 @@ impl eframe::App for DyoSnap {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        if let Some(r) = self.recording.take() {
-            r.rec.cancel();
-        }
-        self.settings.save();
+        self.prepare_quit();
     }
 }

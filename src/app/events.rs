@@ -222,11 +222,22 @@ impl DyoSnap {
             }
             Action::OpenLatest => {
                 // The picture just edited, with its shapes; else the last screenshot taken,
-                // even if it was never saved.
-                if let Some(ed) = last_edit::load(self.unknown_ppp()) {
-                    self.set_editor(ctx, ed);
-                    self.show_document(ctx);
-                    return;
+                // even if it was never saved. An open editor is kept (see `keep_edit`).
+                let open = self.ed.as_ref().map(|ed| ed.origin);
+                match last_edit::latest_source(open, last_edit::has_edit()) {
+                    last_edit::Source::Open => {
+                        self.show_document(ctx);
+                        return;
+                    }
+                    // Read before the open editor is written in its place.
+                    last_edit::Source::Slot => {
+                        if let Some(ed) = last_edit::load(self.unknown_ppp()) {
+                            self.set_editor(ctx, ed);
+                            self.show_document(ctx);
+                            return;
+                        }
+                    }
+                    last_edit::Source::Capture => {}
                 }
                 let latest = latest_capture_path().filter(|p| p.is_file()).and_then(|p| image::open(&p).ok());
                 if let Some(img) = latest {
@@ -243,6 +254,7 @@ impl DyoSnap {
                             .and_then(|p| super::picture_scale::file_dpi(&p))
                             .or_else(|| ppp.map(super::picture_scale::scale_dpi));
                     }
+                    ed.origin = crate::editor::Origin::Latest;
                     self.set_editor(ctx, ed);
                 } else if let Some(p) = recent_files(&self.settings.save_dir, 20).into_iter().find(|p| is_picture(p)) {
                     self.open_file(ctx, &p);
@@ -264,12 +276,7 @@ impl DyoSnap {
                 ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
             }
             Action::Quit => {
-                if let Some(r) = self.recording.take() {
-                    r.rec.cancel();
-                }
-                self.settings.save();
-                // `exit` drops nothing: a playing video's sound would go on without DyoSnap.
-                self.video = None;
+                self.prepare_quit();
                 std::process::exit(0);
             }
             Action::FinishRec => self.finish_recording(ctx),
@@ -708,7 +715,7 @@ impl DyoSnap {
                     }
                     v.seek(ctx, 0.0);
                     self.fit_video_window(&v);
-                    self.ed = None;
+                    self.keep_edit();
                     self.open_on = self.rec_from.map(|(area, _)| area);
                     self.video = Some(v);
                     if self.settings.autosave_movies {
