@@ -237,9 +237,9 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
             (Some(_), Some(r)) => o.grid.rect_pixels(r).map_or((0, 0), |p| (p[2] - p[0], p[3] - p[1])),
             _ => (px[0], px[1]),
         };
-        let c = o.img.pixels.get(px[1] as usize * o.img.size[0] + px[0] as usize).map_or([0; 4], |c| c.to_srgba_unmultiplied());
+        let c = o.img.pixels().get(px[1] as usize * o.img.width() + px[0] as usize).map_or([0; 4], |c| c.to_srgba_unmultiplied());
         let mouse = screen_rect.min + vec2(px[0] as f32, px[1] as f32) / o.grid.scale;
-        loupe(painter, full, mouse, tex, o.img.size, px);
+        loupe(painter, full, mouse, tex, o.img.resolution(), px);
         readout(painter, full, mouse, &format!("{w} × {h}"), [c[0], c[1], c[2]]);
     }
 

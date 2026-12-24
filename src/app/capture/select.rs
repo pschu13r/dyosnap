@@ -21,7 +21,7 @@ pub(in crate::app) struct SelScreen {
 impl SelScreen {
     /// Where the pixels of the picture are on the screen.
     pub(in crate::app) fn grid(&self) -> PixelGrid {
-        let size = self.img.as_ref().map_or([0, 0], |i| i.size);
+        let size = self.img.as_ref().map_or([0, 0], |i| i.resolution());
         // The picture decides how many pixels one point is: what is cut out must be what was shown.
         let scale = if size[0] > 0 && self.bounds.width() > 0.0 { size[0] as f32 / self.bounds.width() } else { self.scale };
         PixelGrid { bounds: self.bounds, scale, size }
@@ -192,11 +192,11 @@ pub(in crate::app) fn crop_screens(screens: &[SelScreen], r: Rect) -> Option<Pat
     }
     let scr = &screens[platform::display_index_at(&list, r.center())];
     let img = scr.img.as_ref()?;
-    let iw = img.size[0] as u32;
+    let iw = img.width() as u32;
     let [x0, y0, x1, y1] = scr.grid().rect_pixels(r)?;
     let mut out = image::RgbaImage::new(x1 - x0, y1 - y0);
     for (x, y, p) in out.enumerate_pixels_mut() {
-        let c = img.pixels[((y0 + y) * iw + x0 + x) as usize];
+        let c = img.pixels()[((y0 + y) * iw + x0 + x) as usize];
         *p = image::Rgba(c.to_srgba_unmultiplied());
     }
     let path = platform::temp_file("shot", "png");
@@ -331,7 +331,7 @@ mod tests {
     fn crop_has_the_size_that_was_shown() {
         let size = [200, 100];
         let mut img = ColorImage::filled(size, Color32::BLACK);
-        img.pixels[(20 * 200 + 20) as usize] = Color32::from_rgb(10, 20, 30);
+        img.pixels_mut()[(20 * 200 + 20) as usize] = Color32::from_rgb(10, 20, 30);
         let scr = SelScreen {
             bounds: Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 50.0)),
             scale: 2.0,

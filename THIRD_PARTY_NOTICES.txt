@@ -1653,9 +1653,9 @@ Apache License
 Apache License 2.0 (Apache-2.0)
 
 Used by:
-  - ab_glyph 0.2.32  https://crates.io/crates/ab_glyph/0.2.32
+  - ab_glyph 0.2.33  https://crates.io/crates/ab_glyph/0.2.33
   - ab_glyph_rasterizer 0.1.10  https://crates.io/crates/ab_glyph_rasterizer/0.1.10
-  - owned_ttf_parser 0.25.1  https://crates.io/crates/owned_ttf_parser/0.25.1
+  - owned_ttf_parser 0.25.3  https://crates.io/crates/owned_ttf_parser/0.25.3
 
 Apache License
 Version 2.0, January 2004
@@ -2215,6 +2215,37 @@ THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
+  - stable_deref_trait 1.2.1  https://crates.io/crates/stable_deref_trait/1.2.1
+
+Copyright (c) 2017 Robert Grosse
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+--------------------------------------------------------------------------------
+MIT License (MIT)
+
+Used by:
   - foreign-types-macros 0.2.4  https://crates.io/crates/foreign-types-macros/0.2.4
   - foreign-types-shared 0.3.1  https://crates.io/crates/foreign-types-shared/0.3.1
   - foreign-types 0.5.0  https://crates.io/crates/foreign-types/0.5.0
@@ -2243,7 +2274,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-  - fearless_simd 0.4.1  https://crates.io/crates/fearless_simd/0.4.1
+  - fearless_simd 1.4.0  https://crates.io/crates/fearless_simd/1.4.0
   - kurbo 0.13.1  https://crates.io/crates/kurbo/0.13.1
   - peniko 0.6.1  https://crates.io/crates/peniko/0.6.1
   - polycool 0.4.0  https://crates.io/crates/polycool/0.4.0
@@ -2397,8 +2428,8 @@ MIT License (MIT)
 
 Used by:
   - font-types 0.12.7  https://crates.io/crates/font-types/0.12.7
-  - read-fonts 0.41.0  https://crates.io/crates/read-fonts/0.41.0
-  - skrifa 0.44.0  https://crates.io/crates/skrifa/0.44.0
+  - read-fonts 0.46.0  https://crates.io/crates/read-fonts/0.46.0
+  - skrifa 0.49.0  https://crates.io/crates/skrifa/0.49.0
 
 Copyright (c) 2019 Fontations Developers
 
@@ -2605,6 +2636,38 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
+  - fearless_simd_macros 0.1.0  https://crates.io/crates/fearless_simd_macros/0.1.0
+
+Copyright (c) 2026 The Fearless SIMD authors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+MIT License (MIT)
+
+Used by:
   - libc 0.2.191  https://crates.io/crates/libc/0.2.191
 
 Copyright (c) The Rust Project Developers
@@ -2669,6 +2732,20 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
+  - synstructure 0.14.0  https://crates.io/crates/synstructure/0.14.0
+
+Copyright 2016 Nika Layzell
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+MIT License (MIT)
+
+Used by:
   - nohash-hasher 0.2.0  https://crates.io/crates/nohash-hasher/0.2.0
 
 Copyright 2018 Parity Technologies (UK) Ltd.
@@ -2694,8 +2771,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-  - vello_common 0.2.0  https://crates.io/crates/vello_common/0.2.0
-  - vello_cpu 0.2.0  https://crates.io/crates/vello_cpu/0.2.0
+  - vello_common 0.4.0  https://crates.io/crates/vello_common/0.4.0
+  - vello_cpu 0.4.0  https://crates.io/crates/vello_cpu/0.4.0
 
 Copyright 2020 the Vello Authors
 
@@ -2786,7 +2863,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
-  - epaint_default_fonts 0.37.0  https://crates.io/crates/epaint_default_fonts/0.37.0
+  - epaint_default_fonts 0.38.1  https://crates.io/crates/epaint_default_fonts/0.38.1
 
 MIT License
 
@@ -3023,13 +3100,13 @@ Used by:
   - dispatch2 0.3.1  https://crates.io/crates/dispatch2/0.3.1
   - dispatch 0.2.0  https://crates.io/crates/dispatch/0.2.0
   - dpi 0.1.2  https://crates.io/crates/dpi/0.1.2
-  - ecolor 0.37.0  https://crates.io/crates/ecolor/0.37.0
-  - eframe 0.37.0  https://crates.io/crates/eframe/0.37.0
-  - egui-winit 0.37.0  https://crates.io/crates/egui-winit/0.37.0
-  - egui 0.37.0  https://crates.io/crates/egui/0.37.0
-  - egui_glow 0.37.0  https://crates.io/crates/egui_glow/0.37.0
-  - emath 0.37.0  https://crates.io/crates/emath/0.37.0
-  - epaint 0.37.0  https://crates.io/crates/epaint/0.37.0
+  - ecolor 0.38.1  https://crates.io/crates/ecolor/0.38.1
+  - eframe 0.38.1  https://crates.io/crates/eframe/0.38.1
+  - egui-winit 0.38.1  https://crates.io/crates/egui-winit/0.38.1
+  - egui 0.38.1  https://crates.io/crates/egui/0.38.1
+  - egui_glow 0.38.1  https://crates.io/crates/egui_glow/0.38.1
+  - emath 0.38.1  https://crates.io/crates/emath/0.38.1
+  - epaint 0.38.1  https://crates.io/crates/epaint/0.38.1
   - objc-sys 0.3.5  https://crates.io/crates/objc-sys/0.3.5
   - objc2-app-kit 0.2.2  https://crates.io/crates/objc2-app-kit/0.2.2
   - objc2-app-kit 0.3.2  https://crates.io/crates/objc2-app-kit/0.3.2
@@ -3446,7 +3523,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-  - harfrust 0.12.0  https://crates.io/crates/harfrust/0.12.0
+  - harfrust 0.15.0  https://crates.io/crates/harfrust/0.15.0
 
 The MIT License (MIT)
 
@@ -3855,7 +3932,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 SIL Open Font License 1.1 (OFL-1.1)
 
 Used by:
-  - epaint_default_fonts 0.37.0  https://crates.io/crates/epaint_default_fonts/0.37.0
+  - epaint_default_fonts 0.38.1  https://crates.io/crates/epaint_default_fonts/0.38.1
 
 This Font Software is licensed under the SIL Open Font License,
 Version 1.1.
@@ -3954,7 +4031,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 Ubuntu Font Licence v1.0 (Ubuntu-font-1.0)
 
 Used by:
-  - epaint_default_fonts 0.37.0  https://crates.io/crates/epaint_default_fonts/0.37.0
+  - epaint_default_fonts 0.38.1  https://crates.io/crates/epaint_default_fonts/0.38.1
 
 -------------------------------
 UBUNTU FONT LICENCE Version 1.0
@@ -4144,6 +4221,62 @@ Except as contained in this notice, the name of a copyright holder shall
 not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
+
+--------------------------------------------------------------------------------
+Unicode License v3 (Unicode-3.0)
+
+Used by:
+  - yoke-derive 0.8.4  https://crates.io/crates/yoke-derive/0.8.4
+  - yoke 0.8.4  https://crates.io/crates/yoke/0.8.4
+  - zerofrom-derive 0.1.8  https://crates.io/crates/zerofrom-derive/0.1.8
+  - zerofrom 0.1.8  https://crates.io/crates/zerofrom/0.1.8
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 2020-2024 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
+
+SPDX-License-Identifier: Unicode-3.0
+
+—
+
+Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
+ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 
 --------------------------------------------------------------------------------
 zlib License (Zlib)

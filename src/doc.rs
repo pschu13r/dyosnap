@@ -1095,16 +1095,16 @@ mod tests {
                     let s = make(pts[..n].to_vec(), style);
                     assert!(live.continues(&s, view, scale));
                     let (at, img) = live.add(&s).unwrap();
-                    for (i, p) in img.pixels.iter().enumerate() {
-                        shown[(at[1] + i / img.size[0]) * w + at[0] + i % img.size[0]] = p.a();
+                    for (i, p) in img.pixels().iter().enumerate() {
+                        shown[(at[1] + i / img.width()) * w + at[0] + i % img.width()] = p.a();
                     }
                 }
                 let (want, area) = patch(&full, &font, scale).unwrap();
                 let shift = (area.min.to_vec2() - live.area().min.to_vec2()) * scale;
                 let (dx, dy) = (shift.x.round() as usize, shift.y.round() as usize);
                 let mut expected = vec![0u8; w * h];
-                for (i, p) in want.pixels.iter().enumerate() {
-                    let (x, y) = (dx + i % want.size[0], dy + i / want.size[0]);
+                for (i, p) in want.pixels().iter().enumerate() {
+                    let (x, y) = (dx + i % want.width(), dy + i / want.width());
                     if x < w && y < h {
                         expected[y * w + x] = p.a();
                     }
