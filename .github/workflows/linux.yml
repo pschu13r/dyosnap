@@ -8,6 +8,11 @@
 # repo jobs, which run no project code, may write or see the signing key
 # (secret REPO_GPG_PRIVATE_KEY). Actions are pinned to a commit.
 #
+# Before attaching them, the release job records a build provenance attestation for the
+# packages (check with "gh attestation verify"). This needs id-token and attestations
+# write access, which only this job gets: it runs no project code, so none can use them to
+# attest other files.
+#
 # Pushes to main and pull requests that change the packaging only build and lint the
 # packages; the release and repo jobs run for tags only.
 #
@@ -95,6 +100,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     env:
       REPO_GPG_PRIVATE_KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY }}
     steps:
@@ -119,6 +126,15 @@ jobs:
           for rpm in dist/*.rpm; do
             rpmsign --addsign --define "_gpg_name $KEY" "$rpm"
           done
+
+      # After signing, which changes the .rpm files, and before anything is published.
+      - name: Attest the build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
 
       - name: Attach to the release
         env:
