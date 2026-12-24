@@ -106,7 +106,18 @@ pub fn sound_output_args() -> Vec<String> {
         .collect()
 }
 
-pub fn ffmpeg_input_args(screen_index: usize, audio: Option<&str>, fps: u32, cursor: bool, clicks: bool) -> Vec<String> {
+/// ffmpeg arguments for the screen (and the microphone), up to and including `-i`.
+///
+/// `screen_index` is ffmpeg's device number, `screen` the screen's place in `displays()`.
+pub fn ffmpeg_input_args(
+    screen_index: usize,
+    screen: usize,
+    audio: Option<&str>,
+    fps: u32,
+    cursor: bool,
+    clicks: bool,
+) -> Vec<String> {
+    let width = super::display_ids().get(screen).and_then(|&id| super::display_pixel_size(id)).map_or(0, |(w, _)| w);
     let input = match audio {
         Some(a) => format!("{screen_index}:{a}"),
         None => format!("{screen_index}:none"),
@@ -121,13 +132,22 @@ pub fn ffmpeg_input_args(screen_index: usize, audio: Option<&str>, fps: u32, cur
         "-framerate",
         &fps.to_string(),
         "-pixel_format",
-        "nv12",
+        capture_pixel_format(width),
         "-i",
         &input,
     ]
     .iter()
     .map(|s| s.to_string())
     .collect()
+}
+
+/// The pixel format to ask ffmpeg's screen input for, given the screen's width in pixels.
+///
+/// nv12 frames are the smallest. But avfoundation writes their rows with no padding, and
+/// ffmpeg's raw video decoder reads them as rounded up to 4 bytes. If the width is not a
+/// multiple of 4, the video is sheared, so those screens use uyvy422.
+fn capture_pixel_format(width: usize) -> &'static str {
+    if width.is_multiple_of(4) { "nv12" } else { "uyvy422" }
 }
 
 /// The recorder used without ffmpeg: `screencapture -v` for a rectangle in global points.
@@ -183,6 +203,16 @@ mod tests {
         assert_eq!(d.screens, vec![(0, 1)]);
         assert_eq!(d.screen_index, Some(1));
         assert_eq!(d.audio_inputs, vec!["MacBook Pro Microphone".to_string()]);
+    }
+
+    #[test]
+    fn picks_the_pixel_format_by_width() {
+        for w in [3024, 2940, 3840] {
+            assert_eq!(capture_pixel_format(w), "nv12", "{w}");
+        }
+        for w in [2906, 2294, 1366] {
+            assert_eq!(capture_pixel_format(w), "uyvy422", "{w}");
+        }
     }
 
     #[test]
