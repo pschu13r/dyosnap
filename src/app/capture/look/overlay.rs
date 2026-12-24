@@ -249,7 +249,8 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
         ctx.request_repaint_after(Duration::from_millis(16));
     }
     let (enter, esc) = ctx.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
-    // Esc closes an open menu first. Enter goes to the button the keyboard is on, if any.
+    // Esc closes an open menu first. Enter goes to the button the keyboard is on, if any; with
+    // a menu open it never records.
     if (esc && !menu_open) || ctx.input(|i| i.viewport().close_requested()) {
         out = SelectOut::Cancel;
     } else if let Some(r) = o.shot_taken {
@@ -257,6 +258,14 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
     } else if enter && o.shot {
         // The screen with the pointer, not that of the window with the key focus.
         out = SelectOut::Shot(o.mouse_screen);
+    } else if enter && menu_open {
+        // A row the keyboard is on has taken it already. Without one the menu closes, also
+        // when the keyboard has moved on to the record button.
+        if !button_focused || matches!(out, SelectOut::Record(_)) {
+            egui::Popup::close_all(&ctx);
+            ctx.request_repaint();
+        }
+        out = SelectOut::None;
     } else if enter && !button_focused {
         out = SelectOut::Record(o.rect.unwrap_or(o.mouse_screen));
     }

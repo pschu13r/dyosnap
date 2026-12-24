@@ -9,6 +9,16 @@ pub const START_MIN: Vec2 = vec2(900.0, 440.0);
 /// bar, in each direction (see `usable_screen`).
 pub const SCREEN_MARGIN: f32 = 80.0;
 
+/// Linux: the start page's window now has `size`, `before` in the frame before. The size to
+/// save, if somebody chose it: a change within one window, and not to `opens_in`, the size the
+/// app opens it in, which a small screen limits. A window's first size is not a change: the
+/// screen it was limited by may not be the one it came up on. Maximized sizes don't get here.
+pub(super) fn chosen_size(before: &mut Option<Vec2>, size: Vec2, opens_in: Vec2) -> Option<[f32; 2]> {
+    let before = before.replace(size)?;
+    let limited = (size - opens_in).abs().max_elem() <= 1.0;
+    (before != size && !limited).then_some([size.x, size.y])
+}
+
 impl DyoSnap {
     pub(super) fn show_window(&mut self, ctx: &egui::Context) {
         #[cfg(target_os = "macos")]
@@ -313,5 +323,25 @@ impl DyoSnap {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_size_somebody_chose_is_saved() {
+        // 1400 x 800 is wanted, the screen has room for 880 x 460 only.
+        let opens_in = vec2(880.0, 460.0);
+        let mut before = None;
+        // A new window, also one limited by another screen than the one now known.
+        assert_eq!(chosen_size(&mut before, opens_in, opens_in), None);
+        assert_eq!(chosen_size(&mut before, opens_in, vec2(1400.0, 800.0)), None);
+        // Resized by hand.
+        assert_eq!(chosen_size(&mut before, vec2(940.0, 450.0), opens_in), Some([940.0, 450.0]));
+        assert_eq!(chosen_size(&mut before, vec2(940.0, 450.0), vec2(880.0, 450.0)), None);
+        // The app put it back to the limited size.
+        assert_eq!(chosen_size(&mut before, opens_in, opens_in), None);
     }
 }

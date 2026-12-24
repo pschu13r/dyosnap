@@ -123,6 +123,7 @@ impl DyoSnap {
                 ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
             }
             Err(e) => {
+                platform::end_screen_session();
                 self.show_window(ctx);
                 self.toast(e, None);
             }

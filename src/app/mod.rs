@@ -231,6 +231,8 @@ pub struct DyoSnap {
     pending_pos: Option<Pos2>,
     /// Linux: the size of the editor or video window, so it opens again in that size.
     document_size: Option<Vec2>,
+    /// Linux: the start page's size in the frame before; None in a new window.
+    start_size: Option<Vec2>,
     /// Linux: the open window is closed to be made again, larger (see `fit_window`).
     remake: bool,
     /// How often lost uploads were resent outside of choosing a record area.
@@ -343,6 +345,7 @@ impl DyoSnap {
             pending_size: None,
             pending_pos: None,
             document_size: None,
+            start_size: None,
             remake: false,
             resent: 0,
             perm_prompt: false,

@@ -59,6 +59,11 @@ impl Recorder {
             (Some(exe), Some(screen_index)) => Backend::Ffmpeg { exe, screen_index },
             _ => Backend::ScreenCapture,
         };
+        // Linux has no recorder of its own: its `fallback_record_command` starts and fails at
+        // once, too late for the caller to take back what it did for the recording.
+        if cfg!(target_os = "linux") && matches!(backend, Backend::ScreenCapture) {
+            return Err("Recording needs ffmpeg. Install it with your package manager.".to_string());
+        }
         let mut rec = Recorder {
             opts,
             backend,

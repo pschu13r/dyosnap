@@ -203,13 +203,20 @@ impl DyoSnap {
                     log::info!(target: "dyosnap", "select: drag started on screen {si} at {p:?}");
                 }
                 // On the release the mouse can have moved on since the last drag frame.
-                if (resp.dragged() || (shot_mode && resp.drag_stopped()) || (global.is_some() && drag.is_some()))
+                if (resp.dragged() || resp.drag_stopped() || (global.is_some() && drag.is_some()))
                     && let (Some(d), Some(p)) = (*drag, pointer)
                 {
+                    // Linux: the window's pointer stops on the last pixel, short of the right
+                    // and bottom edge of the screen.
+                    let to_edges = |r: Rect, screen: Rect| if cfg!(target_os = "linux") { snap_to_edges(r, screen) } else { r };
                     *rect = Some(match d {
                         // A screenshot area is whole pixels of the screen where it began.
-                        SelDrag::New(s) if shot_mode => grid_at(s).drag_rect(s, p),
-                        SelDrag::New(s) => Rect::from_two_pos(s, p).intersect(limit(s)),
+                        SelDrag::New(s) if shot_mode => {
+                            let grid = grid_at(s);
+                            let reach = |p: Pos2| if cfg!(target_os = "linux") { grid.reach_edges(p) } else { p };
+                            grid.drag_rect(reach(s), reach(p))
+                        }
+                        SelDrag::New(s) => to_edges(Rect::from_two_pos(s, p).intersect(limit(s)), limit(s)),
                         SelDrag::Move(s, r) => {
                             let area = limit(r.center());
                             let mut nr = r.translate(p - s);
@@ -224,7 +231,7 @@ impl DyoSnap {
                             if e & 2 != 0 { nr.max.x = p.x.max(nr.min.x + 20.0); }
                             if e & 4 != 0 { nr.min.y = p.y.min(nr.max.y - 20.0); }
                             if e & 8 != 0 { nr.max.y = p.y.max(nr.min.y + 20.0); }
-                            nr.intersect(limit(r.center()))
+                            to_edges(nr.intersect(limit(r.center())), limit(r.center()))
                         }
                     });
                     // The other screens show the area too.

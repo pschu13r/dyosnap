@@ -248,9 +248,13 @@ fn choice<T: Clone + PartialEq>(
     widgets::menu(look, &resp, r, egui::RectAlign::BOTTOM_END, menu_width, |ui| {
         for (v, t) in choices {
             let t = elided(ui.painter(), t, &normal, menu_width - 48.0);
-            if widgets::check_row(ui, look, &t, v == value) && v != value {
-                *value = v.clone();
-                changed = true;
+            if widgets::check_row(ui, look, &t, v == value) {
+                // A click closes the menu by itself, a pick with the keyboard does not.
+                ui.close();
+                if v != value {
+                    *value = v.clone();
+                    changed = true;
+                }
             }
         }
     });

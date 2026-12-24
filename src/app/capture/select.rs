@@ -45,6 +45,14 @@ impl PixelGrid {
         [q(p.x - self.bounds.min.x, self.size[0]), q(p.y - self.bounds.min.y, self.size[1])]
     }
 
+    /// `p`, put on the screen's right or bottom edge if it is on the last point before it.
+    /// Linux's pointer stops there, at 200 % one pixel short of the last one. At 100 % the
+    /// last point is the last pixel, so nothing changes.
+    pub(in crate::app) fn reach_edges(&self, p: Pos2) -> Pos2 {
+        let reach = |v: f32, edge: f32| if v >= edge - 1.0 { edge } else { v };
+        pos2(reach(p.x, self.bounds.max.x), reach(p.y, self.bounds.max.y))
+    }
+
     /// The area of a drag from `a` to `b`: from the pixel under the press to the pixel under
     /// the release, both included. In points, on the borders of those pixels.
     pub(in crate::app) fn drag_rect(&self, a: Pos2, b: Pos2) -> Rect {
@@ -196,6 +204,15 @@ pub(in crate::app) fn crop_screens(screens: &[SelScreen], r: Rect) -> Option<Pat
     Some(path)
 }
 
+/// `r` with each edge that is at most one point from the same edge of `screen` put on it.
+pub(in crate::app) fn snap_to_edges(r: Rect, screen: Rect) -> Rect {
+    let snap = |v: f32, edge: f32| if (v - edge).abs() <= 1.0 { edge } else { v };
+    Rect::from_min_max(
+        pos2(snap(r.min.x, screen.min.x), snap(r.min.y, screen.min.y)),
+        pos2(snap(r.max.x, screen.max.x), snap(r.max.y, screen.max.y)),
+    )
+}
+
 pub(in crate::app) fn edges_near(r: Rect, p: Pos2, tol: f32) -> u8 {
     let inside_y = p.y >= r.min.y - tol && p.y <= r.max.y + tol;
     let inside_x = p.x >= r.min.x - tol && p.x <= r.max.x + tol;
@@ -231,6 +248,37 @@ mod tests {
     fn size_of(g: &PixelGrid, r: Rect) -> (u32, u32) {
         let p = g.rect_pixels(r).unwrap();
         (p[2] - p[0], p[3] - p[1])
+    }
+
+    #[test]
+    fn area_ending_on_the_last_pixel_reaches_the_screen_edge() {
+        // A second screen, to the right.
+        let screen = grid(1.0, 100.0).bounds;
+        let r = Rect::from_min_max(pos2(100.5, 1.0), pos2(199.0, 49.3));
+        assert_eq!(snap_to_edges(r, screen), screen);
+        // Farther than one point from the edges it stays as it was drawn.
+        let inside = Rect::from_min_max(pos2(102.0, 1.5), pos2(198.5, 48.5));
+        assert_eq!(snap_to_edges(inside, screen), inside);
+    }
+
+    #[test]
+    fn drag_to_the_last_point_takes_the_last_pixel() {
+        for scale in [1.0, 2.0] {
+            // A second screen, to the right.
+            let g = grid(scale, 100.0);
+            let full = [0, 0, g.size[0] as u32, g.size[1] as u32];
+            // The pointer stops one point short of the right and bottom edge, at either end.
+            let (start, end) = (pos2(100.0, 0.0), pos2(199.0, 49.0));
+            assert_eq!(g.rect_pixels(g.drag_rect(g.reach_edges(start), g.reach_edges(end))), Some(full));
+            assert_eq!(g.rect_pixels(g.drag_rect(g.reach_edges(end), g.reach_edges(start))), Some(full));
+            // One point before that stays where it is.
+            let short = pos2(198.0, 48.0);
+            assert_eq!(g.reach_edges(short), short);
+        }
+        // At 100 % a drag that ends one pixel short of the edges stays so.
+        let g = grid(1.0, 0.0);
+        let r = g.drag_rect(pos2(0.0, 0.0), g.reach_edges(pos2(98.5, 48.5)));
+        assert_eq!(g.rect_pixels(r), Some([0, 0, 99, 49]));
     }
 
     #[test]
