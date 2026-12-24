@@ -606,12 +606,18 @@ fn linux_key(code: &str) -> String {
 const OR: &str = "or";
 
 /// The keycaps of a shortcut as the desktop words it ("Super+Shift+C"), or of two ("Super+C
-/// or Print") with `OR` between them. Anything else it may say stays in one piece.
+/// or Print", on KDE "Super+C, Print") with `OR` between them. Anything else it may say stays
+/// in one piece.
 fn worded_caps(text: &str) -> Vec<String> {
     let mut caps: Vec<String> = Vec::new();
-    for combo in text.split(" or ") {
-        let parts: Vec<&str> = combo.split('+').collect();
-        if combo.contains(", ") || parts.iter().any(|p| p.is_empty()) {
+    for combo in text.split(" or ").flat_map(|s| s.split(", ")) {
+        // "Ctrl++": the second plus is the key.
+        let (head, plus) = match combo.strip_suffix("++") {
+            Some(head) => (head, Some("+")),
+            None => (combo, None),
+        };
+        let parts: Vec<&str> = head.split('+').chain(plus).collect();
+        if parts.iter().any(|p| p.is_empty()) {
             return vec![text.to_string()];
         }
         if !caps.is_empty() {
@@ -1488,9 +1494,15 @@ mod tests {
         assert_eq!(worded_caps("F5"), ["F5"]);
         assert_eq!(worded_caps("Ctrl+Page Up"), ["Ctrl", "Page Up"]);
         assert_eq!(worded_caps("Super+Shift+G or Print"), ["Super", "Shift", "G", "or", "Print"]);
-        // Other wordings, or a key that is the plus itself, stay as they are.
-        assert_eq!(worded_caps("Super+C, Print"), ["Super+C, Print"]);
-        assert_eq!(worded_caps("Ctrl++"), ["Ctrl++"]);
+        assert_eq!(worded_caps("Super+C, Print"), ["Super", "C", "or", "Print"]);
+        // The comma and the plus as keys of their own.
+        assert_eq!(worded_caps("Ctrl+,"), ["Ctrl", ","]);
+        assert_eq!(worded_caps("Ctrl+,, Super+G"), ["Ctrl", ",", "or", "Super", "G"]);
+        assert_eq!(worded_caps("Ctrl++"), ["Ctrl", "+"]);
+        assert_eq!(worded_caps("Ctrl+Alt++, Print"), ["Ctrl", "Alt", "+", "or", "Print"]);
+        assert_eq!(worded_caps("Ctrl+Num+5"), ["Ctrl", "Num", "5"]);
+        // Other wordings stay as they are.
+        assert_eq!(worded_caps("Ctrl+"), ["Ctrl+"]);
     }
 
     #[cfg(target_os = "linux")]

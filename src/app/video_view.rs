@@ -169,7 +169,7 @@ impl DyoSnap {
             if widgets::row(ui, look, "Open Saved Snaps Folder", "") {
                 *action = Some(Action::OpenFolder);
             }
-            if widgets::row(ui, look, "Settings…", "") {
+            if widgets::row(ui, look, "Settings…", &self.settings.settings_hint()) {
                 *action = Some(Action::Settings);
             }
             widgets::separator(ui, look);

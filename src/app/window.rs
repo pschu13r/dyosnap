@@ -251,6 +251,9 @@ impl DyoSnap {
             let d = rfd::AsyncFileDialog::new()
                 .set_directory(platform::EDITOR_DIR)
                 .add_filter("Application", &[platform::EDITOR_EXT]);
+            // Without one, KDE's dialog is headed "xdg-desktop-portal-kde".
+            #[cfg(target_os = "linux")]
+            let d = d.set_title("Choose an Editor");
             self.spawn_dialog(ctx, DialogKind::EditorApp, d.pick_file());
         }
         if (out.hotkeys_changed || out.capture_ended) && self.prefs.capturing.is_none() {

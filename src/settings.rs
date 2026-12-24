@@ -566,6 +566,11 @@ impl Settings {
         (!taken).then_some(key)
     }
 
+    /// The hint beside "Settings…" in the editor's and video's menus, which only Linux shows.
+    pub fn settings_hint(&self) -> String {
+        self.settings_key().filter(|_| cfg!(target_os = "linux")).map(|k| k.short()).unwrap_or_default()
+    }
+
     pub fn hotkey_short(&self, id: &str) -> String {
         if !self.hotkeys {
             return String::new();

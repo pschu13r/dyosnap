@@ -186,8 +186,9 @@ impl DyoSnap {
             return MENU_W;
         }
         let p = ctx.debug_painter();
-        let rows = [("Capture Previous Area", "previous"), ("Capture Full Screen", "full"), ("Capture Window", "window"),
-            ("Timed Capture (60 s)", "timed"), ("Open from Clipboard", "clipboard"), ("Open Latest Image", "latest")];
+        let rows = [("Capture Area", "area"), ("Capture Previous Area", "previous"), ("Capture Full Screen", "full"),
+            ("Capture Window", "window"), ("Timed Capture (60 s)", "timed"), ("Record Video", "record"),
+            ("Open from Clipboard", "clipboard"), ("Open Latest Image", "latest")];
         let widest = rows.iter().map(|(label, id)| {
             text_width(&p, label, font(13.0, 400)) + text_width(&p, &self.settings.hotkey_short(id), font(13.0, 400))
         });
@@ -283,7 +284,7 @@ impl DyoSnap {
             if app.row(ui, look, "Open Saved Snaps Folder", "") {
                 *action = Some(Action::OpenFolder);
             }
-            if app.row(ui, look, "Settings…", "") {
+            if app.row(ui, look, "Settings…", &app.settings.settings_hint()) {
                 *action = Some(Action::Settings);
             }
             Self::separator(ui, look);

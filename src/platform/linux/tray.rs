@@ -364,10 +364,11 @@ impl Shared {
 }
 
 /// The portal describes keys as "Press <Shift><Super>c" (GNOME) or "Meta+Shift+C" (KDE).
-/// Show them like the rest of the app: "Super+Shift+C", "Ctrl+Alt+4". GNOME joins two
-/// shortcuts for one action with " or ", which stays between the two.
+/// Show them like the rest of the app: "Super+Shift+C", "Ctrl+Alt+4". Two shortcuts for one
+/// action are joined with " or " (GNOME) or ", " (KDE), which stays between the two.
 fn tidy_trigger(s: &str) -> String {
-    s.split(" or ").map(tidy_combo).filter(|c| !c.is_empty()).collect::<Vec<_>>().join(" or ")
+    let list = |s: &str| s.split(", ").map(tidy_combo).filter(|c| !c.is_empty()).collect::<Vec<_>>().join(", ");
+    s.split(" or ").map(list).filter(|c| !c.is_empty()).collect::<Vec<_>>().join(" or ")
 }
 
 /// One shortcut of `tidy_trigger`.
@@ -387,10 +388,19 @@ fn tidy_combo(s: &str) -> String {
         }
         parts.push(rest.trim().to_string());
     } else {
-        parts = s.split('+').map(|p| p.trim().to_string()).collect();
+        // A "+" behind the joining one, or on its own, is the plus key itself.
+        let (head, plus) = match s.strip_suffix('+') {
+            Some(head) if head.is_empty() || head.ends_with('+') => (head, true),
+            _ => (s, false),
+        };
+        parts = head.split('+').map(|p| p.trim().to_string()).collect();
+        if plus {
+            parts.push("+".to_string());
+        }
     }
     let (mut sup, mut ctrl, mut alt, mut shift) = (false, false, false, false);
-    let mut key = String::new();
+    // More than one where KDE names the keypad as a part of its own: "Num+5".
+    let mut keys: Vec<String> = Vec::new();
     for p in parts {
         match p.as_str() {
             "Control" | "Primary" | "Ctrl" => ctrl = true,
@@ -399,7 +409,7 @@ fn tidy_combo(s: &str) -> String {
             "Super" | "Meta" => sup = true,
             "" => {}
             // "Page_Up" reads as "Page Up".
-            other => key = if other.chars().count() == 1 { other.to_uppercase() } else { other.replace('_', " ") },
+            other => keys.push(if other.chars().count() == 1 { other.to_uppercase() } else { other.replace('_', " ") }),
         }
     }
     let mut out = String::new();
@@ -408,7 +418,7 @@ fn tidy_combo(s: &str) -> String {
             out.push_str(name);
         }
     }
-    out + &key
+    out + &keys.join("+")
 }
 
 async fn run(rx: std::sync::mpsc::Receiver<Cmd>, shared: Shared) {
@@ -565,5 +575,19 @@ mod tests {
     fn tidies_two_shortcuts_of_one_action() {
         assert_eq!(super::tidy_trigger("Press <Shift><Super>g or Print"), "Super+Shift+G or Print");
         assert_eq!(super::tidy_trigger("Print or <Control>g"), "Print or Ctrl+G");
+        assert_eq!(super::tidy_trigger("Ctrl+Alt+P, Meta+Shift+G"), "Ctrl+Alt+P, Super+Shift+G");
+        // The comma as the key itself.
+        assert_eq!(super::tidy_trigger("Ctrl+,"), "Ctrl+,");
+        assert_eq!(super::tidy_trigger("Ctrl+,, Meta+G"), "Ctrl+,, Super+G");
+        assert_eq!(super::tidy_trigger("Meta+G, Ctrl+,"), "Super+G, Ctrl+,");
+    }
+
+    #[test]
+    fn keeps_every_key() {
+        assert_eq!(super::tidy_trigger("Ctrl+Alt++"), "Ctrl+Alt++");
+        assert_eq!(super::tidy_trigger("Meta++, Print"), "Super++, Print");
+        assert_eq!(super::tidy_trigger("+"), "+");
+        assert_eq!(super::tidy_trigger("Ctrl+Num+5"), "Ctrl+Num+5");
+        assert_eq!(super::tidy_trigger("Ctrl+Num++"), "Ctrl+Num++");
     }
 }
