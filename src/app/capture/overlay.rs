@@ -211,7 +211,11 @@ impl DyoSnap {
                     let to_edges = |r: Rect, screen: Rect| if cfg!(target_os = "linux") { snap_to_edges(r, screen) } else { r };
                     *rect = Some(match d {
                         // A screenshot area is whole pixels of the screen where it began.
-                        SelDrag::New(s) if shot_mode => grid_at(s).drag_rect(s, p),
+                        SelDrag::New(s) if shot_mode => {
+                            let grid = grid_at(s);
+                            let reach = |p: Pos2| if cfg!(target_os = "linux") { grid.reach_edges(p) } else { p };
+                            grid.drag_rect(reach(s), reach(p))
+                        }
                         SelDrag::New(s) => to_edges(Rect::from_two_pos(s, p).intersect(limit(s)), limit(s)),
                         SelDrag::Move(s, r) => {
                             let area = limit(r.center());
