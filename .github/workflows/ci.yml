@@ -1,4 +1,5 @@
 # Checks every push to main and every pull request:
+#  - fmt: the code is formatted with rustfmt (default style).
 #  - build: clippy (warnings are errors) and the tests on macOS, Linux x86_64 and Linux arm64.
 #  - deny: crate licenses, known vulnerabilities and crate sources (deny.toml).
 #  - shellcheck: lint of the shell scripts in scripts/ and .githooks/.
@@ -24,6 +25,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  fmt:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt
+          rustup default stable
+
+      - name: cargo fmt
+        run: cargo fmt --check
+
   build:
     permissions:
       contents: read
