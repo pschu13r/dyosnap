@@ -269,6 +269,8 @@ impl DyoSnap {
             egui::Theme::Light => egui::SystemTheme::Light,
             egui::Theme::Dark => egui::SystemTheme::Dark,
         }));
+        // A new window's first size is not one somebody chose.
+        self.start_size = None;
         // Preferences' own window is new too.
         self.prefs.new_window();
         self.checker = None;

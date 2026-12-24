@@ -1,6 +1,7 @@
 //! The per-frame loop: `logic` and `ui` of the eframe app.
 
 use super::*;
+use super::window::chosen_size;
 
 impl eframe::App for DyoSnap {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -180,14 +181,22 @@ impl eframe::App for DyoSnap {
         if cfg!(target_os = "linux") && self.select.is_none() && self.visible && !self.remake && !self.close_after_save {
             // Wayland gives no window position, so `inner_rect` is empty there; the size of
             // the window's area is known all the same.
-            let (r, full, min) = ctx.input(|i| (i.viewport_rect(), i.viewport().fullscreen, i.viewport().minimized));
+            let (r, full, min, max) = ctx.input(|i| {
+                let v = i.viewport();
+                (i.viewport_rect(), v.fullscreen, v.minimized, v.maximized)
+            });
             if full != Some(true) && min != Some(true) {
-                let sz = [r.width().round(), r.height().round()];
-                if r.width() >= 100.0 {
+                let size = vec2(r.width().round(), r.height().round());
+                if size.x >= 100.0 {
                     if self.has_document() {
-                        self.document_size = Some(vec2(sz[0], sz[1]));
-                    } else if self.settings.window_size != Some(sz) {
-                        self.settings.window_size = Some(sz);
+                        self.document_size = Some(size);
+                        self.start_size = None;
+                    } else if max != Some(true) {
+                        // As `open_size` limits it.
+                        let opens_in = self.window_size().min(self.monitor - Vec2::splat(SCREEN_MARGIN));
+                        if let Some(chosen) = chosen_size(&mut self.start_size, size, opens_in) {
+                            self.settings.window_size = Some(chosen);
+                        }
                     }
                 }
             }
