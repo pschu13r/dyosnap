@@ -1,0 +1,7 @@
+# DyoSnap has no network access (README.md, SECURITY.md). Unix sockets stay allowed: D-Bus and
+# Wayland use them. The crates that would bring network clients are banned in deny.toml.
+disallowed-types = [
+    { path = "std::net::TcpStream", reason = "DyoSnap has no network access" },
+    { path = "std::net::TcpListener", reason = "DyoSnap has no network access" },
+    { path = "std::net::UdpSocket", reason = "DyoSnap has no network access" },
+]

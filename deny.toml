@@ -44,6 +44,29 @@ private = { ignore = true }
 # Two versions of one crate happen through dependencies and are not worth failing for.
 multiple-versions = "allow"
 wildcards = "deny"
+# DyoSnap has no network access (README.md, SECURITY.md). These crates would bring HTTP, TLS or
+# other network clients into the program.
+deny = [
+    "reqwest",
+    "ureq",
+    "hyper",
+    "h2",
+    "h3",
+    "curl",
+    "curl-sys",
+    "isahc",
+    "attohttpc",
+    "minreq",
+    "surf",
+    "rustls",
+    "native-tls",
+    "openssl",
+    "openssl-sys",
+    "tungstenite",
+    "tokio-tungstenite",
+    "quinn",
+    "quinn-proto",
+]
 
 [sources]
 # Crates only from crates.io, no git repositories or other registries.
