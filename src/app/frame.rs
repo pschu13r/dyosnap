@@ -130,9 +130,9 @@ impl eframe::App for DyoSnap {
                 s.sent = true;
                 let path = s.path.clone();
                 ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |img| {
-                    let [w, h] = img.size;
+                    let [w, h] = img.resolution();
                     let mut raw = Vec::with_capacity(w * h * 4);
-                    for p in &img.pixels {
+                    for p in img.pixels() {
                         raw.extend_from_slice(&p.to_srgba_unmultiplied());
                     }
                     if let Some(buf) = image::RgbaImage::from_raw(w as u32, h as u32, raw) {

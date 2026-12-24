@@ -161,7 +161,7 @@ fn to_image(img: &CGImage) -> Result<ColorImage, String> {
     for row in bytes.chunks(stride).take(h) {
         pixels.extend(row[..w * 4].as_chunks::<4>().0.iter().map(|p| egui::Color32::from_rgb(p[2], p[1], p[0])));
     }
-    Ok(ColorImage { size: [w, h], source_size: egui::vec2(w as f32, h as f32), pixels })
+    Ok(ColorImage::new([w, h], pixels))
 }
 
 /// Takes a silent picture of each of the screens `indices` (as in `displays()`), without the
@@ -219,7 +219,7 @@ mod tests {
             let t = Instant::now();
             let again = capture(&[0], false).unwrap();
             println!("next picture (cached screens): {} ms", t.elapsed().as_millis());
-            assert_eq!(again[0].size, img[0].size);
+            assert_eq!(again[0].resolution(), img[0].resolution());
         }
         let t = Instant::now();
         let content = fetch_content().unwrap();
@@ -239,11 +239,11 @@ mod tests {
         let img = capture(&[0], false).unwrap();
         let second = bmp("dyosnap-test-sck2.bmp");
         let sck = &img[0];
-        assert_eq!([reference.width() as usize, reference.height() as usize], sck.size, "different size");
-        let [w, h] = sck.size;
+        assert_eq!([reference.width() as usize, reference.height() as usize], sck.resolution(), "different size");
+        let [w, h] = sck.resolution();
         // Mean and median difference per colour value, below the menu bar (it is blurred, so it
         // changes with the wallpaper behind it). The BMP against a second BMP is the noise.
-        let s = |x: usize, y: usize| { let p = sck.pixels[y * w + x].to_srgba_unmultiplied(); [p[0], p[1], p[2]] };
+        let s = |x: usize, y: usize| { let p = sck.pixels()[y * w + x].to_srgba_unmultiplied(); [p[0], p[1], p[2]] };
         let r = |x: usize, y: usize| { let p = reference.get_pixel(x as u32, y as u32).0; [p[0], p[1], p[2]] };
         let n = |x: usize, y: usize| { let p = second.get_pixel(x as u32, y as u32).0; [p[0], p[1], p[2]] };
         let stats = |a: &dyn Fn(usize, usize) -> [u8; 3], b: &dyn Fn(usize, usize) -> [u8; 3]| {

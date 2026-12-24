@@ -985,8 +985,8 @@ mod tests {
     fn preview_extent(s: &Shape, font: &FontVec) -> Rect {
         let Some(shapes) = preview_shapes(s, &|p| p, 1.0) else {
             let (img, area) = doc::patch(s, font, 1.0).unwrap();
-            let [w, h] = img.size;
-            return ink(w, h, |x, y| img.pixels[y * w + x].a() > 80).translate(area.min.to_vec2());
+            let [w, h] = img.resolution();
+            return ink(w, h, |x, y| img.pixels()[y * w + x].a() > 80).translate(area.min.to_vec2());
         };
         let options = egui::epaint::TessellationOptions {
             feathering: false,
