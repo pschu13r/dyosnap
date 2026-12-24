@@ -7,7 +7,7 @@
 //! (`theme::setup_style`) and hold for every window, so there is nothing to load.
 //!
 //! - `begin_style`, `end_style`: the light or dark egui style while one window draws
-//! - `system_dark`: whether to draw dark (the system, or on the Mac the choice in Settings)
+//! - `system_dark`: whether to draw dark (the choice in Settings, else the system)
 //! - `Look`, `ACCENT`, `font`, `family`: colours and fonts
 //! - `keyboard`, `focus_ring`: the outline that shows only while Tab is used
 //! - `control`: an area that reacts to clicks and never moves the window
@@ -48,7 +48,7 @@ pub(crate) const CHECK: Glyph = Glyph::line("M2 6.5 4.8 9.2 10 3.2", 12.0, 11.0,
 
 // ---------------------------------------------------------------- style
 
-/// Whether the system is set to dark, or on the Mac what was chosen in Settings. The video
+/// Whether the system is set to dark, or what was chosen in Settings instead. The video
 /// window, the capture overlay and the recording bar are dark whatever this says.
 pub(crate) fn system_dark(_ctx: &egui::Context) -> bool {
     platform::system_is_dark()

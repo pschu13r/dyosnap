@@ -64,7 +64,7 @@ use theme::*;
 
 #[cfg(target_os = "linux")]
 pub use linux::Shared;
-pub use window::START_MIN;
+pub use window::{SCREEN_MARGIN, START_MIN};
 
 // ---------------------------------------------------------------- actions
 
@@ -279,7 +279,6 @@ impl DyoSnap {
         setup_style(&ctx, font_bytes);
         let settings = Settings::load();
         // Before any window is shown.
-        #[cfg(target_os = "macos")]
         platform::set_appearance(settings.appearance.dark());
         let (tx, rx) = channel();
 

@@ -26,11 +26,13 @@ pub(super) const PALETTE: [Color32; 10] = [
 
 #[cfg(target_os = "linux")]
 impl DyoSnap {
-    /// The theme of the window, and with it of its title bar. The start page and the picture
-    /// editor follow the desktop. The video window and the capture overlay are always dark,
-    /// and Settings only has a dark look so far.
+    /// The theme of the window, and with it of its title bar. The start page, the picture
+    /// editor and Settings follow the desktop, or what was chosen in Settings. The video
+    /// window and the capture overlay are always dark.
     pub(super) fn window_theme(&self) -> egui::Theme {
-        let follows = self.ed.is_some() || (self.video.is_none() && self.select.is_none() && !self.root_prefs);
+        // Settings alone in the window; else Settings has a window of its own, whose title bar
+        // `Prefs` sets.
+        let follows = self.root_prefs || self.ed.is_some() || (self.video.is_none() && self.select.is_none());
         if follows && !platform::system_is_dark() { egui::Theme::Light } else { egui::Theme::Dark }
     }
 }

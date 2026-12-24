@@ -57,12 +57,6 @@ impl Hotkey {
         Self { shift: true, super_key: true, ..Self::new(false, false, code) }
     }
 
-    /// The shortcut as the Linux settings window shows it (macOS draws keycaps instead).
-    #[cfg(not(target_os = "macos"))]
-    pub fn label(&self) -> String {
-        self.linux_text()
-    }
-
     /// Linux style: "Super+Shift+C", "Ctrl+Alt+Shift+6" (`cmd` is Ctrl there).
     fn linux_text(&self) -> String {
         let mut s = String::new();
@@ -81,7 +75,7 @@ impl Hotkey {
         s + &key_symbol(&self.code)
     }
 
-    /// Compact form for menus: "⌥⌘6". On Linux the same as `label`.
+    /// Compact form for menus: "⌥⌘6". On Linux the keys spelled out, as in `linux_text`.
     pub fn short(&self) -> String {
         if cfg!(target_os = "linux") {
             return self.linux_text();
@@ -233,7 +227,7 @@ impl ImageFormat {
     }
 }
 
-/// Light or dark, as chosen in Settings (macOS). A value this version does not know is
+/// Light or dark, as chosen in Settings. A value this version does not know is
 /// `System`, so it never costs the rest of the file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String")]
@@ -254,8 +248,6 @@ impl From<String> for Appearance {
     }
 }
 
-// Only the Mac has this setting.
-#[cfg_attr(target_os = "linux", allow(dead_code))]
 impl Appearance {
     pub fn label(self) -> &'static str {
         match self {
@@ -372,7 +364,6 @@ pub struct Settings {
     pub width: f32,
     // General
     pub sound: bool,
-    /// macOS only; Linux follows the system.
     pub appearance: Appearance,
     pub external_editor: String,
     // Advanced
@@ -573,6 +564,11 @@ impl Settings {
             HOTKEY_ACTIONS.iter().chain(VIDEO_HOTKEY_ACTIONS.iter()).map(|(id, _)| id.to_string()).chain(folders);
         let taken = self.hotkeys && ids.any(|id| self.hotkey(&id).as_ref() == Some(&key));
         (!taken).then_some(key)
+    }
+
+    /// The hint beside "Settings…" in the editor's and video's menus, which only Linux shows.
+    pub fn settings_hint(&self) -> String {
+        self.settings_key().filter(|_| cfg!(target_os = "linux")).map(|k| k.short()).unwrap_or_default()
     }
 
     pub fn hotkey_short(&self, id: &str) -> String {

@@ -7,8 +7,6 @@ mod about;
 mod app;
 mod doc;
 mod editor;
-#[cfg(target_os = "linux")]
-mod icons;
 mod platform;
 mod prefs;
 mod recbar;
@@ -132,6 +130,9 @@ fn run_linux(
                 // The editor and video windows can be smaller than the start page.
                 options.viewport.min_inner_size = Some(editor::MIN_WINDOW);
             }
+            // Also the minimum: a small screen may not have room for it.
+            let usable = state.borrow().usable_screen();
+            options.viewport.min_inner_size = options.viewport.min_inner_size.map(|m| m.min(usable));
             if state.borrow().selecting() {
                 // The record area is chosen in this window, over the whole screen.
                 options.viewport = options.viewport.with_fullscreen(true).with_decorations(false);

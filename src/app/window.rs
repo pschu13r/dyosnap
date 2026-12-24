@@ -5,6 +5,10 @@ use super::*;
 /// The smallest window with the start page.
 pub const START_MIN: Vec2 = vec2(900.0, 440.0);
 
+/// Linux: what a screen is taken to lose to the desktop's panel or dock and a window's title
+/// bar, in each direction (see `usable_screen`).
+pub const SCREEN_MARGIN: f32 = 80.0;
+
 impl DyoSnap {
     pub(super) fn show_window(&mut self, ctx: &egui::Context) {
         #[cfg(target_os = "macos")]
@@ -217,12 +221,9 @@ impl DyoSnap {
         }
         if out.changed {
             // Every window takes a newly chosen light or dark with its next frame.
-            #[cfg(target_os = "macos")]
-            {
-                platform::set_appearance(self.settings.appearance.dark());
-                ctx.request_repaint();
-                ctx.request_repaint_of(egui::ViewportId::ROOT);
-            }
+            platform::set_appearance(self.settings.appearance.dark());
+            ctx.request_repaint();
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
             self.settings.save();
             self.tray_menu_dirty = true;
         }
@@ -250,6 +251,9 @@ impl DyoSnap {
             let d = rfd::AsyncFileDialog::new()
                 .set_directory(platform::EDITOR_DIR)
                 .add_filter("Application", &[platform::EDITOR_EXT]);
+            // Without one, KDE's dialog is headed "xdg-desktop-portal-kde".
+            #[cfg(target_os = "linux")]
+            let d = d.set_title("Choose an Editor");
             self.spawn_dialog(ctx, DialogKind::EditorApp, d.pick_file());
         }
         if (out.hotkeys_changed || out.capture_ended) && self.prefs.capturing.is_none() {

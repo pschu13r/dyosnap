@@ -115,7 +115,7 @@ pub(super) fn build_menu(recording: bool, st: &Settings) -> Vec<platform::MenuEn
         if mac {
             MenuEntry::Item { id: "settings".into(), text: "Settings…".into(), enabled: true, key: st.settings_key() }
         } else {
-            item("settings", "Preferences…")
+            item("settings", "Settings…")
         },
         command("quit", "Quit", "KeyQ"),
     ]
