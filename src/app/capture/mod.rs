@@ -370,7 +370,15 @@ impl DyoSnap {
         }
         // Every capture goes straight to the clipboard, ready to paste. Also when saving
         // into an extra folder failed: then the picture is not lost.
-        let copied = self.copy_file_to_clipboard(&path, saved.as_deref());
+        // Linux: for an editor that opens without the focus, not now: the X11 fallback would
+        // only hold up the window (see `copy_on_focus`).
+        #[cfg(target_os = "linux")]
+        let opens_editor = target.is_none() && self.settings.after_capture == AfterCapture::OpenEditor;
+        #[cfg(target_os = "linux")]
+        let later = opens_editor && !platform::clipboard_ready();
+        #[cfg(not(target_os = "linux"))]
+        let later = false;
+        let copied = !later && self.copy_file_to_clipboard(&path, saved.as_deref());
         if let Some(dir) = target {
             match (saved, save_error) {
                 (Some(dest), _) => {
@@ -404,6 +412,10 @@ impl DyoSnap {
                             (true, true) => OnClipboard::Picture,
                             (true, false) => OnClipboard::Path,
                         });
+                        #[cfg(target_os = "linux")]
+                        if !copied {
+                            self.copy_on_focus();
+                        }
                     }
                     Err(e) => self.toast(format!("Could not read the capture: {e}"), None),
                 }

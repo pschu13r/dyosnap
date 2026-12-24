@@ -132,6 +132,11 @@ pub(super) enum OnClipboard {
     Path,
 }
 
+/// Linux: how long a new picture waits for the focus to be copied. Later the person may
+/// have copied something else, which must stay.
+#[cfg(target_os = "linux")]
+const FOCUS_COPY_WAIT: Duration = Duration::from_secs(3);
+
 /// The state of the automatic copy, shared with the thread that does it.
 #[derive(Default)]
 pub(super) struct ClipState {
@@ -260,6 +265,10 @@ impl DyoSnap {
         // A freshly opened picture is not an edit; don't copy it again.
         self.clip_version = ed.version;
         self.clip_due = None;
+        #[cfg(target_os = "linux")]
+        {
+            self.focus_copy = None;
+        }
         // It is not on the clipboard either, until `note_clipboard` says so.
         self.note_clipboard(OnClipboard::Nothing);
         self.ed_serial += 1;
@@ -280,8 +289,27 @@ impl DyoSnap {
     pub(super) fn auto_copy_edits(&mut self, ctx: &egui::Context) {
         let Some(ed) = &self.ed else {
             self.clip_due = None;
+            #[cfg(target_os = "linux")]
+            {
+                self.focus_copy = None;
+            }
             return;
         };
+        // Not edited since (an edit is copied below): see `copy_on_focus`.
+        #[cfg(target_os = "linux")]
+        if let Some(since) = self.focus_copy
+            && ed.version == self.clip_version
+        {
+            if since.elapsed() > FOCUS_COPY_WAIT {
+                self.focus_copy = None;
+                self.note_clipboard(OnClipboard::Nothing);
+            } else if platform::clipboard_ready_known() && !ed.is_busy() {
+                self.copy_edited(ctx);
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(20));
+            }
+            return;
+        }
         if ed.version == self.clip_version || ed.is_busy() {
             return;
         }
@@ -291,7 +319,29 @@ impl DyoSnap {
             ctx.request_repaint_after(due - now);
             return;
         }
+        self.copy_edited(ctx);
+    }
+
+    /// Linux: GNOME lets only the focused app copy, and a window picked in the desktop's own
+    /// picker leaves DyoSnap without the focus. Copies the picture in the editor once its
+    /// window has it (see `auto_copy_edits`); until then the clipboard is being updated.
+    #[cfg(target_os = "linux")]
+    pub(super) fn copy_on_focus(&mut self) {
+        self.focus_copy = Some(Instant::now());
+        if let Ok(mut s) = self.clip_state.lock() {
+            s.ticket += 1;
+            s.pending = true;
+        }
+    }
+
+    /// Puts the finished picture on the clipboard, in the background.
+    fn copy_edited(&mut self, ctx: &egui::Context) {
+        let Some(ed) = &self.ed else { return };
         self.clip_due = None;
+        #[cfg(target_os = "linux")]
+        {
+            self.focus_copy = None;
+        }
         self.clip_version = ed.version;
         let doc = ed.doc.clone();
         let dpi = ed.dpi;
