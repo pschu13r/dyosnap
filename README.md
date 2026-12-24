@@ -81,6 +81,10 @@ from RPM Fusion (see [Dependencies](docs/linux.md#dependencies)).
 For packages without the repository, first start and differences to macOS, see
 [docs/linux.md](docs/linux.md).
 
+Linux downloads of releases after 2.0.0 can be checked to come from this repository's
+pipeline with `gh attestation verify <file> --repo pschu13r/dyosnap`. The macOS zip is
+built locally and not covered.
+
 ## Docs
 
 - [docs/linux.md](docs/linux.md): install options, dependencies and desktop differences on Linux
