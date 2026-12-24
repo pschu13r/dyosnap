@@ -10,6 +10,9 @@ use std::cell::RefCell;
 fn windows_titled(title: &str) -> Vec<Retained<AnyObject>> {
     let mut found = Vec::new();
     let Some(cls) = AnyClass::get(c"NSApplication") else { return found };
+    // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
+    // match AppKit's types, nil results are handled, `i` is below the array's count and no window
+    // is closed in the loop. The title's C string is null checked and used while `t` is alive.
     unsafe {
         let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return found };
         let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return found };
@@ -33,6 +36,9 @@ fn windows_titled(title: &str) -> Vec<Retained<AnyObject>> {
 pub(super) fn round_window(title: &str, radius: f64) {
     let Some(color) = AnyClass::get(c"NSColor") else { return };
     for w in windows_titled(title) {
+        // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. `w` and
+        // the objects read from it are retained and null checked, and each selector gets the types
+        // AppKit declares (BOOL, CGFloat, NSColor).
         unsafe {
             let opaque: Bool = msg_send![&*w, isOpaque];
             if !opaque.as_bool() {
@@ -70,6 +76,10 @@ thread_local! {
 /// change does anything, so it can run every frame.
 pub(super) fn window_tips(title: &str, tips: &[(egui::Rect, String)]) {
     for w in windows_titled(title) {
+        // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. `w` and
+        // its view are live, and the arguments match AppKit's types. The view does not retain a
+        // tooltip's owner: the strings are kept in `TIPS` until the tooltips are removed and
+        // replaced (there is only one recording bar window).
         unsafe {
             let Some(view): Option<Retained<AnyObject>> = msg_send![&*w, contentView] else { continue };
             let id = Retained::as_ptr(&view) as usize;

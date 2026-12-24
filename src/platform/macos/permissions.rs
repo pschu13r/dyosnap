@@ -18,6 +18,7 @@ unsafe extern "C" {}
 
 /// Whether DyoSnap may read the screen.
 pub fn screen_recording_allowed() -> bool {
+    // SAFETY: Takes no arguments, returns a C bool and never shows a prompt.
     unsafe { CGPreflightScreenCaptureAccess() }
 }
 
@@ -29,6 +30,8 @@ pub fn mic_status() -> MicStatus {
     // AVMediaTypeAudio is the string "soun".
     let media = NSString::from_str("soun");
     // AVAuthorizationStatus: 0 not determined, 1 restricted, 2 denied, 3 authorized.
+    // SAFETY: `class` is AVCaptureDevice, the argument is an NSString media type and the status is
+    // an NSInteger.
     let status: isize = unsafe { msg_send![class, authorizationStatusForMediaType: &*media] };
     match status {
         3 => MicStatus::Allowed,

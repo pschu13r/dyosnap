@@ -25,6 +25,8 @@ pub fn activate(window: &winit::window::Window) {
     let (RawDisplayHandle::Wayland(d), RawWindowHandle::Wayland(w)) = (d.as_raw(), w.as_raw()) else { return };
     // SAFETY: display and surface belong to winit's window, which lives for this call.
     let conn = Connection::from_backend(unsafe { Backend::from_foreign_display(d.display.as_ptr().cast()) });
+    // SAFETY: The pointer is the wl_surface of `window`, which is borrowed for this whole function,
+    // so the surface outlives `id` and its use.
     let Ok(id) = (unsafe { ObjectId::from_ptr(WlSurface::interface(), w.surface.as_ptr().cast()) }) else { return };
     let Ok(surface) = WlSurface::from_id(&conn, id) else { return };
     let Ok((globals, queue)) = registry_queue_init::<Activate>(&conn) else { return };

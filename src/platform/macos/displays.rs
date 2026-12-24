@@ -49,10 +49,13 @@ unsafe extern "C" {
 pub fn display_ids() -> Vec<u32> {
     let mut ids = [0u32; 16];
     let mut count = 0u32;
+    // SAFETY: `ids` has room for the `ids.len()` entries passed as the maximum, and `count` is a
+    // valid place for the number written.
     let ok = unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) } == 0;
     if !ok || count == 0 {
         return Vec::new();
     }
+    // SAFETY: Takes no arguments and only returns a display id.
     let main = unsafe { CGMainDisplayID() };
     let mut ids: Vec<u32> = ids[..count as usize].to_vec();
     ids.sort_by_key(|id| *id != main);
@@ -61,6 +64,8 @@ pub fn display_ids() -> Vec<u32> {
 
 /// The size of a screen in pixels (not points), as the picture of it has.
 pub fn display_pixel_size(id: u32) -> Option<(usize, usize)> {
+    // SAFETY: `mode` is null checked, owned by this function ("Copy" rule) and released once, after
+    // its last use.
     unsafe {
         let mode = CGDisplayCopyDisplayMode(id);
         if mode.is_null() {
@@ -74,6 +79,8 @@ pub fn display_pixel_size(id: u32) -> Option<(usize, usize)> {
 
 /// The size of a screen in points, for `display_ids`.
 pub fn display_point_size(id: u32) -> (f64, f64) {
+    // SAFETY: Takes a plain display id and returns a CGRect by value; `CGRect` is `repr(C)` like
+    // the C struct.
     let b = unsafe { CGDisplayBounds(id) };
     (b.size.width, b.size.height)
 }
@@ -84,12 +91,16 @@ pub fn displays() -> Vec<Display> {
     display_ids()
         .into_iter()
         .map(|id| {
+            // SAFETY: Takes a plain display id and returns a CGRect by value; `CGRect` is `repr(C)`
+            // like the C struct.
             let b = unsafe { CGDisplayBounds(id) };
             let bounds = Rect::from_min_size(
                 pos2(b.origin.x as f32, b.origin.y as f32),
                 vec2(b.size.width as f32, b.size.height as f32),
             );
             let mut scale = 1.0;
+            // SAFETY: `mode` is null checked, owned here ("Copy" rule) and released once, after its
+            // last use.
             unsafe {
                 let mode = CGDisplayCopyDisplayMode(id);
                 if !mode.is_null() {
@@ -107,6 +118,8 @@ pub fn displays() -> Vec<Display> {
 
 /// Where the mouse pointer is, in global points.
 pub fn mouse_position() -> Option<Pos2> {
+    // SAFETY: A null source is allowed. The event is null checked, owned here ("Create" rule) and
+    // released once, after its last use.
     unsafe {
         let ev = CGEventCreate(std::ptr::null_mut());
         if ev.is_null() {
@@ -159,6 +172,7 @@ pub fn visible_frame(screen: Rect) -> Rect {
 /// Whether the left mouse button is held down right now.
 pub fn left_button_down() -> bool {
     // kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft
+    // SAFETY: Takes two plain integers, both valid constants, and only reads the button state.
     unsafe { CGEventSourceButtonState(0, 0) }
 }
 
