@@ -1,6 +1,7 @@
 # Checks every push to main and every pull request:
 #  - build: clippy (warnings are errors) and the tests on macOS, Linux x86_64 and Linux arm64.
 #  - deny: crate licenses, known vulnerabilities and crate sources (deny.toml).
+#  - shellcheck: lint of the shell scripts in scripts/ and .githooks/.
 #  - zizmor: security lint of the workflows and the Dependabot config.
 #  - linux-files: the AppStream metainfo and the .desktop file (GNOME Software and KDE
 #    Discover read them from the .deb/.rpm). The packages themselves are linted in linux.yml.
@@ -84,6 +85,18 @@ jobs:
 
       - name: cargo deny
         run: cargo deny --locked check
+
+  shellcheck:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: shellcheck
+        run: shellcheck scripts/*.sh .githooks/*
 
   zizmor:
     permissions:
