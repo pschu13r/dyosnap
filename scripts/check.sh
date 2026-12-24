@@ -1,7 +1,7 @@
 #!/bin/bash
-# Runs the fast checks before a push: clippy, tests, ShellCheck and (on macOS)
-# the third-party notices. The pre-push hook in .githooks/ calls this. Turn the
-# hook on once per clone with:
+# Runs the fast checks before a push: rustfmt, clippy, tests, ShellCheck and
+# (on macOS) the third-party notices. The pre-push hook in .githooks/ calls this.
+# Turn the hook on once per clone with:
 #   git config core.hooksPath .githooks
 # Skip it for one push with `git push --no-verify`.
 #
@@ -10,6 +10,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 step() { printf '\n==> %s\n' "$1"; }
+
+step "cargo fmt"
+cargo fmt --check
 
 step "cargo clippy"
 cargo clippy --all-targets --quiet -- -D warnings
