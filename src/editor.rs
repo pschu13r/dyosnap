@@ -112,11 +112,29 @@ pub struct Editor {
     pub pan: Vec2,
     /// Set while the base picture is still the one in `latest-capture.png` (see `app/last_edit.rs`).
     latest_base: Option<std::sync::Weak<image::RgbaImage>>,
+    /// The `version` at the time a newer capture made this edit obsolete (see `outdate`).
+    outdated: Option<u64>,
+    /// Where the picture came from, as far as "Open Latest Image" cares.
+    pub origin: Origin,
     /// Set by the new editor; `None` is the older look with a margin and a checkerboard.
     pub stage: Option<Stage>,
 }
 
 const MAX_UNDO: usize = 40;
+
+/// Where the picture in an editor came from (see `app/last_edit.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Origin {
+    /// A file or the clipboard.
+    #[default]
+    Other,
+    /// The newest capture.
+    Latest,
+    /// The saved edit, which the slot still holds.
+    Slot,
+    /// The saved edit, after the slot took the editor that this one replaced.
+    Traded,
+}
 
 /// The bar above and the strip below the picture in the new editor, in points.
 pub const TOP_BAR_H: f32 = 60.0;
@@ -186,6 +204,8 @@ impl Editor {
             view_zoom: 1.0,
             pan: Vec2::ZERO,
             latest_base: None,
+            outdated: None,
+            origin: Origin::Other,
             stage: None,
         }
     }
@@ -202,6 +222,27 @@ impl Editor {
     /// Whether the base picture is still exactly that file (no crop or resize since).
     pub fn base_is_latest(&self) -> bool {
         self.latest_base.as_ref().and_then(std::sync::Weak::upgrade).is_some_and(|b| Arc::ptr_eq(&b, &self.doc.base))
+    }
+
+    /// Notes that a newer capture is the latest picture now: this one is not kept for
+    /// "Open Latest Image" any more, unless it is edited again. Typed text counts as part
+    /// of the old edit.
+    pub fn outdate(&mut self) {
+        self.commit_text();
+        self.forget_latest_base();
+        self.origin = Origin::Other;
+        self.outdated = Some(self.version);
+    }
+
+    pub fn is_outdated(&self) -> bool {
+        self.outdated == Some(self.version)
+    }
+
+    /// Whether this editor is written into the slot of "Open Latest Image" when it goes. One
+    /// that was only opened and looked at does not overwrite the edit kept there.
+    pub fn goes_into_slot(&self, slot_taken: bool) -> bool {
+        let edited = self.can_undo() || self.can_redo() || matches!(self.origin, Origin::Slot | Origin::Traded);
+        !self.is_outdated() && (edited || !slot_taken)
     }
 
     /// Back to "fit in window".

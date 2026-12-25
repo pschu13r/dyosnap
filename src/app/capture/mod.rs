@@ -343,9 +343,11 @@ impl DyoSnap {
                 // The name and, for reopening, the scale.
                 let _ = std::fs::write(latest.with_extension("txt"), format!("{name}\n{ppp}"));
             }
-            // An editor still open from an earlier capture no longer holds the latest file.
+            // An editor still open from an earlier capture is not the latest picture any more.
             if let Some(ed) = &mut self.ed {
-                ed.forget_latest_base();
+                ed.outdate();
+                // Text committed just now must not put the old picture on the clipboard.
+                self.clip_version = ed.version;
             }
         }
         // "Autosave screenshots" (and the save-and-copy mode) put the capture in the folder right away.
@@ -396,6 +398,7 @@ impl DyoSnap {
                     Ok(img) => {
                         let mut ed = Editor::new(img.to_rgba8(), name.clone(), ppp);
                         ed.mark_latest_base();
+                        ed.origin = crate::editor::Origin::Latest;
                         #[cfg(target_os = "macos")]
                         {
                             ed.dpi = super::picture_scale::file_dpi(&path);
