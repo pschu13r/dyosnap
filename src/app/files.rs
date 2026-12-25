@@ -301,9 +301,18 @@ impl DyoSnap {
             self.remake = true;
         }
         self.document_size = Some(size);
+        // A window that shows only Preferences is not the main window: it has a fixed size
+        // below this minimum, and winit stops the app for that. The main window made in its
+        // place gets its minimum from `run_linux`.
+        #[cfg(target_os = "linux")]
+        if self.root_prefs {
+            return;
+        }
         // An open window may still hold the start page's larger minimum.
-        self.egui_ctx
-            .send_viewport_cmd(ViewportCommand::MinInnerSize(crate::editor::MIN_WINDOW));
+        self.egui_ctx.send_viewport_cmd_to(
+            ViewportId::ROOT,
+            ViewportCommand::MinInnerSize(crate::editor::MIN_WINDOW),
+        );
     }
 
     /// Sizes the window for a video (after `seek` knows its size).
