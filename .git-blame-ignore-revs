@@ -1,0 +1,5 @@
+# Commits that git blame skips. GitHub reads this file by itself. For the command line, run once:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the code with rustfmt
+26a63e8b6a880b7aab61113da59ef12295f80084
