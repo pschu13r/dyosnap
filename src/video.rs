@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 // Videos opened by the person may come from anywhere. `-protocol_whitelist file` stops
 // ffmpeg from following links inside a file (playlists, network URLs) to other places.
@@ -19,6 +19,11 @@ use std::time::Instant;
 // files. We only open mp4/mov/m4v, and ffmpeg's "mov" demuxer covers all of them. (GIF is
 // only an export format here, never an input.)
 const INPUT_FORMATS: &str = "mov";
+
+/// Linux: the preview sets the pace of the playing picture itself. ffmpeg's `-re` together
+/// with `-ss` can first wait as long as the part the seek skips (ffmpeg 8.0 does, 9.1 on
+/// macOS does not): after a pause or with a trimmed start the picture stood still.
+const PACE_HERE: bool = cfg!(target_os = "linux");
 
 /// Height of the strip below the picture in the new video window; it holds the timeline.
 pub const STRIP_H: f32 = 78.0;
@@ -128,6 +133,8 @@ pub struct VideoView {
     pub pos: f32,
     pub name: String,
     pub saved: Option<PathBuf>,
+    /// The name `saved` was made with: after a change of the name, Save writes a new file.
+    pub saved_name: String,
     preview_size: [u32; 2],
     frame: Arc<Mutex<Option<ColorImage>>>,
     pub tex: Option<egui::TextureHandle>,
@@ -181,6 +188,7 @@ impl VideoView {
             pos: 0.0,
             name,
             saved: None,
+            saved_name: String::new(),
             preview_size,
             frame: Arc::new(Mutex::new(None)),
             tex: None,
@@ -340,6 +348,16 @@ impl VideoView {
         self.trim.0 > 0.05 || self.trim.1 < self.duration - 0.05
     }
 
+    /// The saved file that already is what Save would write as `ext`: nothing was trimmed,
+    /// and neither the name nor the format changed since.
+    pub fn saved_as(&self, ext: &str) -> Option<&Path> {
+        self.saved.as_deref().filter(|p| {
+            !self.is_trimmed()
+                && self.saved_name == self.name
+                && p.extension().is_some_and(|e| e == ext)
+        })
+    }
+
     /// Takes a freshly decoded frame, if any.
     pub fn take_frame(&self) -> Option<ColorImage> {
         self.frame.lock().ok()?.take()
@@ -448,10 +466,18 @@ impl VideoView {
         let path = self.path.clone();
         let [w, h] = self.preview_size;
         let ctx = ctx.clone();
+        // When this playing started (the clock `tick` goes by) and the frames per second
+        // to show, if the pace is set here.
+        let pace = (PACE_HERE && play_for.is_some()).then(|| {
+            let start = self
+                .play_started
+                .map_or_else(Instant::now, |(start, _)| start);
+            (start, self.fps.unwrap_or(30.0).clamp(1.0, 60.0))
+        });
         std::thread::spawn(move || {
             let mut cmd = Command::new(ffmpeg);
             cmd.args(["-hide_banner", "-loglevel", "error"]);
-            if play_for.is_some() {
+            if play_for.is_some() && pace.is_none() {
                 cmd.arg("-re");
             }
             cmd.args([
@@ -472,15 +498,13 @@ impl VideoView {
                     cmd.args(["-frames:v", "1"]);
                 }
             }
+            // Paced here, each frame has to stand for the same time: recordings may not.
+            let filter = match pace {
+                Some((_, rate)) => format!("fps={rate}:start_time=0,scale={w}:{h}"),
+                None => format!("scale={w}:{h}"),
+            };
             cmd.args([
-                "-an",
-                "-vf",
-                &format!("scale={w}:{h}"),
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgba",
-                "-",
+                "-an", "-vf", &filter, "-f", "rawvideo", "-pix_fmt", "rgba", "-",
             ])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -499,6 +523,7 @@ impl VideoView {
                 return give_up(false);
             };
             let mut shown = false;
+            let mut frames = 0u32;
             let mut buf = vec![0u8; (w * h * 4) as usize];
             loop {
                 if generation.load(Ordering::SeqCst) != gen_id {
@@ -506,6 +531,12 @@ impl VideoView {
                 }
                 if out.read_exact(&mut buf).is_err() {
                     break;
+                }
+                // Waiting here also holds ffmpeg back: its pipe fills up.
+                if let Some((start, rate)) = pace {
+                    let due = start + Duration::from_secs_f32(frames as f32 / rate);
+                    std::thread::sleep(due.saturating_duration_since(Instant::now()));
+                    frames += 1;
                 }
                 if generation.load(Ordering::SeqCst) != gen_id {
                     break;

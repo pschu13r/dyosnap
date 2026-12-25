@@ -232,6 +232,7 @@ impl DyoSnap {
                     .to_string();
                 let mut v = VideoView::new(p.to_path_buf(), self.ffmpeg.clone(), name, 0.0);
                 v.saved = Some(p.to_path_buf());
+                v.saved_name = v.name.clone();
                 // Linux: one video pixel is one screen pixel, as for pictures.
                 if cfg!(target_os = "linux") {
                     self.refresh_screen();
@@ -718,12 +719,8 @@ impl DyoSnap {
             .unwrap_or("mp4")
             .to_lowercase();
         let ext = video_save_ext(v, fmt);
-        if !v.is_trimmed()
-            && dir == self.settings.video_dir
-            && let Some(saved) = v
-                .saved
-                .clone()
-                .filter(|p| p.extension().is_some_and(|e| e == ext.as_str()))
+        if dir == self.settings.video_dir
+            && let Some(saved) = v.saved_as(&ext).map(Path::to_path_buf)
         {
             // Saved already: nothing to export, just copy and close.
             if then_copy {
@@ -767,7 +764,7 @@ impl DyoSnap {
             fps: v.fps.map_or(30, |f| f.round().max(1.0) as u32),
             quality: self.settings.quality,
         };
-        let (path, ff) = (v.path.clone(), v.ffmpeg.clone());
+        let (path, ff, name) = (v.path.clone(), v.ffmpeg.clone(), v.name.clone());
         let (tx, rx) = channel();
         let ctx = self.egui_ctx.clone();
         std::thread::spawn(move || {
@@ -776,7 +773,8 @@ impl DyoSnap {
                 // No empty file for a failed export.
                 let _ = std::fs::remove_file(&dest);
             }
-            let _ = tx.send(res);
+            // With the name it was made with: the field may change while the export runs.
+            let _ = tx.send(res.map(|p| (p, name)));
             // Nothing else asks for a frame: without this the result waits for the next event.
             crate::wake(&ctx);
         });
