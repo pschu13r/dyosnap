@@ -667,7 +667,7 @@ pub fn sound_output_args() -> Vec<String> {
 /// ffmpeg arguments for screen `screen_index` of `displays()` (and the microphone), up to
 /// and including `-i`. Starts a writer that feeds the screen into a named pipe for this
 /// ffmpeg run.
-pub fn ffmpeg_input_args(screen_index: usize, audio: Option<&str>, fps: u32, _cursor: bool, _clicks: bool) -> Vec<String> {
+pub fn ffmpeg_input_args(screen_index: usize, _screen: usize, audio: Option<&str>, fps: u32, _cursor: bool, _clicks: bool) -> Vec<String> {
     let screens = super::displays();
     let cut = screens.get(screen_index).and_then(|d| locate(d.bounds, &screens));
     let (Some(cut), Some(first)) = (cut, cut.and_then(|c| latest_frame(c.source))) else {

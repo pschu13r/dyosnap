@@ -118,7 +118,7 @@ impl Recorder {
                 }
                 let mut cmd = Command::new(exe);
                 cmd.args(["-hide_banner", "-loglevel", "error", "-y"])
-                    .args(platform::ffmpeg_input_args(*screen_index, o.audio.as_deref(), o.fps, o.cursor, o.clicks))
+                    .args(platform::ffmpeg_input_args(*screen_index, o.screen, o.audio.as_deref(), o.fps, o.cursor, o.clicks))
                     .args(["-vf", &filter])
                     .args(["-r", &o.fps.to_string()])
                     .args(platform::video_encoder_args(o.quality.video_q(), out_w, out_h, o.fps));
