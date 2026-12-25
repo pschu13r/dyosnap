@@ -3,6 +3,7 @@
 //! (see `wl_clipboard`), and through arboard only otherwise. The clipboard objects stay
 //! alive: on Linux the copied data is served by this app until something else is copied.
 
+use eframe::egui;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -56,6 +57,54 @@ pub fn clipboard_change_count() -> i64 {
 pub fn copy_text(text: &str) {
     if !wayland_text(text) {
         with(|c| c.set_text(text).ok());
+    }
+}
+
+/// The text on the clipboard, if there is any.
+fn clipboard_text() -> Option<String> {
+    // Not arboard where there is no data-control: it would connect to X11.
+    if super::wl_clipboard::wayland_only() {
+        let bytes = super::wl_clipboard::read(&TEXT_MIMES)?;
+        return Some(String::from_utf8_lossy(&bytes).into_owned());
+    }
+    with(|c| c.get_text().ok())
+}
+
+/// What egui-winit pastes: a mark that `TextClipboard` swaps for the real text.
+const PASTE_MARK: &str = "\0dyosnap-paste";
+
+/// Makes copy, cut and paste in text fields use the clipboard above, in every window.
+///
+/// eframe is built without a clipboard here: its Wayland one has its own data device, and
+/// GNOME tells only one of an app's data devices what is on the clipboard. What is left in
+/// egui-winit is a string inside the app, pasted on Ctrl+V, and nothing at all happens
+/// while that is empty. So it always holds the mark.
+pub struct TextClipboard;
+
+impl egui::Plugin for TextClipboard {
+    fn debug_name(&self) -> &'static str {
+        "text clipboard"
+    }
+
+    fn input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        input.events.retain_mut(|e| match e {
+            egui::Event::Paste(text) if text == PASTE_MARK => {
+                *text = clipboard_text().unwrap_or_default().replace("\r\n", "\n");
+                !text.is_empty()
+            }
+            _ => true,
+        });
+    }
+
+    fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
+        let commands = &mut output.platform_output.commands;
+        for command in commands.iter() {
+            if let egui::OutputCommand::CopyText(text) = command {
+                copy_text(text);
+            }
+        }
+        // Last, so it is what stays in egui-winit.
+        commands.push(egui::OutputCommand::CopyText(PASTE_MARK.into()));
     }
 }
 

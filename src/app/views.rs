@@ -204,10 +204,7 @@ impl DyoSnap {
     pub(super) fn choose_tool(&mut self, tool: Tool) {
         self.tool = tool;
         if let Some(e) = &mut self.ed {
-            e.commit_text();
-            if tool != Tool::Crop {
-                e.crop = None;
-            }
+            e.switch_tool(tool);
         }
     }
 
@@ -287,7 +284,7 @@ impl DyoSnap {
             ];
             for (k, t) in keys {
                 if ctx.input(|i| i.key_pressed(k) && i.modifiers.is_none()) {
-                    self.tool = t;
+                    self.choose_tool(t);
                 }
             }
         }
