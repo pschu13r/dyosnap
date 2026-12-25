@@ -8,7 +8,10 @@ use std::process::Command;
 use zbus::zvariant::OwnedValue;
 
 /// Extension ids: Fedora, Arch and upstream, and Ubuntu.
-const UUIDS: [&str; 2] = ["appindicatorsupport@rgcjonas.gmail.com", "ubuntu-appindicators@ubuntu.com"];
+const UUIDS: [&str; 2] = [
+    "appindicatorsupport@rgcjonas.gmail.com",
+    "ubuntu-appindicators@ubuntu.com",
+];
 const SCHEMA: &str = "org.gnome.shell";
 const KEY: &str = "enabled-extensions";
 
@@ -92,16 +95,29 @@ fn data_dirs() -> Vec<PathBuf> {
 }
 
 fn installed(uuid: &str) -> bool {
-    data_dirs().iter().any(|d| d.join("gnome-shell/extensions").join(uuid).is_dir())
+    data_dirs()
+        .iter()
+        .any(|d| d.join("gnome-shell/extensions").join(uuid).is_dir())
 }
 
-const SHELL_EXT: (&str, &str, &str) =
-    ("org.gnome.Shell.Extensions", "/org/gnome/Shell/Extensions", "org.gnome.Shell.Extensions");
+const SHELL_EXT: (&str, &str, &str) = (
+    "org.gnome.Shell.Extensions",
+    "/org/gnome/Shell/Extensions",
+    "org.gnome.Shell.Extensions",
+);
 
 fn info_of(uuid: &str) -> zbus::Result<Info> {
     pollster::block_on(async {
         let c = zbus::Connection::session().await?;
-        let reply = c.call_method(Some(SHELL_EXT.0), SHELL_EXT.1, Some(SHELL_EXT.2), "GetExtensionInfo", &(uuid,)).await?;
+        let reply = c
+            .call_method(
+                Some(SHELL_EXT.0),
+                SHELL_EXT.1,
+                Some(SHELL_EXT.2),
+                "GetExtensionInfo",
+                &(uuid,),
+            )
+            .await?;
         let info: HashMap<String, OwnedValue> = reply.body().deserialize()?;
         let state = info.get("state").and_then(|v| f64::try_from(v).ok());
         let enabled = info.get("enabled").and_then(|v| bool::try_from(v).ok());
@@ -127,12 +143,18 @@ pub fn detect() -> Option<Case> {
     }
     let case = decide(&found);
     match &case {
-        Some(Case::Off(u)) => log::info!(target: "dyosnap", "tray: GNOME extension {u} is installed but off"),
+        Some(Case::Off(u)) => {
+            log::info!(target: "dyosnap", "tray: GNOME extension {u} is installed but off")
+        }
         Some(Case::LoginNeeded(u)) => {
             log::info!(target: "dyosnap", "tray: GNOME extension {u} is installed but loads only after a new login")
         }
-        Some(Case::Broken) => log::info!(target: "dyosnap", "tray: GNOME extension is installed but broken"),
-        Some(Case::Missing) => log::info!(target: "dyosnap", "tray: GNOME extension is not installed"),
+        Some(Case::Broken) => {
+            log::info!(target: "dyosnap", "tray: GNOME extension is installed but broken")
+        }
+        Some(Case::Missing) => {
+            log::info!(target: "dyosnap", "tray: GNOME extension is not installed")
+        }
         _ => log::info!(target: "dyosnap", "tray: GNOME extension looks fine, no tray host anyway"),
     }
     case
@@ -142,22 +164,46 @@ pub fn detect() -> Option<Case> {
 pub fn enable(uuid: &str) -> Result<(), String> {
     let ok: bool = pollster::block_on(async {
         let c = zbus::Connection::session().await?;
-        let reply = c.call_method(Some(SHELL_EXT.0), SHELL_EXT.1, Some(SHELL_EXT.2), "EnableExtension", &(uuid,)).await?;
+        let reply = c
+            .call_method(
+                Some(SHELL_EXT.0),
+                SHELL_EXT.1,
+                Some(SHELL_EXT.2),
+                "EnableExtension",
+                &(uuid,),
+            )
+            .await?;
         reply.body().deserialize::<bool>()
     })
     .map_err(|e| e.to_string())?;
-    if ok { Ok(()) } else { Err("GNOME could not turn it on.".into()) }
+    if ok {
+        Ok(())
+    } else {
+        Err("GNOME could not turn it on.".into())
+    }
 }
 
 /// Adds the extension to the list GNOME loads at login. Keeps every other entry.
 pub fn enable_at_login(uuid: &str) -> Result<(), String> {
-    let get = Command::new("gsettings").args(["get", SCHEMA, KEY]).output().map_err(|e| e.to_string())?;
+    let get = Command::new("gsettings")
+        .args(["get", SCHEMA, KEY])
+        .output()
+        .map_err(|e| e.to_string())?;
     if !get.status.success() {
         return Err("Could not read the list of extensions.".into());
     }
-    let Some(new) = append_uuid(&String::from_utf8_lossy(&get.stdout), uuid) else { return Ok(()) };
-    let set = Command::new("gsettings").args(["set", SCHEMA, KEY, &new]).status().map_err(|e| e.to_string())?;
-    if set.success() { Ok(()) } else { Err("Could not change the list of extensions.".into()) }
+    let Some(new) = append_uuid(&String::from_utf8_lossy(&get.stdout), uuid) else {
+        return Ok(());
+    };
+    let set = Command::new("gsettings")
+        .args(["set", SCHEMA, KEY, &new])
+        .status()
+        .map_err(|e| e.to_string())?;
+    if set.success() {
+        Ok(())
+    } else {
+        Err("Could not change the list of extensions.".into())
+    }
 }
 
 /// Asks GNOME to log out. GNOME asks the person to confirm.
@@ -182,11 +228,19 @@ pub fn logout() -> Result<(), String> {
 fn append_uuid(list: &str, uuid: &str) -> Option<String> {
     let t = list.trim();
     let t = t.strip_prefix("@as").unwrap_or(t).trim();
-    let inner = t.strip_prefix('[').and_then(|t| t.strip_suffix(']')).unwrap_or("").trim();
+    let inner = t
+        .strip_prefix('[')
+        .and_then(|t| t.strip_suffix(']'))
+        .unwrap_or("")
+        .trim();
     if inner.contains(&format!("'{uuid}'")) || inner.contains(&format!("\"{uuid}\"")) {
         return None;
     }
-    Some(if inner.is_empty() { format!("['{uuid}']") } else { format!("[{inner}, '{uuid}']") })
+    Some(if inner.is_empty() {
+        format!("['{uuid}']")
+    } else {
+        format!("[{inner}, '{uuid}']")
+    })
 }
 
 /// The command that installs the extension, from the text of /etc/os-release.
@@ -194,7 +248,10 @@ fn append_uuid(list: &str, uuid: &str) -> Option<String> {
 fn install_command(os_release: &str) -> Option<&'static str> {
     let mut ids = Vec::new();
     for line in os_release.lines() {
-        if let Some(v) = line.strip_prefix("ID=").or_else(|| line.strip_prefix("ID_LIKE=")) {
+        if let Some(v) = line
+            .strip_prefix("ID=")
+            .or_else(|| line.strip_prefix("ID_LIKE="))
+        {
             ids.extend(v.trim_matches('"').split_whitespace().map(str::to_string));
         }
     }
@@ -218,7 +275,10 @@ mod tests {
 
     #[test]
     fn appends_to_list() {
-        assert_eq!(append_uuid("['a@b', 'c@d']\n", "x@y").unwrap(), "['a@b', 'c@d', 'x@y']");
+        assert_eq!(
+            append_uuid("['a@b', 'c@d']\n", "x@y").unwrap(),
+            "['a@b', 'c@d', 'x@y']"
+        );
         assert_eq!(append_uuid("['a@b']", "x@y").unwrap(), "['a@b', 'x@y']");
     }
 
@@ -245,18 +305,41 @@ mod tests {
     #[test]
     fn decides_case() {
         let u = UUIDS;
-        assert_eq!(decide(&[(Info::Off, true), (Info::Unknown, false)]), Some(Case::Off(u[0].into())));
-        assert_eq!(decide(&[(Info::Unknown, false), (Info::Off, true)]), Some(Case::Off(u[1].into())));
-        assert_eq!(decide(&[(Info::Unknown, true), (Info::Unknown, false)]), Some(Case::LoginNeeded(u[0].into())));
-        assert_eq!(decide(&[(Info::Broken, true), (Info::Unknown, false)]), Some(Case::Broken));
-        assert_eq!(decide(&[(Info::Unknown, false), (Info::Unknown, false)]), Some(Case::Missing));
+        assert_eq!(
+            decide(&[(Info::Off, true), (Info::Unknown, false)]),
+            Some(Case::Off(u[0].into()))
+        );
+        assert_eq!(
+            decide(&[(Info::Unknown, false), (Info::Off, true)]),
+            Some(Case::Off(u[1].into()))
+        );
+        assert_eq!(
+            decide(&[(Info::Unknown, true), (Info::Unknown, false)]),
+            Some(Case::LoginNeeded(u[0].into()))
+        );
+        assert_eq!(
+            decide(&[(Info::Broken, true), (Info::Unknown, false)]),
+            Some(Case::Broken)
+        );
+        assert_eq!(
+            decide(&[(Info::Unknown, false), (Info::Unknown, false)]),
+            Some(Case::Missing)
+        );
         assert_eq!(decide(&[(Info::Other, true), (Info::Unknown, false)]), None);
     }
 
     #[test]
     fn picks_install_command() {
-        assert!(install_command("NAME=Fedora\nID=fedora\n").unwrap().contains("dnf"));
-        assert!(install_command("ID=pop\nID_LIKE=\"ubuntu debian\"\n").unwrap().contains("apt"));
+        assert!(
+            install_command("NAME=Fedora\nID=fedora\n")
+                .unwrap()
+                .contains("dnf")
+        );
+        assert!(
+            install_command("ID=pop\nID_LIKE=\"ubuntu debian\"\n")
+                .unwrap()
+                .contains("apt")
+        );
         assert_eq!(install_command("ID=arch\n"), None);
     }
 }

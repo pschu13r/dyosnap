@@ -52,13 +52,21 @@ fn portal_screenshot(interactive: bool) -> Option<PathBuf> {
     super::portal::register();
     ensure_pictures_dir();
     let res = pollster::block_on(async {
-        Screenshot::request().interactive(interactive).modal(false).send().await?.response()
+        Screenshot::request()
+            .interactive(interactive)
+            .modal(false)
+            .send()
+            .await?
+            .response()
     });
     match res {
         Ok(r) => file_uri_to_path(r.uri().as_str()),
         Err(e) => {
             // Cancelled is normal; anything else goes to the log.
-            if !matches!(e, ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)) {
+            if !matches!(
+                e,
+                ashpd::Error::Response(ashpd::desktop::ResponseError::Cancelled)
+            ) {
                 log::warn!(target: "dyosnap", "screenshot portal: {e}");
             }
             None
@@ -70,7 +78,10 @@ fn portal_screenshot(interactive: bool) -> Option<PathBuf> {
 /// that folder is missing (minimal installs, or deleted). Make it first; DyoSnap moves
 /// the picture out again, so the folder stays empty.
 fn ensure_pictures_dir() {
-    let Some(dir) = dirs::picture_dir().or_else(|| dirs::home_dir().map(|h| h.join("Pictures"))) else { return };
+    let Some(dir) = dirs::picture_dir().or_else(|| dirs::home_dir().map(|h| h.join("Pictures")))
+    else {
+        return;
+    };
     if !dir.exists() && std::fs::create_dir_all(&dir).is_ok() {
         log::info!(target: "dyosnap", "made the missing Pictures folder {} for the screenshot portal", dir.display());
     }
@@ -95,7 +106,8 @@ fn file_uri_to_path(uri: &str) -> Option<PathBuf> {
     let b = rest.as_bytes();
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len()
+        if b[i] == b'%'
+            && i + 2 < b.len()
             && let Ok(v) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).ok()?, 16)
         {
             out.push(v);
@@ -123,9 +135,13 @@ pub fn screenshot_allowed() -> bool {
                 &("screenshot", "screenshot"),
             )
             .await?;
-        let (perms, _data): (std::collections::HashMap<String, Vec<String>>, zbus::zvariant::OwnedValue) =
-            reply.body().deserialize()?;
-        Ok(perms.get(super::APP_ID).is_some_and(|v| v.iter().any(|p| p == "yes")))
+        let (perms, _data): (
+            std::collections::HashMap<String, Vec<String>>,
+            zbus::zvariant::OwnedValue,
+        ) = reply.body().deserialize()?;
+        Ok(perms
+            .get(super::APP_ID)
+            .is_some_and(|v| v.iter().any(|p| p == "yes")))
     });
     r.unwrap_or(false)
 }
@@ -146,8 +162,14 @@ pub fn ask_screenshot_permission() -> bool {
 mod tests {
     #[test]
     fn decodes_file_uris() {
-        assert_eq!(super::file_uri_to_path("file:///home/a/Bild%201.png").unwrap(), std::path::Path::new("/home/a/Bild 1.png"));
-        assert_eq!(super::file_uri_to_path("file:///tmp/x%").unwrap(), std::path::Path::new("/tmp/x%"));
+        assert_eq!(
+            super::file_uri_to_path("file:///home/a/Bild%201.png").unwrap(),
+            std::path::Path::new("/home/a/Bild 1.png")
+        );
+        assert_eq!(
+            super::file_uri_to_path("file:///tmp/x%").unwrap(),
+            std::path::Path::new("/tmp/x%")
+        );
         assert!(super::file_uri_to_path("https://x").is_none());
     }
 }

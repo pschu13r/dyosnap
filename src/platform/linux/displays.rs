@@ -37,13 +37,16 @@ delegate_registry!(State);
 /// All screens, the one at the top-left corner of the desktop first.
 pub fn displays() -> Vec<Display> {
     let mut list: Vec<Display> = outputs().into_iter().map(|o| o.display).collect();
-    list.sort_by(|a, b| (a.bounds.min.x + a.bounds.min.y).total_cmp(&(b.bounds.min.x + b.bounds.min.y)));
+    list.sort_by(|a, b| {
+        (a.bounds.min.x + a.bounds.min.y).total_cmp(&(b.bounds.min.x + b.bounds.min.y))
+    });
     // While screens are shared, they come first: screen N is input N to the recorder, and
     // `capture_all_screens` has a picture of each.
     let shared = super::recording::shared_rects();
     if !shared.is_empty() {
         let is_shared = |d: &Display| shared.iter().any(|r| r.expand(1.0).contains_rect(d.bounds));
-        let (mut first, rest): (Vec<Display>, Vec<Display>) = list.into_iter().partition(|d| is_shared(d));
+        let (mut first, rest): (Vec<Display>, Vec<Display>) =
+            list.into_iter().partition(|d| is_shared(d));
         first.extend(rest);
         list = first;
     }
@@ -52,12 +55,18 @@ pub fn displays() -> Vec<Display> {
 
 /// The name of the screen at `pos` ("DP-1"), as the compositor calls it.
 pub fn output_name_at(pos: Pos2) -> Option<String> {
-    outputs().into_iter().find(|o| o.display.bounds.min == pos).and_then(|o| o.name)
+    outputs()
+        .into_iter()
+        .find(|o| o.display.bounds.min == pos)
+        .and_then(|o| o.name)
 }
 
 /// Where the screen named `name` is on the desktop, in points.
 pub fn output_bounds(name: &str) -> Option<Rect> {
-    outputs().into_iter().find(|o| o.name.as_deref() == Some(name)).map(|o| o.display.bounds)
+    outputs()
+        .into_iter()
+        .find(|o| o.name.as_deref() == Some(name))
+        .map(|o| o.display.bounds)
 }
 
 /// What screens are connected and how they are placed, as one line: each screen's name, maker,
@@ -101,10 +110,17 @@ struct Output {
 
 /// The screens, in the compositor's order.
 fn outputs() -> Vec<Output> {
-    let Ok(conn) = Connection::connect_to_env() else { return Vec::new() };
-    let Ok((globals, mut queue)) = registry_queue_init::<State>(&conn) else { return Vec::new() };
+    let Ok(conn) = Connection::connect_to_env() else {
+        return Vec::new();
+    };
+    let Ok((globals, mut queue)) = registry_queue_init::<State>(&conn) else {
+        return Vec::new();
+    };
     let qh = queue.handle();
-    let mut st = State { registry: RegistryState::new(&globals), outputs: OutputState::new(&globals, &qh) };
+    let mut st = State {
+        registry: RegistryState::new(&globals),
+        outputs: OutputState::new(&globals, &qh),
+    };
     // Two round trips: the outputs, then their details (xdg-output).
     for _ in 0..2 {
         if queue.roundtrip(&mut st).is_err() {
@@ -117,10 +133,12 @@ fn outputs() -> Vec<Output> {
         .map(|info| {
             let (x, y) = info.logical_position.unwrap_or(info.location);
             let mode = info.modes.iter().find(|m| m.current).map(|m| m.dimensions);
-            let (lw, lh) = info.logical_size.or_else(|| {
-                mode.map(|(w, h)| (w / info.scale_factor.max(1), h / info.scale_factor.max(1)))
-            })
-            .unwrap_or((0, 0));
+            let (lw, lh) = info
+                .logical_size
+                .or_else(|| {
+                    mode.map(|(w, h)| (w / info.scale_factor.max(1), h / info.scale_factor.max(1)))
+                })
+                .unwrap_or((0, 0));
             let scale = match mode {
                 Some((pw, _)) if lw > 0 => pw as f32 / lw as f32,
                 _ => info.scale_factor.max(1) as f32,
@@ -129,7 +147,12 @@ fn outputs() -> Vec<Output> {
                 bounds: Rect::from_min_size(pos2(x as f32, y as f32), vec2(lw as f32, lh as f32)),
                 scale,
             };
-            Output { display: d, name: info.name.clone(), make: info.make.clone(), model: info.model.clone() }
+            Output {
+                display: d,
+                name: info.name.clone(),
+                make: info.make.clone(),
+                model: info.model.clone(),
+            }
         })
         .filter(|o| o.display.bounds.width() > 0.0)
         .collect()

@@ -92,8 +92,15 @@ impl RecFrame {
             })
             .ok()?;
         // Setting up takes a few round trips to the compositor.
-        if ready_rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false) {
-            Some(RecFrame { tx, actions, thread: Some(thread) })
+        if ready_rx
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap_or(false)
+        {
+            Some(RecFrame {
+                tx,
+                actions,
+                thread: Some(thread),
+            })
         } else {
             let _ = tx.send(Cmd::Hide);
             None
@@ -125,9 +132,15 @@ impl Drop for RecFrame {
 pub fn frame_supported() -> bool {
     static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *SUPPORTED.get_or_init(|| {
-        let Ok(conn) = Connection::connect_to_env() else { return false };
-        let Ok((globals, _queue)) = registry_queue_init::<State>(&conn) else { return false };
-        globals.contents().with_list(|list| list.iter().any(|g| g.interface == "zwlr_layer_shell_v1"))
+        let Ok(conn) = Connection::connect_to_env() else {
+            return false;
+        };
+        let Ok((globals, _queue)) = registry_queue_init::<State>(&conn) else {
+            return false;
+        };
+        globals
+            .contents()
+            .with_list(|list| list.iter().any(|g| g.interface == "zwlr_layer_shell_v1"))
     })
 }
 
@@ -138,8 +151,14 @@ fn bars(area: Rect, screen: Rect) -> Vec<Rect> {
     [
         Rect::from_min_size(o.min, vec2(o.width(), THICK)),
         Rect::from_min_size(pos2(o.min.x, o.max.y - THICK), vec2(o.width(), THICK)),
-        Rect::from_min_size(pos2(o.min.x, o.min.y + THICK), vec2(THICK, o.height() - 2.0 * THICK)),
-        Rect::from_min_size(pos2(o.max.x - THICK, o.min.y + THICK), vec2(THICK, o.height() - 2.0 * THICK)),
+        Rect::from_min_size(
+            pos2(o.min.x, o.min.y + THICK),
+            vec2(THICK, o.height() - 2.0 * THICK),
+        ),
+        Rect::from_min_size(
+            pos2(o.max.x - THICK, o.min.y + THICK),
+            vec2(THICK, o.height() - 2.0 * THICK),
+        ),
     ]
     .into_iter()
     .map(|b| b.intersect(screen))
@@ -179,7 +198,9 @@ enum Part {
 /// The part of a bar `w` points wide at `p` (in the bar's own points).
 fn part_at(collapsed: bool, w: f32, can_pause: bool, p: Pos2) -> Option<Part> {
     if collapsed {
-        return Rect::from_min_size(Pos2::ZERO, recbar::PILL).contains(p).then_some(Part::Pill);
+        return Rect::from_min_size(Pos2::ZERO, recbar::PILL)
+            .contains(p)
+            .then_some(Part::Pill);
     }
     let list = buttons(w, can_pause);
     if let Some((_, a)) = list.iter().find(|(r, _)| r.contains(p)) {
@@ -262,7 +283,9 @@ impl State {
             return;
         }
         let (w, h) = (s.size.0 as i32, s.size.1 as i32);
-        let Ok((buffer, canvas)) = pool.create_buffer(w, h, w * 4, wl_shm::Format::Argb8888) else { return };
+        let Ok((buffer, canvas)) = pool.create_buffer(w, h, w * 4, wl_shm::Format::Argb8888) else {
+            return;
+        };
         for px in canvas.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&color.to_le_bytes());
         }
@@ -283,11 +306,23 @@ impl State {
             return;
         }
         let sc = bar.scale.max(1);
-        let (w, h) = (bar.surface.size.0 as i32 * sc, bar.surface.size.1 as i32 * sc);
-        let Some(pm) = paint_bar(&font, bar, paused) else { return };
-        let Ok((buffer, canvas)) = pool.create_buffer(w, h, w * 4, wl_shm::Format::Argb8888) else { return };
+        let (w, h) = (
+            bar.surface.size.0 as i32 * sc,
+            bar.surface.size.1 as i32 * sc,
+        );
+        let Some(pm) = paint_bar(&font, bar, paused) else {
+            return;
+        };
+        let Ok((buffer, canvas)) = pool.create_buffer(w, h, w * 4, wl_shm::Format::Argb8888) else {
+            return;
+        };
         // tiny-skia: premultiplied RGBA. wl_shm ARGB8888 (little endian): B, G, R, A.
-        for (dst, src) in canvas.as_chunks_mut::<4>().0.iter_mut().zip(pm.data().as_chunks::<4>().0) {
+        for (dst, src) in canvas
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(pm.data().as_chunks::<4>().0)
+        {
             dst.copy_from_slice(&[src[2], src[1], src[0], src[3]]);
         }
         let surface = bar.surface.layer.wl_surface();
@@ -303,8 +338,13 @@ impl State {
     fn relayout(&mut self, qh: &QueueHandle<Self>) {
         let Some(bar) = &mut self.bar else { return };
         let local = bar.rect.min - bar.screen.min;
-        let size = (bar.rect.width().round() as u32, bar.rect.height().round() as u32);
-        bar.surface.layer.set_margin(local.y.round() as i32, 0, 0, local.x.round() as i32);
+        let size = (
+            bar.rect.width().round() as u32,
+            bar.rect.height().round() as u32,
+        );
+        bar.surface
+            .layer
+            .set_margin(local.y.round() as i32, 0, 0, local.x.round() as i32);
         bar.surface.layer.set_size(size.0, size.1);
         bar.surface.size = size;
         bar.waiting_frame = true;
@@ -331,7 +371,9 @@ impl State {
         }
         bar.shape = Some(shape);
         if let Some(m) = &self.cursor_shapes {
-            let dev = self.cursor_device.get_or_insert_with(|| m.get_shape_device(pointer, qh));
+            let dev = self
+                .cursor_device
+                .get_or_insert_with(|| m.get_shape_device(pointer, qh));
             dev.set_shape(bar.serial, shape);
         }
     }
@@ -352,7 +394,10 @@ fn paint_bar(font: &FontRef<'static>, bar: &Bar, paused: bool) -> Option<tiny_sk
     let mut pm = Pixmap::new((w * sc) as u32, (h * sc) as u32)?;
     let t = Transform::from_scale(sc, sc);
     let fill = |pm: &mut Pixmap, r: Rect, radius: f32, rgb: (u8, u8, u8)| {
-        let mut p = Paint { anti_alias: true, ..Default::default() };
+        let mut p = Paint {
+            anti_alias: true,
+            ..Default::default()
+        };
         p.set_color_rgba8(rgb.0, rgb.1, rgb.2, 255);
         if let Some(path) = rounded(r, radius) {
             pm.fill_path(&path, &p, FillRule::Winding, t, None);
@@ -361,12 +406,24 @@ fn paint_bar(font: &FontRef<'static>, bar: &Bar, paused: bool) -> Option<tiny_sk
     pm.fill(Color::from_rgba8(236, 236, 238, 255));
     // Dot and timer.
     let (dr, dg, db) = if paused { (255, 170, 0) } else { (226, 38, 38) };
-    let mut p = Paint { anti_alias: true, ..Default::default() };
+    let mut p = Paint {
+        anti_alias: true,
+        ..Default::default()
+    };
     p.set_color_rgba8(dr, dg, db, 255);
     if let Some(c) = PathBuilder::from_circle(8.0 + 6.0, h / 2.0, 5.0) {
         pm.fill_path(&c, &p, FillRule::Winding, t, None);
     }
-    text(&mut pm, font, &bar.elapsed, (8.0 + 12.0 + 6.0) * sc, h / 2.0 * sc, 13.0 * sc, (30, 30, 30), false);
+    text(
+        &mut pm,
+        font,
+        &bar.elapsed,
+        (8.0 + 12.0 + 6.0) * sc,
+        h / 2.0 * sc,
+        13.0 * sc,
+        (30, 30, 30),
+        false,
+    );
     if bar.collapsed {
         return Some(pm);
     }
@@ -374,27 +431,81 @@ fn paint_bar(font: &FontRef<'static>, bar: &Bar, paused: bool) -> Option<tiny_sk
     let list = buttons(w, bar.can_pause);
     let first = list.iter().map(|(r, _)| r.min.x).fold(w, f32::min);
     let cr = recbar::collapse_button(first);
-    fill(&mut pm, cr, 4.0, if bar.hover == Some(Part::Collapse) { (200, 200, 200) } else { (214, 214, 214) });
+    fill(
+        &mut pm,
+        cr,
+        4.0,
+        if bar.hover == Some(Part::Collapse) {
+            (200, 200, 200)
+        } else {
+            (214, 214, 214)
+        },
+    );
     let mut ip = Paint::default();
     ip.set_color_rgba8(40, 40, 40, 255);
-    if let Some(m) = tiny_skia::Rect::from_xywh(cr.center().x - 5.0, cr.center().y - 1.0, 10.0, 2.0) {
+    if let Some(m) = tiny_skia::Rect::from_xywh(cr.center().x - 5.0, cr.center().y - 1.0, 10.0, 2.0)
+    {
         pm.fill_rect(m, &ip, t, None);
     }
     for (r, a) in list {
         let hover = bar.hover == Some(Part::Button(a));
         match a {
             BarAction::Stop => {
-                fill(&mut pm, r, 4.0, if hover { (240, 58, 58) } else { (226, 38, 38) });
-                text(&mut pm, font, "Stop", r.center().x * sc, r.center().y * sc, 13.0 * sc, (255, 255, 255), true);
+                fill(
+                    &mut pm,
+                    r,
+                    4.0,
+                    if hover { (240, 58, 58) } else { (226, 38, 38) },
+                );
+                text(
+                    &mut pm,
+                    font,
+                    "Stop",
+                    r.center().x * sc,
+                    r.center().y * sc,
+                    13.0 * sc,
+                    (255, 255, 255),
+                    true,
+                );
             }
             BarAction::Cancel => {
-                fill(&mut pm, r, 4.0, if hover { (200, 200, 200) } else { (214, 214, 214) });
-                text(&mut pm, font, "Cancel", r.center().x * sc, r.center().y * sc, 13.0 * sc, (40, 40, 40), true);
+                fill(
+                    &mut pm,
+                    r,
+                    4.0,
+                    if hover {
+                        (200, 200, 200)
+                    } else {
+                        (214, 214, 214)
+                    },
+                );
+                text(
+                    &mut pm,
+                    font,
+                    "Cancel",
+                    r.center().x * sc,
+                    r.center().y * sc,
+                    13.0 * sc,
+                    (40, 40, 40),
+                    true,
+                );
             }
             BarAction::Pause => {
-                fill(&mut pm, r, 4.0, if hover { (200, 200, 200) } else { (214, 214, 214) });
+                fill(
+                    &mut pm,
+                    r,
+                    4.0,
+                    if hover {
+                        (200, 200, 200)
+                    } else {
+                        (214, 214, 214)
+                    },
+                );
                 let c = r.center();
-                let mut ip = Paint { anti_alias: true, ..Default::default() };
+                let mut ip = Paint {
+                    anti_alias: true,
+                    ..Default::default()
+                };
                 ip.set_color_rgba8(40, 40, 40, 255);
                 let mut pb = PathBuilder::new();
                 if paused {
@@ -439,7 +550,16 @@ fn rounded(r: Rect, radius: f32) -> Option<tiny_skia::Path> {
 
 /// Draws `s` in pixels: starting at `x` (or centered on it), centered on `cy`.
 #[allow(clippy::too_many_arguments)]
-fn text(pm: &mut tiny_skia::Pixmap, font: &FontRef<'static>, s: &str, x: f32, cy: f32, size: f32, rgb: (u8, u8, u8), center: bool) {
+fn text(
+    pm: &mut tiny_skia::Pixmap,
+    font: &FontRef<'static>,
+    s: &str,
+    x: f32,
+    cy: f32,
+    size: f32,
+    rgb: (u8, u8, u8),
+    center: bool,
+) {
     let sf = font.as_scaled(size);
     let mut width = 0.0;
     let mut prev = None;
@@ -494,9 +614,11 @@ fn run(
     let (globals, mut queue) = registry_queue_init::<State>(&conn).map_err(|e| e.to_string())?;
     let qh = queue.handle();
     let compositor = CompositorState::bind(&globals, &qh).map_err(|e| e.to_string())?;
-    let layer_shell = LayerShell::bind(&globals, &qh).map_err(|_| "the desktop has no layer shell".to_string())?;
+    let layer_shell = LayerShell::bind(&globals, &qh)
+        .map_err(|_| "the desktop has no layer shell".to_string())?;
     let shm = Shm::bind(&globals, &qh).map_err(|e| e.to_string())?;
-    let font = FontRef::try_from_slice(epaint_default_fonts::UBUNTU_LIGHT).map_err(|e| e.to_string())?;
+    let font =
+        FontRef::try_from_slice(epaint_default_fonts::UBUNTU_LIGHT).map_err(|e| e.to_string())?;
     let mut st = State {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
@@ -527,7 +649,11 @@ fn run(
             let info = st.outputs.info(&o)?;
             let (x, y) = info.logical_position.unwrap_or(info.location);
             let (w, h) = info.logical_size?;
-            Some((o, Rect::from_min_size(pos2(x as f32, y as f32), vec2(w as f32, h as f32)), info.scale_factor))
+            Some((
+                o,
+                Rect::from_min_size(pos2(x as f32, y as f32), vec2(w as f32, h as f32)),
+                info.scale_factor,
+            ))
         })
         .collect();
     let (output, screen, scale) = screens
@@ -538,7 +664,10 @@ fn run(
 
     // A layer surface at `r` (global points) on that screen.
     let place = |r: Rect, input: bool| -> Surface {
-        let (w, h) = (r.width().round().max(1.0) as u32, r.height().round().max(1.0) as u32);
+        let (w, h) = (
+            r.width().round().max(1.0) as u32,
+            r.height().round().max(1.0) as u32,
+        );
         let surface = compositor.create_surface(&qh);
         if !input {
             // Clicks go through, to whatever is below.
@@ -546,7 +675,13 @@ fn run(
                 surface.set_input_region(Some(region.wl_region()));
             }
         }
-        let layer = layer_shell.create_layer_surface(&qh, surface, Layer::Overlay, Some("dyosnap-frame"), Some(output));
+        let layer = layer_shell.create_layer_surface(
+            &qh,
+            surface,
+            Layer::Overlay,
+            Some("dyosnap-frame"),
+            Some(output),
+        );
         layer.set_anchor(Anchor::TOP | Anchor::LEFT);
         // Place it from the screen's corner, not moved aside by panels.
         layer.set_exclusive_zone(-1);
@@ -555,7 +690,12 @@ fn run(
         layer.set_size(w, h);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.commit();
-        Surface { layer, size: (w, h), configured: false, buffer: None }
+        Surface {
+            layer,
+            size: (w, h),
+            configured: false,
+            buffer: None,
+        }
     };
 
     let mut bytes = 0;
@@ -584,7 +724,8 @@ fn run(
         last_move: Instant::now(),
     });
     // A full-screen recording would show the bar: it collapses after a few seconds.
-    st.auto_collapse = recbar::is_full_screen(area, *screen).then(|| Instant::now() + Duration::from_secs(recbar::AUTO_COLLAPSE_SECS));
+    st.auto_collapse = recbar::is_full_screen(area, *screen)
+        .then(|| Instant::now() + Duration::from_secs(recbar::AUTO_COLLAPSE_SECS));
     // Room for two buffers per surface: one shown, one being drawn.
     st.pool = Some(SlotPool::new(bytes * 2, &st.shm).map_err(|e| e.to_string())?);
     queue.roundtrip(&mut st).map_err(|e| e.to_string())?;
@@ -616,7 +757,9 @@ fn run(
             return Ok(());
         }
         // While the pointer is on the bar, wait: it collapses once the pointer leaves.
-        if st.auto_collapse.is_some_and(|t| Instant::now() >= t) && !st.bar.as_ref().is_some_and(|b| b.inside) {
+        if st.auto_collapse.is_some_and(|t| Instant::now() >= t)
+            && !st.bar.as_ref().is_some_and(|b| b.inside)
+        {
             st.auto_collapse = None;
             if st.bar.as_ref().is_some_and(|b| !b.collapsed) {
                 st.set_collapsed(true, &qh);
@@ -625,7 +768,11 @@ fn run(
         queue.dispatch_pending(&mut st).map_err(|e| e.to_string())?;
         conn.flush().map_err(|e| e.to_string())?;
         if let Some(guard) = queue.prepare_read() {
-            let mut fd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            let mut fd = libc::pollfd {
+                fd: guard.connection_fd().as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
             // SAFETY: one valid pollfd; the fd stays open while the guard lives.
             let n = unsafe { libc::poll(&mut fd, 1, 100) };
             if n > 0 {
@@ -641,7 +788,14 @@ impl LayerShellHandler for State {
         self.closed = true;
     }
 
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface, c: LayerSurfaceConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        layer: &LayerSurface,
+        c: LayerSurfaceConfigure,
+        _: u32,
+    ) {
         if let Some(i) = self.frame.iter().position(|s| &s.layer == layer) {
             let s = &mut self.frame[i];
             if c.new_size.0 > 0 && c.new_size.1 > 0 {
@@ -660,15 +814,29 @@ impl LayerShellHandler for State {
 }
 
 impl PointerHandler for State {
-    fn pointer_frame(&mut self, _: &Connection, qh: &QueueHandle<Self>, pointer: &wl_pointer::WlPointer, events: &[PointerEvent]) {
-        let Some(bar_surface) = self.bar.as_ref().map(|b| b.surface.layer.wl_surface().clone()) else { return };
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        pointer: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
+        let Some(bar_surface) = self
+            .bar
+            .as_ref()
+            .map(|b| b.surface.layer.wl_surface().clone())
+        else {
+            return;
+        };
         let mut redraw = false;
         for ev in events.iter().filter(|e| e.surface == bar_surface) {
             let p = pos2(ev.position.0 as f32, ev.position.1 as f32);
             let Some(bar) = self.bar.as_mut() else { return };
-            let (w, can_pause, collapsed) = (bar.surface.size.0 as f32, bar.can_pause, bar.collapsed);
+            let (w, can_pause, collapsed) =
+                (bar.surface.size.0 as f32, bar.can_pause, bar.collapsed);
             let part = part_at(collapsed, w, can_pause, p);
-            let hover = |part: Option<Part>| part.filter(|p| matches!(p, Part::Button(_) | Part::Collapse));
+            let hover =
+                |part: Option<Part>| part.filter(|p| matches!(p, Part::Button(_) | Part::Collapse));
             let (mut move_by, mut toggle, mut action) = (None, false, None);
             let was_hover = bar.hover;
             match ev.kind {
@@ -691,16 +859,29 @@ impl PointerHandler for State {
                         }
                         // The surface moves under the pointer: each step is the way from
                         // the press point, once the last move is on screen.
-                        if press.dragging && (!bar.waiting_frame || bar.last_move.elapsed() > Duration::from_millis(100)) {
+                        if press.dragging
+                            && (!bar.waiting_frame
+                                || bar.last_move.elapsed() > Duration::from_millis(100))
+                        {
                             move_by = Some(p - press.at);
                         }
                     }
                 }
                 // Left button.
-                PointerEventKind::Press { button: 0x110, .. } => bar.press = Some(Press { at: p, part, dragging: false }),
+                PointerEventKind::Press { button: 0x110, .. } => {
+                    bar.press = Some(Press {
+                        at: p,
+                        part,
+                        dragging: false,
+                    })
+                }
                 PointerEventKind::Release { button: 0x110, .. } => {
                     // A click: pressed and let go on the same part, without a drag.
-                    if bar.press.take().is_some_and(|pr| !pr.dragging && pr.part == part) {
+                    if bar
+                        .press
+                        .take()
+                        .is_some_and(|pr| !pr.dragging && pr.part == part)
+                    {
                         match part {
                             Some(Part::Button(a)) => action = Some(a),
                             Some(Part::Collapse | Part::Pill) => toggle = true,
@@ -742,12 +923,24 @@ impl SeatHandler for State {
         &mut self.seat
     }
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, capability: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
         if capability == Capability::Pointer && self.pointer.is_none() {
             self.pointer = self.seat.get_pointer(qh, &seat).ok();
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, capability: Capability) {
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
         if capability == Capability::Pointer {
             if let Some(p) = self.pointer.take() {
                 p.release();
@@ -761,16 +954,54 @@ impl SeatHandler for State {
 }
 
 impl CompositorHandler for State {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
-    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: &wl_surface::WlSurface, _: u32) {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
+    fn frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        surface: &wl_surface::WlSurface,
+        _: u32,
+    ) {
         // The last move of the bar is on screen.
-        if let Some(b) = self.bar.as_mut().filter(|b| b.surface.layer.wl_surface() == surface) {
+        if let Some(b) = self
+            .bar
+            .as_mut()
+            .filter(|b| b.surface.layer.wl_surface() == surface)
+        {
             b.waiting_frame = false;
         }
     }
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for State {
@@ -817,7 +1048,10 @@ mod tests {
             assert!(!bar.intersects(area), "{bar:?} covers the area");
         }
         // Top bar: 5 points above the area, as wide as the area plus both side bars.
-        assert_eq!(b[0], Rect::from_min_size(pos2(95.0, 95.0), vec2(410.0, 3.0)));
+        assert_eq!(
+            b[0],
+            Rect::from_min_size(pos2(95.0, 95.0), vec2(410.0, 3.0))
+        );
     }
 
     #[test]
@@ -837,7 +1071,10 @@ mod tests {
         assert_eq!(part_at(false, w, true, pos2(20.0, 20.0)), Some(Part::Grip));
         let (stop, a) = buttons(w, true)[2];
         assert_eq!(a, BarAction::Stop);
-        assert_eq!(part_at(false, w, true, stop.center()), Some(Part::Button(BarAction::Stop)));
+        assert_eq!(
+            part_at(false, w, true, stop.center()),
+            Some(Part::Button(BarAction::Stop))
+        );
         let c = recbar::collapse_button(stop.min.x);
         assert_eq!(part_at(false, w, true, c.center()), Some(Part::Collapse));
         assert!(c.max.x < stop.min.x);
@@ -846,7 +1083,10 @@ mod tests {
             assert!(r.min.x > 0.0 && r.max.x < w);
         }
         // The pill is one part.
-        assert_eq!(part_at(true, recbar::PILL.x, true, pos2(40.0, 14.0)), Some(Part::Pill));
+        assert_eq!(
+            part_at(true, recbar::PILL.x, true, pos2(40.0, 14.0)),
+            Some(Part::Pill)
+        );
         assert_eq!(part_at(true, recbar::PILL.x, true, pos2(90.0, 14.0)), None);
     }
 
@@ -856,11 +1096,27 @@ mod tests {
         // A bar needs a surface only for its size; paint_bar reads nothing else from it.
         let pm = {
             let w = 256.0;
-            let mut pm = tiny_skia::Pixmap::new((w * 2.0) as u32, (recbar::BAR_H * 2.0) as u32).unwrap();
-            text(&mut pm, &font, "01:23", 52.0, 40.0, 26.0, (30, 30, 30), false);
+            let mut pm =
+                tiny_skia::Pixmap::new((w * 2.0) as u32, (recbar::BAR_H * 2.0) as u32).unwrap();
+            text(
+                &mut pm,
+                &font,
+                "01:23",
+                52.0,
+                40.0,
+                26.0,
+                (30, 30, 30),
+                false,
+            );
             pm
         };
         // Some pixels of the text are dark.
-        assert!(pm.data().as_chunks::<4>().0.iter().any(|p| p[3] == 255 && p[0] < 100));
+        assert!(
+            pm.data()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|p| p[3] == 255 && p[0] < 100)
+        );
     }
 }

@@ -21,7 +21,8 @@ static JOB_GEN: AtomicU64 = AtomicU64::new(0);
 
 /// Set by a capture job when it ends, also a cancelled one: its `screencapture` is gone and
 /// the arrow can come back (see `platform::reset_cursor`).
-pub(super) static CURSOR_RESET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(super) static CURSOR_RESET: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// What a capture job sends back.
 pub(super) enum JobOut {
@@ -47,7 +48,10 @@ pub(super) fn decode_screens(files: Vec<PathBuf>) -> Vec<ColorImage> {
         .iter()
         .filter_map(|p| {
             let rgba = image::open(p).ok()?.to_rgba8();
-            Some(ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
+            Some(ColorImage::from_rgba_unmultiplied(
+                [rgba.width() as usize, rgba.height() as usize],
+                rgba.as_raw(),
+            ))
         })
         .collect();
     for p in &files {
@@ -72,19 +76,42 @@ fn sck_each(_indices: &[usize], _each: impl FnMut(usize, Result<ColorImage, Stri
 /// the first screen.
 pub(super) fn capture_scale(at: Option<Pos2>) -> Option<f32> {
     let displays = platform::displays();
-    let i = at.or_else(platform::mouse_position).map_or(0, |m| platform::display_index_at(&displays, m));
+    let i = at
+        .or_else(platform::mouse_position)
+        .map_or(0, |m| platform::display_index_at(&displays, m));
     displays.get(i).map(|d| d.scale.max(1.0))
 }
 
 impl DyoSnap {
-    pub(super) fn start_capture(&mut self, ctx: &egui::Context, kind: CaptureKind, for_record: bool) {
-        let action = if for_record { Action::Record } else { Action::Capture(kind) };
+    pub(super) fn start_capture(
+        &mut self,
+        ctx: &egui::Context,
+        kind: CaptureKind,
+        for_record: bool,
+    ) {
+        let action = if for_record {
+            Action::Record
+        } else {
+            Action::Capture(kind)
+        };
         self.start_capture_ex(ctx, action, kind, for_record, None, true);
     }
 
     /// A screenshot that goes into the extra folder `n` (see `handle_capture`).
-    pub(super) fn start_capture_to(&mut self, ctx: &egui::Context, n: u32, target: Option<PathBuf>) {
-        self.start_capture_ex(ctx, Action::CaptureTo(n), CaptureKind::Area, false, target, true);
+    pub(super) fn start_capture_to(
+        &mut self,
+        ctx: &egui::Context,
+        n: u32,
+        target: Option<PathBuf>,
+    ) {
+        self.start_capture_ex(
+            ctx,
+            Action::CaptureTo(n),
+            CaptureKind::Area,
+            false,
+            target,
+            true,
+        );
     }
 
     /// What the person is choosing right now: a capture that waits for the area or the
@@ -94,7 +121,10 @@ impl DyoSnap {
         if self.recording.is_some() || self.finishing.is_some() {
             return None;
         }
-        self.select.as_ref().map(|s| s.action).or(self.job.as_ref().map(|j| j.action))
+        self.select
+            .as_ref()
+            .map(|s| s.action)
+            .or(self.job.as_ref().map(|j| j.action))
     }
 
     /// Cancels what is being chosen, without a window or a toast. `restart`: a new capture
@@ -113,7 +143,11 @@ impl DyoSnap {
         // Linux: the selection is the main window itself, it closes. macOS: the overlays and
         // the crosshair go away on their own; the next picture waits for them, as it does for
         // windows (see `was_visible`).
-        let open = if cfg!(target_os = "linux") { had_select } else { had_job || had_select };
+        let open = if cfg!(target_os = "linux") {
+            had_select
+        } else {
+            had_job || had_select
+        };
         if open {
             self.visible = true;
             if !restart && cfg!(target_os = "linux") {
@@ -137,7 +171,15 @@ impl DyoSnap {
 
     /// `use_sck`: macOS may take the picture in this process (see `Job::pending`); false after
     /// that failed.
-    pub(super) fn start_capture_ex(&mut self, ctx: &egui::Context, action: Action, kind: CaptureKind, for_record: bool, target: Option<PathBuf>, use_sck: bool) {
+    pub(super) fn start_capture_ex(
+        &mut self,
+        ctx: &egui::Context,
+        action: Action,
+        kind: CaptureKind,
+        for_record: bool,
+        target: Option<PathBuf>,
+        use_sck: bool,
+    ) {
         if self.busy() {
             return;
         }
@@ -175,25 +217,37 @@ impl DyoSnap {
         let lists_windows = false;
         let linux_shot = cfg!(target_os = "linux")
             && !for_record
-            && (matches!(kind, CaptureKind::Area | CaptureKind::Previous | CaptureKind::FullScreen | CaptureKind::Timed(_))
-                || (kind == CaptureKind::Window && lists_windows));
+            && (matches!(
+                kind,
+                CaptureKind::Area
+                    | CaptureKind::Previous
+                    | CaptureKind::FullScreen
+                    | CaptureKind::Timed(_)
+            ) || (kind == CaptureKind::Window && lists_windows));
         // macOS: an area is chosen in the same overlay, so the crosshair and the loupe are
         // the same on both systems and the area is exact to the pixel. Window, full-screen and
         // timed captures, and "Previous" once an area is known, stay with `screencapture`.
         // Every screen is taken, so the overlay works on the one the mouse moves to as well.
         let mac_shot = cfg!(target_os = "macos")
             && !for_record
-            && (kind == CaptureKind::Area || (kind == CaptureKind::Previous && !platform::last_area_known()));
+            && (kind == CaptureKind::Area
+                || (kind == CaptureKind::Previous && !platform::last_area_known()));
         let select_shot = linux_shot || mac_shot;
         let displays = platform::displays();
         // macOS: the picture comes from ScreenCaptureKit, which leaves DyoSnap's own windows out
         // of it: no wait for them to vanish, and the overlay can open while the picture is taken.
-        let sck = cfg!(target_os = "macos") && use_sck && (mac_shot || for_record) && !displays.is_empty();
+        let sck = cfg!(target_os = "macos")
+            && use_sck
+            && (mac_shot || for_record)
+            && !displays.is_empty();
         // ScreenCaptureKit: the screen under the mouse first, as its overlay is the one seen first.
         // `screencapture` writes the pictures in the order of `displays()`.
         let indices: Vec<usize> = if sck {
-            let mouse = platform::mouse_position().map_or(0, |m| platform::display_index_at(&displays, m));
-            std::iter::once(mouse).chain((0..displays.len()).filter(|&i| i != mouse)).collect()
+            let mouse =
+                platform::mouse_position().map_or(0, |m| platform::display_index_at(&displays, m));
+            std::iter::once(mouse)
+                .chain((0..displays.len()).filter(|&i| i != mouse))
+                .collect()
         } else {
             (0..displays.len()).collect()
         };
@@ -201,7 +255,12 @@ impl DyoSnap {
             true => indices
                 .iter()
                 .filter_map(|&i| displays.get(i))
-                .map(|d| SelScreen { bounds: d.bounds, scale: d.scale, img: None, tex: None })
+                .map(|d| SelScreen {
+                    bounds: d.bounds,
+                    scale: d.scale,
+                    img: None,
+                    tex: None,
+                })
                 .collect(),
             false => Vec::new(),
         };
@@ -273,7 +332,10 @@ impl DyoSnap {
             }
             // Before the picture: DyoSnap's own window is not open yet.
             #[cfg(target_os = "linux")]
-            if select_shot && kind == CaptureKind::Window && let Ok(mut w) = windows2.lock() {
+            if select_shot
+                && kind == CaptureKind::Window
+                && let Ok(mut w) = windows2.lock()
+            {
                 *w = platform::window_rects();
             }
             let _ = &windows2;
@@ -281,7 +343,11 @@ impl DyoSnap {
             let r = if for_record || select_shot {
                 // A frozen picture of every screen to choose the area on. Area screenshots
                 // leave the mouse pointer out, as on macOS; full-screen ones follow the setting.
-                let choosing = select_shot && matches!(kind, CaptureKind::Area | CaptureKind::Previous | CaptureKind::Window);
+                let choosing = select_shot
+                    && matches!(
+                        kind,
+                        CaptureKind::Area | CaptureKind::Previous | CaptureKind::Window
+                    );
                 let files = platform::capture_all_screens(count, cursor && !choosing);
                 log::info!(target: "dyosnap", "select: screencapture took {} ms", t0.elapsed().as_millis());
                 JobOut::Pictures(decode_screens(files))
@@ -306,13 +372,32 @@ impl DyoSnap {
             ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
             crate::wake(ctx);
         }
-        self.job = Some(Job { action, cancelled, rx, kind, for_record, select_shot, target, windows, started, indices, pending: sck, waiting });
+        self.job = Some(Job {
+            action,
+            cancelled,
+            rx,
+            kind,
+            for_record,
+            select_shot,
+            target,
+            windows,
+            started,
+            indices,
+            pending: sck,
+            waiting,
+        });
     }
 
     /// A new picture. `target`: an extra folder to save it into (and copy it), whatever
     /// "After screenshot" says: no editor opens. `area`: what was taken, in global points,
     /// where it is known.
-    pub(super) fn handle_capture(&mut self, ctx: &egui::Context, path: PathBuf, target: Option<PathBuf>, area: Option<Rect>) {
+    pub(super) fn handle_capture(
+        &mut self,
+        ctx: &egui::Context,
+        path: PathBuf,
+        target: Option<PathBuf>,
+        area: Option<Rect>,
+    ) {
         let name = self.settings.make_name("Screenshot");
         // The scale of the screen the picture came from, not of the screen the window was
         // last on: a snap from a normal screen shows at its real size, one from Retina too.
@@ -322,10 +407,18 @@ impl DyoSnap {
         let taken = taken.or_else(|| super::picture_scale::file_scale(&path));
         let mut ppp = taken.unwrap_or(self.native_ppp);
         // "Shrink Retina snaps": store at normal (non-Retina) size.
-        if self.settings.shrink_retina && ppp > 1.01 && let Ok(img) = image::open(&path) {
+        if self.settings.shrink_retina
+            && ppp > 1.01
+            && let Ok(img) = image::open(&path)
+        {
             let w = (img.width() as f32 / ppp).round().max(1.0) as u32;
             let h = (img.height() as f32 / ppp).round().max(1.0) as u32;
-            let small = image::imageops::resize(&img.to_rgba8(), w, h, image::imageops::FilterType::Triangle);
+            let small = image::imageops::resize(
+                &img.to_rgba8(),
+                w,
+                h,
+                image::imageops::FilterType::Triangle,
+            );
             let _ = small.save(&path);
             ppp = 1.0;
         }
@@ -358,11 +451,17 @@ impl DyoSnap {
             match std::fs::create_dir_all(dir) {
                 Ok(()) => match self.save_capture(&path, dir, &name) {
                     Some(dest) => saved = Some(dest),
-                    None => save_error = Some(format!("Could not save to {}", crate::settings::dir_name(dir))),
+                    None => {
+                        save_error = Some(format!(
+                            "Could not save to {}",
+                            crate::settings::dir_name(dir)
+                        ))
+                    }
                 },
                 Err(e) => save_error = Some(format!("Could not create {}: {e}", dir.display())),
             }
-        } else if self.settings.autosave || self.settings.after_capture == AfterCapture::SaveAndCopy {
+        } else if self.settings.autosave || self.settings.after_capture == AfterCapture::SaveAndCopy
+        {
             let _ = std::fs::create_dir_all(&self.settings.save_dir);
             if let Some(dest) = self.save_capture(&path, &self.settings.save_dir, &name) {
                 saved = Some(dest);
@@ -375,7 +474,8 @@ impl DyoSnap {
         // Linux: for an editor that opens without the focus, not now: the X11 fallback would
         // only hold up the window (see `copy_on_focus`).
         #[cfg(target_os = "linux")]
-        let opens_editor = target.is_none() && self.settings.after_capture == AfterCapture::OpenEditor;
+        let opens_editor =
+            target.is_none() && self.settings.after_capture == AfterCapture::OpenEditor;
         #[cfg(target_os = "linux")]
         let later = opens_editor && !platform::clipboard_ready();
         #[cfg(not(target_os = "linux"))]
@@ -385,7 +485,10 @@ impl DyoSnap {
             match (saved, save_error) {
                 (Some(dest), _) => {
                     platform::notify("Saved", &dest.display().to_string());
-                    self.toast(format!("Saved to {}", crate::settings::dir_name(&dir)), Some(dest));
+                    self.toast(
+                        format!("Saved to {}", crate::settings::dir_name(&dir)),
+                        Some(dest),
+                    );
                 }
                 (None, e) => self.toast(e.unwrap_or_default(), None),
             }
@@ -409,7 +512,9 @@ impl DyoSnap {
                         }
                         self.set_editor(ctx, ed);
                         // A window capture has no area: then the mouse is on what was taken.
-                        self.open_on = area.or_else(|| platform::mouse_position().map(|m| Rect::from_min_size(m, Vec2::ZERO)));
+                        self.open_on = area.or_else(|| {
+                            platform::mouse_position().map(|m| Rect::from_min_size(m, Vec2::ZERO))
+                        });
                         self.note_clipboard(match (copied, self.settings.copy_image) {
                             (false, _) => OnClipboard::Nothing,
                             (true, true) => OnClipboard::Picture,

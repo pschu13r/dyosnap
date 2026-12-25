@@ -6,8 +6,8 @@
 mod view;
 
 use crate::settings::{
-    AfterCapture, ClipFormat, GifQuality, HOTKEY_ACTIONS, Hotkey, ImageFormat, MAX_EXTRA_DIRS, Quality, Settings,
-    VIDEO_HOTKEY_ACTIONS, VideoFormat, dir_name, folder_action, short_label,
+    AfterCapture, ClipFormat, GifQuality, HOTKEY_ACTIONS, Hotkey, ImageFormat, MAX_EXTRA_DIRS,
+    Quality, Settings, VIDEO_HOTKEY_ACTIONS, VideoFormat, dir_name, folder_action, short_label,
 };
 use egui::{Key, Ui, Vec2, ViewportBuilder, ViewportCommand, ViewportId, vec2};
 
@@ -131,11 +131,18 @@ impl Prefs {
         // the window waits until the main window has it (or a moment has passed).
         if self.wait > 0 {
             let main_focused = ctx.input(|i| i.viewport().focused) == Some(true);
-            self.wait = if main_focused { self.wait.min(1) - 1 } else { self.wait - 1 };
+            self.wait = if main_focused {
+                self.wait.min(1) - 1
+            } else {
+                self.wait - 1
+            };
             ctx.request_repaint_after(std::time::Duration::from_millis(16));
             return out;
         }
-        let size = vec2(view::WIN_W, Self::height(ctx.input(|i| i.viewport().monitor_size)));
+        let size = vec2(
+            view::WIN_W,
+            Self::height(ctx.input(|i| i.viewport().monitor_size)),
+        );
         let mut builder = ViewportBuilder::default()
             .with_app_id(crate::platform::APP_ID)
             .with_title(self.title())
@@ -145,24 +152,34 @@ impl Prefs {
             .with_maximize_button(false);
         // The design draws its own header under a see-through title bar.
         if cfg!(target_os = "macos") {
-            builder = builder.with_fullsize_content_view(true).with_titlebar_shown(false).with_title_shown(false);
+            builder = builder
+                .with_fullsize_content_view(true)
+                .with_titlebar_shown(false)
+                .with_title_shown(false);
         }
         if ctx.embed_viewports() {
             // Check pictures draw the settings inside the main window. Give them the
             // size the real window gets.
             // The frame's own title bar takes `embed_extra` of that height.
             let fixed = vec2(size.x, size.y + self.embed_extra);
-            builder = builder.with_min_inner_size(fixed).with_max_inner_size(fixed);
+            builder = builder
+                .with_min_inner_size(fixed)
+                .with_max_inner_size(fixed);
         }
         let mut close = false;
-        crate::show_immediate(ctx, ViewportId::from_hash_of("dyosnap_prefs"), builder, |ui, _| {
-            #[cfg(target_os = "linux")]
-            {
-                self.dress_title_bar(ui.ctx());
-                self.hold_size(ui.ctx(), size);
-            }
-            close = self.draw(ui, s, &mut out);
-        });
+        crate::show_immediate(
+            ctx,
+            ViewportId::from_hash_of("dyosnap_prefs"),
+            builder,
+            |ui, _| {
+                #[cfg(target_os = "linux")]
+                {
+                    self.dress_title_bar(ui.ctx());
+                    self.hold_size(ui.ctx(), size);
+                }
+                close = self.draw(ui, s, &mut out);
+            },
+        );
         if close {
             self.close(&mut out);
         }
@@ -172,7 +189,11 @@ impl Prefs {
     /// One height for all tabs (see `view::WINDOW_H`), less only on a screen too small for
     /// it. Wayland tells no app what the panels leave free, so Linux keeps a wider margin.
     fn height(screen: Option<Vec2>) -> f32 {
-        let margin = if cfg!(target_os = "linux") { crate::app::SCREEN_MARGIN } else { 40.0 };
+        let margin = if cfg!(target_os = "linux") {
+            crate::app::SCREEN_MARGIN
+        } else {
+            40.0
+        };
         screen.map_or(view::WINDOW_H, |m| view::WINDOW_H.min(m.y - margin))
     }
 
@@ -225,7 +246,11 @@ impl Prefs {
         }
         if self.title_bar_sends > 0 {
             self.title_bar_sends -= 1;
-            let theme = if dark { egui::SystemTheme::Dark } else { egui::SystemTheme::Light };
+            let theme = if dark {
+                egui::SystemTheme::Dark
+            } else {
+                egui::SystemTheme::Light
+            };
             ctx.send_viewport_cmd(ViewportCommand::SetTheme(theme));
             ctx.request_repaint();
         }
@@ -304,7 +329,9 @@ impl Prefs {
         if ctx.input(|i| i.viewport().close_requested()) {
             close = true;
         }
-        if self.capturing.is_none() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::W)) {
+        if self.capturing.is_none()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::W))
+        {
             close = true;
         }
         close
@@ -330,10 +357,17 @@ impl Prefs {
 
     /// Records a new shortcut from the next key press.
     fn record_key(&mut self, ui: &mut Ui, s: &mut Settings, out: &mut PrefsOut) {
-        let Some(id) = self.capturing.clone() else { return };
+        let Some(id) = self.capturing.clone() else {
+            return;
+        };
         let pressed = ui.input(|i| {
             i.events.iter().find_map(|e| match e {
-                egui::Event::Key { key, pressed: true, modifiers, .. } => Some((*key, *modifiers)),
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => Some((*key, *modifiers)),
                 _ => None,
             })
         });
@@ -341,11 +375,20 @@ impl Prefs {
             if key == Key::Escape && !m.any() {
                 self.cancel_capture(out);
             } else if let Some(code) = key_to_code(key) {
-                let is_fkey = code.starts_with('F') && code.len() > 1 && code[1..].chars().all(|c| c.is_ascii_digit());
+                let is_fkey = code.starts_with('F')
+                    && code.len() > 1
+                    && code[1..].chars().all(|c| c.is_ascii_digit());
                 if m.mac_cmd || m.command || m.alt || m.ctrl || is_fkey {
                     // On Linux `command` is Ctrl; `cmd` stands for it, so `ctrl` stays off.
                     let ctrl = m.ctrl && cfg!(target_os = "macos");
-                    let hk = Hotkey { cmd: m.mac_cmd || m.command, alt: m.alt, ctrl, shift: m.shift, super_key: false, code };
+                    let hk = Hotkey {
+                        cmd: m.mac_cmd || m.command,
+                        alt: m.alt,
+                        ctrl,
+                        shift: m.shift,
+                        super_key: false,
+                        code,
+                    };
                     // One shortcut, one action: across the actions of every tab.
                     let others: Vec<String> = screenshot_actions(s)
                         .into_iter()
@@ -371,7 +414,12 @@ impl Prefs {
 /// one "To <folder>" for each extra folder (short, so the folder name fits; the desktop's
 /// own list says "Capture area to <folder>").
 fn screenshot_actions(s: &Settings) -> Vec<(String, String)> {
-    let folders = s.extra_dirs.iter().map(|d| (folder_action(d.id), format!("To {}", short_label(&dir_name(&d.path)))));
+    let folders = s.extra_dirs.iter().map(|d| {
+        (
+            folder_action(d.id),
+            format!("To {}", short_label(&dir_name(&d.path))),
+        )
+    });
     HOTKEY_ACTIONS
         .iter()
         .filter(|(id, _)| *id != "record")
@@ -400,7 +448,11 @@ fn short_path(p: &std::path::Path) -> String {
     match dirs::home_dir() {
         Some(h) => {
             let h = h.display().to_string();
-            if let Some(rest) = s.strip_prefix(&h) { format!("~{rest}") } else { s }
+            if let Some(rest) = s.strip_prefix(&h) {
+                format!("~{rest}")
+            } else {
+                s
+            }
         }
         None => s,
     }
@@ -454,18 +506,41 @@ mod tests {
     use super::*;
 
     /// A new shortcut is being recorded for `id` and `key` is pressed.
-    fn press(p: &mut Prefs, s: &mut Settings, id: &str, key: Key, modifiers: egui::Modifiers) -> PrefsOut {
+    fn press(
+        p: &mut Prefs,
+        s: &mut Settings,
+        id: &str,
+        key: Key,
+        modifiers: egui::Modifiers,
+    ) -> PrefsOut {
         let ctx = egui::Context::default();
         let mut out = PrefsOut::default();
         p.capturing = Some(id.to_string());
-        let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers };
-        let input = egui::RawInput { events: vec![event], ..Default::default() };
-        ctx.run_ui(input, |ui| p.record_key(ui, s, &mut out)).drop_without_applying_deltas();
+        let event = egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let input = egui::RawInput {
+            events: vec![event],
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| p.record_key(ui, s, &mut out))
+            .drop_without_applying_deltas();
         out
     }
 
     fn command(code: &str) -> Hotkey {
-        Hotkey { cmd: true, alt: false, ctrl: false, shift: false, super_key: false, code: code.to_string() }
+        Hotkey {
+            cmd: true,
+            alt: false,
+            ctrl: false,
+            shift: false,
+            super_key: false,
+            code: code.to_string(),
+        }
     }
 
     #[test]
@@ -474,7 +549,10 @@ mod tests {
         let before = s.hotkey("area");
 
         let out = press(&mut p, &mut s, "area", Key::K, egui::Modifiers::NONE);
-        assert!(p.capturing.is_some() && !out.changed, "a bare letter is not taken");
+        assert!(
+            p.capturing.is_some() && !out.changed,
+            "a bare letter is not taken"
+        );
 
         let out = press(&mut p, &mut s, "area", Key::Escape, egui::Modifiers::NONE);
         assert!(p.capturing.is_none() && out.capture_ended && !out.changed);

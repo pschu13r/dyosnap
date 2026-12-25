@@ -32,8 +32,13 @@ impl DyoSnap {
     pub(super) fn window_theme(&self) -> egui::Theme {
         // Settings alone in the window; else Settings has a window of its own, whose title bar
         // `Prefs` sets.
-        let follows = self.root_prefs || self.ed.is_some() || (self.video.is_none() && self.select.is_none());
-        if follows && !platform::system_is_dark() { egui::Theme::Light } else { egui::Theme::Dark }
+        let follows =
+            self.root_prefs || self.ed.is_some() || (self.video.is_none() && self.select.is_none());
+        if follows && !platform::system_is_dark() {
+            egui::Theme::Light
+        } else {
+            egui::Theme::Dark
+        }
     }
 }
 
@@ -41,13 +46,24 @@ pub(super) fn setup_style(ctx: &egui::Context, font_bytes: Vec<u8>) {
     // ⌘+ / ⌘- / ⌘0 zoom the picture, not the whole interface.
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
     let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert("annot".into(), Arc::new(egui::FontData::from_owned(font_bytes)));
-    fonts.families.insert(egui::FontFamily::Name("annot".into()), vec!["annot".into()]);
+    fonts.font_data.insert(
+        "annot".into(),
+        Arc::new(egui::FontData::from_owned(font_bytes)),
+    );
+    fonts
+        .families
+        .insert(egui::FontFamily::Name("annot".into()), vec!["annot".into()]);
     // Small system font with the ⌥ ⌘ ⇧ key symbols, used as a fallback.
     if let Ok(sym) = std::fs::read(platform::SYMBOL_FONT) {
-        fonts.font_data.insert("symbols".into(), Arc::new(egui::FontData::from_owned(sym)));
+        fonts
+            .font_data
+            .insert("symbols".into(), Arc::new(egui::FontData::from_owned(sym)));
         for fam in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-            fonts.families.entry(fam).or_default().push("symbols".into());
+            fonts
+                .families
+                .entry(fam)
+                .or_default()
+                .push("symbols".into());
         }
     }
     super::editor_style::add_fonts(&mut fonts);

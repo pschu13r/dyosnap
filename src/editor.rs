@@ -28,15 +28,35 @@ pub enum Tool {
 /// The egui font for annotation text of `px` image pixels (already scaled to the screen).
 /// The factor makes egui's em-based size match the size the final picture is drawn with.
 pub fn annot_font(font: &FontVec, px: f32) -> FontId {
-    FontId::new(px * doc::egui_size_factor(font), FontFamily::Name("annot".into()))
+    FontId::new(
+        px * doc::egui_size_factor(font),
+        FontFamily::Name("annot".into()),
+    )
 }
 
 enum Drag {
-    New { start: Pos2, cur: Pos2, pts: Vec<Pos2> },
-    Move { idx: usize, last: Pos2, before: Doc, moved: bool },
+    New {
+        start: Pos2,
+        cur: Pos2,
+        pts: Vec<Pos2>,
+    },
+    Move {
+        idx: usize,
+        last: Pos2,
+        before: Doc,
+        moved: bool,
+    },
     /// Dragging one handle of the selected shape; `off` leads from the pointer to the point being moved.
-    Resize { idx: usize, handle: usize, off: Vec2, before: Doc, moved: bool },
-    Crop { start: Pos2 },
+    Resize {
+        idx: usize,
+        handle: usize,
+        off: Vec2,
+        before: Doc,
+        moved: bool,
+    },
+    Crop {
+        start: Pos2,
+    },
 }
 
 /// Air between the visible ink and the selection frame, in screen points.
@@ -61,7 +81,9 @@ struct Live {
 fn anchor(s: &Shape) -> Option<Pos2> {
     match s {
         Shape::Pen { pts, .. } | Shape::Highlight { pts, .. } => pts.first().copied(),
-        Shape::Text { pos, .. } | Shape::Step { pos, .. } | Shape::Callout { pos, .. } => Some(*pos),
+        Shape::Text { pos, .. } | Shape::Step { pos, .. } | Shape::Callout { pos, .. } => {
+            Some(*pos)
+        }
         _ => None,
     }
 }
@@ -181,7 +203,10 @@ impl Editor {
 
     pub fn new(img: image::RgbaImage, name: String, ppp: f32) -> Self {
         Self {
-            doc: Doc { base: Arc::new(img), shapes: Vec::new() },
+            doc: Doc {
+                base: Arc::new(img),
+                shapes: Vec::new(),
+            },
             undo: Vec::new(),
             redo: Vec::new(),
             tex: None,
@@ -221,7 +246,10 @@ impl Editor {
 
     /// Whether the base picture is still exactly that file (no crop or resize since).
     pub fn base_is_latest(&self) -> bool {
-        self.latest_base.as_ref().and_then(std::sync::Weak::upgrade).is_some_and(|b| Arc::ptr_eq(&b, &self.doc.base))
+        self.latest_base
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade)
+            .is_some_and(|b| Arc::ptr_eq(&b, &self.doc.base))
     }
 
     /// Notes that a newer capture is the latest picture now: this one is not kept for
@@ -241,7 +269,9 @@ impl Editor {
     /// Whether this editor is written into the slot of "Open Latest Image" when it goes. One
     /// that was only opened and looked at does not overwrite the edit kept there.
     pub fn goes_into_slot(&self, slot_taken: bool) -> bool {
-        let edited = self.can_undo() || self.can_redo() || matches!(self.origin, Origin::Slot | Origin::Traded);
+        let edited = self.can_undo()
+            || self.can_redo()
+            || matches!(self.origin, Origin::Slot | Origin::Traded);
         !self.is_outdated() && (edited || !slot_taken)
     }
 
@@ -305,7 +335,9 @@ impl Editor {
     }
 
     pub fn delete_selected(&mut self) {
-        if let Some(i) = self.selected.take() && i < self.doc.shapes.len() {
+        if let Some(i) = self.selected.take()
+            && i < self.doc.shapes.len()
+        {
             let before = self.doc.clone();
             self.doc.shapes.remove(i);
             self.push_undo(before);
@@ -323,13 +355,18 @@ impl Editor {
     }
 
     fn new_step(&self, pos: Pos2, style: Style) -> Shape {
-        Shape::Step { pos, n: doc::next_step(&self.doc.shapes), style }
+        Shape::Step {
+            pos,
+            n: doc::next_step(&self.doc.shapes),
+            style,
+        }
     }
 
     pub fn restyle_selected(&mut self, style: Style) {
         if let Some(i) = self.selected
             && let Some(s) = self.doc.shapes.get(i)
-            && s.style().is_some() && s.style() != Some(style)
+            && s.style().is_some()
+            && s.style() != Some(style)
         {
             let before = self.doc.clone();
             self.doc.shapes[i].set_style(style);
@@ -349,9 +386,18 @@ impl Editor {
         let new_shape = if text.trim().is_empty() {
             None
         } else if let Some(tip) = t.tip {
-            Some(Shape::Callout { tip, pos: t.pos, text, style: t.style })
+            Some(Shape::Callout {
+                tip,
+                pos: t.pos,
+                text,
+                style: t.style,
+            })
         } else {
-            Some(Shape::Text { pos: t.pos, text, style: t.style })
+            Some(Shape::Text {
+                pos: t.pos,
+                text,
+                style: t.style,
+            })
         };
         match (t.replace, new_shape) {
             (Some(i), Some(s)) if i < self.doc.shapes.len() => {
@@ -378,7 +424,9 @@ impl Editor {
 
     pub fn apply_crop(&mut self) {
         self.reset_view();
-        if let Some(r) = self.crop.take() && let Some(d) = doc::crop(&self.doc, r) {
+        if let Some(r) = self.crop.take()
+            && let Some(d) = doc::crop(&self.doc, r)
+        {
             let before = std::mem::replace(&mut self.doc, d);
             self.push_undo(before);
             self.selected = None;
@@ -400,7 +448,14 @@ impl Editor {
     }
 
     /// Draws the canvas and handles drawing with the current tool.
-    pub fn canvas(&mut self, ui: &mut Ui, tool: Tool, style: Style, font: &FontVec, checker: &TextureHandle) {
+    pub fn canvas(
+        &mut self,
+        ui: &mut Ui,
+        tool: Tool,
+        style: Style,
+        font: &FontVec,
+        checker: &TextureHandle,
+    ) {
         let rect = ui.max_rect();
         let painter = ui.painter_at(rect);
         match self.stage {
@@ -411,7 +466,10 @@ impl Editor {
                 painter.image(
                     checker.id(),
                     rect,
-                    Rect::from_min_max(pos2(0.0, 0.0), pos2(rect.width() / 16.0, rect.height() / 16.0)),
+                    Rect::from_min_max(
+                        pos2(0.0, 0.0),
+                        pos2(rect.width() / 16.0, rect.height() / 16.0),
+                    ),
                     Color32::WHITE,
                 );
             }
@@ -445,7 +503,10 @@ impl Editor {
         }
 
         // Pinch to zoom (or ⌘ + scroll) around the pointer; two-finger scroll moves the picture.
-        if let Some(hover) = ui.input(|i| i.pointer.hover_pos()).filter(|p| rect.contains(*p)) {
+        if let Some(hover) = ui
+            .input(|i| i.pointer.hover_pos())
+            .filter(|p| rect.contains(*p))
+        {
             let (zd, scroll) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta));
             if zd != 1.0 {
                 let old = fit * self.view_zoom;
@@ -474,20 +535,35 @@ impl Editor {
 
         // Drop shadow and picture.
         if self.stage.is_none() {
-            painter.rect_filled(img_rect.translate(vec2(0.0, 3.0)).expand(2.0), 2.0, Color32::from_black_alpha(70));
+            painter.rect_filled(
+                img_rect.translate(vec2(0.0, 3.0)).expand(2.0),
+                2.0,
+                Color32::from_black_alpha(70),
+            );
         }
         if let Some(t) = &self.tex {
-            painter.image(t.id(), img_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            painter.image(
+                t.id(),
+                img_rect,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
         }
 
         // In the new editor not a stop for Tab: there is nothing to do on the picture with the
         // keyboard alone.
-        let sense = if self.stage.is_some() { Sense::CLICK | Sense::DRAG } else { Sense::click_and_drag() };
+        let sense = if self.stage.is_some() {
+            Sense::CLICK | Sense::DRAG
+        } else {
+            Sense::click_and_drag()
+        };
         let resp = ui.interact(rect, Id::new("canvas"), sense);
         let hover_img = resp.hover_pos().map(to_img);
         let tol = 6.0 / zoom;
         let hit = |p: Pos2, doc: &Doc| -> Option<usize> {
-            (0..doc.shapes.len()).rev().find(|&i| doc.shapes[i].hit(p, tol, font))
+            (0..doc.shapes.len())
+                .rev()
+                .find(|&i| doc.shapes[i].hit(p, tol, font))
         };
 
         // Handles of the selected shape (only arrows, lines, rectangles and ovals have them).
@@ -495,20 +571,35 @@ impl Editor {
         let air = FRAME_AIR / zoom;
         let handle_hit = |p: Pos2, sel: Option<usize>, doc: &Doc| -> Option<(usize, usize)> {
             let i = sel?;
-            doc.shapes.get(i)?.handle_at(p, handle_tol, font, air).map(|h| (i, h))
+            doc.shapes
+                .get(i)?
+                .handle_at(p, handle_tol, font, air)
+                .map(|h| (i, h))
         };
         let can_resize = self.text.is_none() && tool != Tool::Crop;
         let handle_cursor = |doc: &Doc, i: usize, h: usize| -> CursorIcon {
             let pts = doc.shapes[i].geometry_points();
-            let (p, q) = if pts.len() == 2 { (pts[h], pts[1 - h]) } else { (pts[h], pts[(h + 2) % 4]) };
-            if (p.x - q.x) * (p.y - q.y) >= 0.0 { CursorIcon::ResizeNwSe } else { CursorIcon::ResizeNeSw }
+            let (p, q) = if pts.len() == 2 {
+                (pts[h], pts[1 - h])
+            } else {
+                (pts[h], pts[(h + 2) % 4])
+            };
+            if (p.x - q.x) * (p.y - q.y) >= 0.0 {
+                CursorIcon::ResizeNwSe
+            } else {
+                CursorIcon::ResizeNeSw
+            }
         };
 
         // Cursor
         if let Some(h) = hover_img {
             if let Some(Drag::Resize { idx, handle, .. }) = &self.drag {
-                ui.ctx().set_cursor_icon(handle_cursor(&self.doc, *idx, *handle));
-            } else if self.drag.is_none() && can_resize && let Some((i, hd)) = handle_hit(h, self.selected, &self.doc) {
+                ui.ctx()
+                    .set_cursor_icon(handle_cursor(&self.doc, *idx, *handle));
+            } else if self.drag.is_none()
+                && can_resize
+                && let Some((i, hd)) = handle_hit(h, self.selected, &self.doc)
+            {
                 ui.ctx().set_cursor_icon(handle_cursor(&self.doc, i, hd));
             } else if self.drag.is_none() && tool != Tool::Crop && hit(h, &self.doc).is_some() {
                 ui.ctx().set_cursor_icon(CursorIcon::Grab);
@@ -523,7 +614,10 @@ impl Editor {
 
         // ---- interaction
         if resp.drag_started() {
-            let start = ui.input(|i| i.pointer.press_origin()).map(to_img).unwrap_or_default();
+            let start = ui
+                .input(|i| i.pointer.press_origin())
+                .map(to_img)
+                .unwrap_or_default();
             self.commit_text();
             if tool == Tool::Crop {
                 self.crop = None;
@@ -534,18 +628,35 @@ impl Editor {
                 let off = self.doc.shapes[i].geometry_points()[handle] - start;
                 self.skip = Some(i);
                 self.tex_dirty = true;
-                self.drag = Some(Drag::Resize { idx: i, handle, off, before: self.doc.clone(), moved: false });
+                self.drag = Some(Drag::Resize {
+                    idx: i,
+                    handle,
+                    off,
+                    before: self.doc.clone(),
+                    moved: false,
+                });
             } else if let Some(i) = hit(start, &self.doc) {
                 self.selected = Some(i);
                 self.skip = Some(i);
                 self.tex_dirty = true;
-                self.drag = Some(Drag::Move { idx: i, last: start, before: self.doc.clone(), moved: false });
+                self.drag = Some(Drag::Move {
+                    idx: i,
+                    last: start,
+                    before: self.doc.clone(),
+                    moved: false,
+                });
             } else {
                 self.selected = None;
-                self.drag = Some(Drag::New { start, cur: start, pts: vec![start] });
+                self.drag = Some(Drag::New {
+                    start,
+                    cur: start,
+                    pts: vec![start],
+                });
             }
         }
-        if let Some(p) = resp.interact_pointer_pos().map(to_img) && resp.dragged() {
+        if let Some(p) = resp.interact_pointer_pos().map(to_img)
+            && resp.dragged()
+        {
             let shift = ui.input(|i| i.modifiers.shift);
             match &mut self.drag {
                 Some(Drag::New { start, cur, pts }) => {
@@ -560,7 +671,9 @@ impl Editor {
                         pts.push(p);
                     }
                 }
-                Some(Drag::Move { idx, last, moved, .. }) => {
+                Some(Drag::Move {
+                    idx, last, moved, ..
+                }) => {
                     let d = p - *last;
                     if d.length_sq() > 0.0 {
                         if let Some(s) = self.doc.shapes.get_mut(*idx) {
@@ -570,7 +683,13 @@ impl Editor {
                         *moved = true;
                     }
                 }
-                Some(Drag::Resize { idx, handle, off, moved, .. }) => {
+                Some(Drag::Resize {
+                    idx,
+                    handle,
+                    off,
+                    moved,
+                    ..
+                }) => {
                     if let Some(s) = self.doc.shapes.get_mut(*idx) {
                         let n = s.with_handle_moved(*handle, p + *off, shift);
                         if n != *s {
@@ -594,13 +713,32 @@ impl Editor {
                     let big = start.distance(cur) > min_len;
                     let straight = ui.input(|i| i.modifiers.shift);
                     let shape = match tool {
-                        Tool::Arrow if big => Some(Shape::Arrow { a: start, b: cur, style }),
-                        Tool::Line if big => Some(Shape::Line { a: start, b: cur, style }),
-                        Tool::Rect if big => Some(Shape::Rect { a: start, b: cur, style }),
-                        Tool::Ellipse if big => Some(Shape::Ellipse { a: start, b: cur, style }),
+                        Tool::Arrow if big => Some(Shape::Arrow {
+                            a: start,
+                            b: cur,
+                            style,
+                        }),
+                        Tool::Line if big => Some(Shape::Line {
+                            a: start,
+                            b: cur,
+                            style,
+                        }),
+                        Tool::Rect if big => Some(Shape::Rect {
+                            a: start,
+                            b: cur,
+                            style,
+                        }),
+                        Tool::Ellipse if big => Some(Shape::Ellipse {
+                            a: start,
+                            b: cur,
+                            style,
+                        }),
                         Tool::Blur if big => Some(Shape::Blur { a: start, b: cur }),
                         Tool::Pen => Some(Shape::Pen { pts, style }),
-                        Tool::Highlight if straight => Some(Shape::Highlight { pts: vec![start, cur], style }),
+                        Tool::Highlight if straight => Some(Shape::Highlight {
+                            pts: vec![start, cur],
+                            style,
+                        }),
                         Tool::Highlight => Some(Shape::Highlight { pts, style }),
                         Tool::Step => Some(self.new_step(cur, style)),
                         Tool::Text => {
@@ -612,7 +750,12 @@ impl Editor {
                             if big {
                                 self.start_text(start, Some(cur), style, None);
                             } else {
-                                self.start_text(start - vec2(80.0, 60.0) * self.ppp, Some(start), style, None);
+                                self.start_text(
+                                    start - vec2(80.0, 60.0) * self.ppp,
+                                    Some(start),
+                                    style,
+                                    None,
+                                );
                             }
                             None
                         }
@@ -632,14 +775,19 @@ impl Editor {
                 // Folding this `if` into a match guard would make the arm non-exhaustive.
                 #[allow(clippy::collapsible_match)]
                 Some(Drag::Crop { .. }) => {
-                    if self.crop.is_some_and(|r| r.width() < 4.0 || r.height() < 4.0) {
+                    if self
+                        .crop
+                        .is_some_and(|r| r.width() < 4.0 || r.height() < 4.0)
+                    {
                         self.crop = None;
                     }
                 }
                 None => {}
             }
         }
-        if resp.clicked() && let Some(p) = resp.interact_pointer_pos().map(to_img) {
+        if resp.clicked()
+            && let Some(p) = resp.interact_pointer_pos().map(to_img)
+        {
             let was_editing = self.text.is_some();
             self.commit_text();
             match hit(p, &self.doc) {
@@ -649,9 +797,12 @@ impl Editor {
                     if !was_editing {
                         match tool {
                             Tool::Text => self.start_text(p, None, style, None),
-                            Tool::Callout => {
-                                self.start_text(p - vec2(80.0, 60.0) * self.ppp, Some(p), style, None)
-                            }
+                            Tool::Callout => self.start_text(
+                                p - vec2(80.0, 60.0) * self.ppp,
+                                Some(p),
+                                style,
+                                None,
+                            ),
                             Tool::Step => {
                                 let s = self.new_step(p, style);
                                 self.add_shape(s);
@@ -671,7 +822,12 @@ impl Editor {
                     self.start_text(pos, None, style, Some(i));
                     self.text.as_mut().unwrap().text = text;
                 }
-                Shape::Callout { tip, pos, text, style } => {
+                Shape::Callout {
+                    tip,
+                    pos,
+                    text,
+                    style,
+                } => {
                     self.start_text(pos, Some(tip), style, Some(i));
                     self.text.as_mut().unwrap().text = text;
                 }
@@ -682,30 +838,71 @@ impl Editor {
         // ---- live previews
         if let Some(Drag::New { start, cur, pts }) = &self.drag {
             let s = match tool {
-                Tool::Arrow => Some(Shape::Arrow { a: *start, b: *cur, style }),
-                Tool::Line => Some(Shape::Line { a: *start, b: *cur, style }),
-                Tool::Rect => Some(Shape::Rect { a: *start, b: *cur, style }),
-                Tool::Ellipse => Some(Shape::Ellipse { a: *start, b: *cur, style }),
+                Tool::Arrow => Some(Shape::Arrow {
+                    a: *start,
+                    b: *cur,
+                    style,
+                }),
+                Tool::Line => Some(Shape::Line {
+                    a: *start,
+                    b: *cur,
+                    style,
+                }),
+                Tool::Rect => Some(Shape::Rect {
+                    a: *start,
+                    b: *cur,
+                    style,
+                }),
+                Tool::Ellipse => Some(Shape::Ellipse {
+                    a: *start,
+                    b: *cur,
+                    style,
+                }),
                 Tool::Blur => Some(Shape::Blur { a: *start, b: *cur }),
-                Tool::Pen => Some(Shape::Pen { pts: pts.clone(), style }),
-                Tool::Highlight if ui.input(|i| i.modifiers.shift) => {
-                    Some(Shape::Highlight { pts: vec![*start, *cur], style })
-                }
-                Tool::Highlight => Some(Shape::Highlight { pts: pts.clone(), style }),
+                Tool::Pen => Some(Shape::Pen {
+                    pts: pts.clone(),
+                    style,
+                }),
+                Tool::Highlight if ui.input(|i| i.modifiers.shift) => Some(Shape::Highlight {
+                    pts: vec![*start, *cur],
+                    style,
+                }),
+                Tool::Highlight => Some(Shape::Highlight {
+                    pts: pts.clone(),
+                    style,
+                }),
                 Tool::Step => Some(self.new_step(*cur, style)),
-                Tool::Callout => Some(Shape::Arrow { a: *start, b: *cur, style }),
+                Tool::Callout => Some(Shape::Arrow {
+                    a: *start,
+                    b: *cur,
+                    style,
+                }),
                 _ => None,
             };
             if let Some(s) = s {
                 let shown = rect.intersect(img_rect);
                 let view = Rect::from_min_max(to_img(shown.min), to_img(shown.max));
-                self.paint_preview(&painter.with_clip_rect(shown), &s, &to_screen, zoom, font, Some(view));
+                self.paint_preview(
+                    &painter.with_clip_rect(shown),
+                    &s,
+                    &to_screen,
+                    zoom,
+                    font,
+                    Some(view),
+                );
             }
         }
         if let Some(Drag::Move { idx, .. } | Drag::Resize { idx, .. }) = &self.drag
             && let Some(s) = self.doc.shapes.get(*idx).cloned()
         {
-            self.paint_preview(&painter.with_clip_rect(rect.intersect(img_rect)), &s, &to_screen, zoom, font, None);
+            self.paint_preview(
+                &painter.with_clip_rect(rect.intersect(img_rect)),
+                &s,
+                &to_screen,
+                zoom,
+                font,
+                None,
+            );
         }
         if self.drag.is_none() {
             self.patch = None;
@@ -713,7 +910,10 @@ impl Editor {
         }
 
         // Selection outline
-        if let Some(i) = self.selected && self.text.is_none() && let Some(s) = self.doc.shapes.get(i) {
+        if let Some(i) = self.selected
+            && self.text.is_none()
+            && let Some(s) = self.doc.shapes.get(i)
+        {
             let f = s.frame(font, FRAME_AIR / zoom);
             let r = Rect::from_min_max(to_screen(f.min), to_screen(f.max));
             match s {
@@ -730,7 +930,12 @@ impl Editor {
             for h in s.handle_points(font, FRAME_AIR / zoom) {
                 let hr = Rect::from_center_size(to_screen(h), Vec2::splat(8.0));
                 painter.rect_filled(hr, 1.0, Color32::WHITE);
-                painter.rect_stroke(hr, 1.0, Stroke::new(1.5, Color32::from_rgb(90, 140, 255)), StrokeKind::Inside);
+                painter.rect_stroke(
+                    hr,
+                    1.0,
+                    Stroke::new(1.5, Color32::from_rgb(90, 140, 255)),
+                    StrokeKind::Inside,
+                );
             }
         }
 
@@ -748,20 +953,43 @@ impl Editor {
                     painter.rect_filled(r, 0.0, dim);
                 }
             }
-            painter.rect_stroke(cr, 0.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Outside);
+            painter.rect_stroke(
+                cr,
+                0.0,
+                Stroke::new(1.5, Color32::WHITE),
+                StrokeKind::Outside,
+            );
             let size_text = format!("{} × {}", c.width().round(), c.height().round());
             if self.stage.is_some() {
                 // Above the frame, or inside it when there is no room above. On its own dark
                 // ground, so it can be read on the stage and on the picture.
-                let label = painter.layout_no_wrap(size_text, FontId::proportional(12.0), Color32::WHITE);
+                let label =
+                    painter.layout_no_wrap(size_text, FontId::proportional(12.0), Color32::WHITE);
                 let size = label.size() + vec2(8.0, 4.0);
                 let above = cr.min.y - rect.min.y >= size.y + 4.0;
-                let at = pos2(cr.min.x, if above { cr.min.y - size.y - 4.0 } else { cr.min.y + 4.0 });
-                painter.rect_filled(Rect::from_min_size(at, size), 4.0, Color32::from_black_alpha(170));
+                let at = pos2(
+                    cr.min.x,
+                    if above {
+                        cr.min.y - size.y - 4.0
+                    } else {
+                        cr.min.y + 4.0
+                    },
+                );
+                painter.rect_filled(
+                    Rect::from_min_size(at, size),
+                    4.0,
+                    Color32::from_black_alpha(170),
+                );
                 painter.galley(at + vec2(4.0, 2.0), label, Color32::WHITE);
             } else {
                 let at = cr.left_top() + vec2(4.0, -4.0);
-                painter.text(at, egui::Align2::LEFT_BOTTOM, size_text, FontId::proportional(12.0), Color32::WHITE);
+                painter.text(
+                    at,
+                    egui::Align2::LEFT_BOTTOM,
+                    size_text,
+                    FontId::proportional(12.0),
+                    Color32::WHITE,
+                );
             }
             if self.drag.is_none() {
                 let (apply, cancel) = crop_bar(ui, rect, cr);
@@ -795,17 +1023,30 @@ impl Editor {
         }
         let show = |tex: &TextureHandle, area: Rect| {
             let r = Rect::from_min_max(to_screen(area.min), to_screen(area.max));
-            p.image(tex.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            p.image(
+                tex.id(),
+                r,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
         };
         // Screen pixels per image pixel, never finer than the picture.
         let scale = (zoom * p.ctx().pixels_per_point()).min(1.0);
         if let Some(view) = drawing
             && matches!(s, Shape::Pen { pts, .. } | Shape::Highlight { pts, .. } if pts.len() > 1)
         {
-            if self.live.as_ref().is_none_or(|l| !l.stroke.continues(s, view, scale)) {
-                let Some(stroke) = doc::LiveStroke::new(s, view, scale) else { return };
+            if self
+                .live
+                .as_ref()
+                .is_none_or(|l| !l.stroke.continues(s, view, scale))
+            {
+                let Some(stroke) = doc::LiveStroke::new(s, view, scale) else {
+                    return;
+                };
                 let blank = egui::ColorImage::filled(stroke.size(), Color32::TRANSPARENT);
-                let tex = p.ctx().load_texture("stroke", blank, TextureOptions::LINEAR);
+                let tex = p
+                    .ctx()
+                    .load_texture("stroke", blank, TextureOptions::LINEAR);
                 self.live = Some(Live { stroke, tex });
             }
             if let Some(l) = &mut self.live {
@@ -818,7 +1059,11 @@ impl Editor {
         }
         // A moved shape only shifts; one still being placed is drawn again when it changes.
         let moving = drawing.is_none();
-        if self.patch.as_ref().is_none_or(|c| c.scale != scale || (!moving && c.shape != *s)) {
+        if self
+            .patch
+            .as_ref()
+            .is_none_or(|c| c.scale != scale || (!moving && c.shape != *s))
+        {
             let Some((img, area)) = doc::patch(s, font, scale) else {
                 self.patch = None;
                 return;
@@ -830,7 +1075,12 @@ impl Editor {
                 }
                 None => p.ctx().load_texture("patch", img, TextureOptions::LINEAR),
             };
-            self.patch = Some(Patch { shape: s.clone(), area, scale, tex });
+            self.patch = Some(Patch {
+                shape: s.clone(),
+                area,
+                scale,
+                tex,
+            });
         }
         if let Some(c) = &self.patch
             && let (Some(now), Some(then)) = (anchor(s), anchor(&c.shape))
@@ -840,7 +1090,14 @@ impl Editor {
     }
 
     fn start_text(&mut self, pos: Pos2, tip: Option<Pos2>, style: Style, replace: Option<usize>) {
-        self.text = Some(TextState { pos, tip, text: String::new(), style, replace, focus: true });
+        self.text = Some(TextState {
+            pos,
+            tip,
+            text: String::new(),
+            style,
+            replace,
+            focus: true,
+        });
         self.selected = None;
         if replace.is_some() {
             self.skip = replace;
@@ -848,7 +1105,13 @@ impl Editor {
         }
     }
 
-    fn text_ui(&mut self, ui: &mut Ui, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32, font: &FontVec) {
+    fn text_ui(
+        &mut self,
+        ui: &mut Ui,
+        to_screen: &dyn Fn(Pos2) -> Pos2,
+        zoom: f32,
+        font: &FontVec,
+    ) {
         let Some(t) = &mut self.text else { return };
         let px = t.style.font_px();
         let measure = doc::measure_text(font, px, if t.text.is_empty() { "M" } else { &t.text });
@@ -867,10 +1130,15 @@ impl Editor {
         let tl = to_screen(text_pos);
         let size = measure * zoom + vec2(px * zoom * 1.5, 4.0);
         let edit_rect = Rect::from_min_size(tl, size);
-        dashed_rect(&painter, edit_rect.expand(3.0), Color32::from_rgb(90, 140, 255));
+        dashed_rect(
+            &painter,
+            edit_rect.expand(3.0),
+            Color32::from_rgb(90, 140, 255),
+        );
 
         // `consume_key` ignores Shift, so leave Shift+Enter alone: the text box turns it into a new line.
-        let enter = ui.input_mut(|i| !i.modifiers.shift && i.consume_key(egui::Modifiers::NONE, Key::Enter));
+        let enter = ui
+            .input_mut(|i| !i.modifiers.shift && i.consume_key(egui::Modifiers::NONE, Key::Enter));
         let esc = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
         let edit = egui::TextEdit::multiline(&mut t.text)
             .font(annot_font(font, px * zoom))
@@ -901,8 +1169,12 @@ fn crop_bar(ui: &mut Ui, rect: Rect, cr: Rect) -> (bool, bool) {
     let no = Button::new("Cancel").tone(Tone::Soft);
     let (crop_w, no_w) = (crop.size(ui).x, no.size(ui).x);
     let size = vec2(crop_w + no_w + 12.0, 42.0);
-    let x = (cr.center().x - size.x / 2.0).min(rect.max.x - 8.0 - size.x).max(rect.min.x + 8.0);
-    let y = (cr.max.y + 8.0).min(rect.max.y - 8.0 - size.y).max(rect.min.y + 8.0);
+    let x = (cr.center().x - size.x / 2.0)
+        .min(rect.max.x - 8.0 - size.x)
+        .max(rect.min.x + 8.0);
+    let y = (cr.max.y + 8.0)
+        .min(rect.max.y - 8.0 - size.y)
+        .max(rect.min.y + 8.0);
     let bar = Rect::from_min_size(pos2(x, y).round(), size);
     // Takes the presses between the buttons, so they do not start a new frame.
     control(ui, Id::new("crop_bar"), bar, false);
@@ -914,8 +1186,19 @@ fn crop_bar(ui: &mut Ui, rect: Rect, cr: Rect) -> (bool, bool) {
 }
 
 pub fn dashed_rect(p: &egui::Painter, r: Rect, color: Color32) {
-    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    p.extend(egui::Shape::dashed_line(&pts, Stroke::new(1.2, color), 5.0, 4.0));
+    let pts = [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+    ];
+    p.extend(egui::Shape::dashed_line(
+        &pts,
+        Stroke::new(1.2, color),
+        5.0,
+        4.0,
+    ));
 }
 
 /// One dashed frame whose dashes alternate black and white, visible on light and dark pictures.
@@ -924,9 +1207,26 @@ fn marquee_rect(p: &egui::Painter, r: Rect) {
 }
 
 fn marquee_shapes(r: Rect) -> Vec<egui::Shape> {
-    let pts = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    let mut v = egui::Shape::dashed_line(&pts, Stroke::new(1.5, Color32::from_black_alpha(220)), 5.0, 5.0);
-    v.extend(egui::Shape::dashed_line_with_offset(&pts, Stroke::new(1.5, Color32::WHITE), &[5.0], &[5.0], 5.0));
+    let pts = [
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+        r.left_top(),
+    ];
+    let mut v = egui::Shape::dashed_line(
+        &pts,
+        Stroke::new(1.5, Color32::from_black_alpha(220)),
+        5.0,
+        5.0,
+    );
+    v.extend(egui::Shape::dashed_line_with_offset(
+        &pts,
+        Stroke::new(1.5, Color32::WHITE),
+        &[5.0],
+        &[5.0],
+        5.0,
+    ));
     v
 }
 
@@ -936,29 +1236,55 @@ fn capsule(a: Pos2, b: Pos2, width: f32, color: Color32) -> egui::Shape {
     let r = width / 2.0;
     let dir = (b - a).angle();
     let cap = |c: Pos2, from: f32| {
-        (0..=HALF).map(move |i| c + Vec2::angled(from + std::f32::consts::PI * i as f32 / HALF as f32) * r)
+        (0..=HALF).map(move |i| {
+            c + Vec2::angled(from + std::f32::consts::PI * i as f32 / HALF as f32) * r
+        })
     };
     let quarter = std::f32::consts::FRAC_PI_2;
     let pts = cap(b, dir - quarter).chain(cap(a, dir + quarter)).collect();
     egui::Shape::convex_polygon(pts, color, Stroke::NONE)
 }
 
-fn arrow_shapes(a: Pos2, b: Pos2, style: &Style, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32) -> Vec<egui::Shape> {
+fn arrow_shapes(
+    a: Pos2,
+    b: Pos2,
+    style: &Style,
+    to_screen: &dyn Fn(Pos2) -> Pos2,
+    zoom: f32,
+) -> Vec<egui::Shape> {
     let (end, head) = doc::arrow_geometry(a, b, style);
     let line_w = doc::arrow_dims(style).0;
     vec![
-        capsule(to_screen(a), to_screen(end), (line_w * zoom).max(1.0), style.color),
-        egui::Shape::convex_polygon(head.iter().map(|q| to_screen(*q)).collect(), style.color, Stroke::NONE),
+        capsule(
+            to_screen(a),
+            to_screen(end),
+            (line_w * zoom).max(1.0),
+            style.color,
+        ),
+        egui::Shape::convex_polygon(
+            head.iter().map(|q| to_screen(*q)).collect(),
+            style.color,
+            Stroke::NONE,
+        ),
     ]
 }
 
 /// The shapes egui can draw with the outline of the final picture. `None` for the others,
 /// which are shown as a patch of that picture: egui's joins, ends and letters differ.
-fn preview_shapes(s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32) -> Option<Vec<egui::Shape>> {
+fn preview_shapes(
+    s: &Shape,
+    to_screen: &dyn Fn(Pos2) -> Pos2,
+    zoom: f32,
+) -> Option<Vec<egui::Shape>> {
     let width = |st: &Style| (st.width * zoom).max(1.0);
     Some(match s {
         Shape::Arrow { a, b, style } => arrow_shapes(*a, *b, style, to_screen, zoom),
-        Shape::Line { a, b, style } => vec![capsule(to_screen(*a), to_screen(*b), width(style), style.color)],
+        Shape::Line { a, b, style } => vec![capsule(
+            to_screen(*a),
+            to_screen(*b),
+            width(style),
+            style.color,
+        )],
         Shape::Rect { a, b, style } => vec![egui::Shape::rect_stroke(
             Rect::from_two_pos(to_screen(*a), to_screen(*b)),
             0.0,
@@ -976,17 +1302,29 @@ fn preview_shapes(s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32) -> Opt
                     c + vec2(h.x * cos, h.y * sin)
                 })
                 .collect();
-            vec![egui::Shape::closed_line(pts, Stroke::new(width(style), style.color))]
+            vec![egui::Shape::closed_line(
+                pts,
+                Stroke::new(width(style), style.color),
+            )]
         }
         Shape::Blur { a, b } => {
             let r = Rect::from_two_pos(to_screen(*a), to_screen(*b));
-            let mut v = vec![egui::Shape::rect_filled(r, 0.0, Color32::from_white_alpha(30))];
+            let mut v = vec![egui::Shape::rect_filled(
+                r,
+                0.0,
+                Color32::from_white_alpha(30),
+            )];
             v.extend(marquee_shapes(r));
             v
         }
         // A stroke of two points (the straight highlighter) is one outline.
         Shape::Pen { pts, style } => match pts[..] {
-            [a, b] => vec![capsule(to_screen(a), to_screen(b), width(style), style.color)],
+            [a, b] => vec![capsule(
+                to_screen(a),
+                to_screen(b),
+                width(style),
+                style.color,
+            )],
             _ => return None,
         },
         Shape::Highlight { pts, style } => match pts[..] {
@@ -994,8 +1332,13 @@ fn preview_shapes(s: &Shape, to_screen: &dyn Fn(Pos2) -> Pos2, zoom: f32) -> Opt
                 let (a, b) = (to_screen(a), to_screen(b));
                 let n = (b - a).normalized().rot90() * (doc::highlight_width(style) * zoom / 2.0);
                 let c = style.color;
-                let color = Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), doc::HIGHLIGHT_ALPHA);
-                vec![egui::Shape::convex_polygon(vec![a + n, b + n, b - n, a - n], color, Stroke::NONE)]
+                let color =
+                    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), doc::HIGHLIGHT_ALPHA);
+                vec![egui::Shape::convex_polygon(
+                    vec![a + n, b + n, b - n, a - n],
+                    color,
+                    Stroke::NONE,
+                )]
             }
             _ => return None,
         },
@@ -1027,7 +1370,8 @@ mod tests {
         let Some(shapes) = preview_shapes(s, &|p| p, 1.0) else {
             let (img, area) = doc::patch(s, font, 1.0).unwrap();
             let [w, h] = img.resolution();
-            return ink(w, h, |x, y| img.pixels()[y * w + x].a() > 80).translate(area.min.to_vec2());
+            return ink(w, h, |x, y| img.pixels()[y * w + x].a() > 80)
+                .translate(area.min.to_vec2());
         };
         let options = egui::epaint::TessellationOptions {
             feathering: false,
@@ -1038,7 +1382,9 @@ mod tests {
         };
         let mut t = egui::epaint::Tessellator::new(1.0, options, [1, 1], Vec::new());
         let mut mesh = egui::Mesh::default();
-        shapes.into_iter().for_each(|s| t.tessellate_shape(s, &mut mesh));
+        shapes
+            .into_iter()
+            .for_each(|s| t.tessellate_shape(s, &mut mesh));
         mesh.calc_bounds()
     }
 
@@ -1046,35 +1392,84 @@ mod tests {
     fn preview_and_frame_match_the_final_picture() {
         let (font, _) = doc::load_font();
         let ground = image::Rgba([128, 128, 128, 255]);
-        let base = Arc::new(image::RgbaImage::from_pixel(PICTURE.x as u32, PICTURE.y as u32, ground));
+        let base = Arc::new(image::RgbaImage::from_pixel(
+            PICTURE.x as u32,
+            PICTURE.y as u32,
+            ground,
+        ));
         for width in [2.0, 40.0] {
-            let style = Style { color: Color32::BLACK, width };
+            let style = Style {
+                color: Color32::BLACK,
+                width,
+            };
             let (a, b) = (pos2(320.0, 230.0), pos2(560.0, 370.0));
             let pts = vec![a, pos2(400.0, 240.0), pos2(480.0, 300.0), b];
             let shapes = [
                 Shape::Arrow { a, b, style },
                 Shape::Line { a, b, style },
-                Shape::Line { a, b: pos2(560.0, 230.0), style },
+                Shape::Line {
+                    a,
+                    b: pos2(560.0, 230.0),
+                    style,
+                },
                 Shape::Rect { a, b, style },
                 Shape::Ellipse { a, b, style },
-                Shape::Pen { pts: pts.clone(), style },
-                Shape::Pen { pts: vec![a], style },
+                Shape::Pen {
+                    pts: pts.clone(),
+                    style,
+                },
+                Shape::Pen {
+                    pts: vec![a],
+                    style,
+                },
                 Shape::Highlight { pts, style },
-                Shape::Highlight { pts: vec![a, pos2(560.0, 230.0)], style },
-                Shape::Highlight { pts: vec![a], style },
-                Shape::Step { pos: a, n: 12, style },
-                Shape::Text { pos: a, text: "Ag j\nsecond".into(), style },
-                Shape::Callout { tip: b, pos: a, text: "Go".into(), style },
+                Shape::Highlight {
+                    pts: vec![a, pos2(560.0, 230.0)],
+                    style,
+                },
+                Shape::Highlight {
+                    pts: vec![a],
+                    style,
+                },
+                Shape::Step {
+                    pos: a,
+                    n: 12,
+                    style,
+                },
+                Shape::Text {
+                    pos: a,
+                    text: "Ag j\nsecond".into(),
+                    style,
+                },
+                Shape::Callout {
+                    tip: b,
+                    pos: a,
+                    text: "Go".into(),
+                    style,
+                },
             ];
             for s in shapes {
-                let out = doc::render(&Doc { base: base.clone(), shapes: vec![s.clone()] }, &font, None);
+                let out = doc::render(
+                    &Doc {
+                        base: base.clone(),
+                        shapes: vec![s.clone()],
+                    },
+                    &font,
+                    None,
+                );
                 let drawn = ink(out.width() as usize, out.height() as usize, |x, y| {
                     let p = out.get_pixel(x as u32, y as u32);
                     (0..3).any(|k| p[k].abs_diff(ground[k]) > 40)
                 });
-                for (what, got) in [("preview", preview_extent(&s, &font)), ("frame", s.bounds(&font))] {
+                for (what, got) in [
+                    ("preview", preview_extent(&s, &font)),
+                    ("frame", s.bounds(&font)),
+                ] {
                     let off = (got.min - drawn.min).abs().max((got.max - drawn.max).abs());
-                    assert!(off.max_elem() <= 1.5, "{what} of {s:?}: {got:?}, final picture {drawn:?}");
+                    assert!(
+                        off.max_elem() <= 1.5,
+                        "{what} of {s:?}: {got:?}, final picture {drawn:?}"
+                    );
                 }
             }
         }
@@ -1091,7 +1486,10 @@ mod tests {
     fn a_big_picture_takes_three_quarters_of_the_screen() {
         let (size, flush) = window_for(vec2(3024.0, 1964.0), SCREEN);
         assert!(flush);
-        assert!(size.x <= SCREEN.x * 0.75 + 0.5 && size.y <= SCREEN.y * 0.75 + 0.5, "{size:?}");
+        assert!(
+            size.x <= SCREEN.x * 0.75 + 0.5 && size.y <= SCREEN.y * 0.75 + 0.5,
+            "{size:?}"
+        );
         let shape = (size.y - TOP_BAR_H - BOTTOM_STRIP_H) / size.x;
         assert!((shape - 1964.0 / 3024.0).abs() < 0.002, "{size:?}");
     }

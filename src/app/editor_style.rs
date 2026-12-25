@@ -114,11 +114,26 @@ impl Look {
 
     /// The raised background of a capsule, button or the pill.
     pub fn capsule(&self, p: &egui::Painter, r: Rect, radius: f32) {
-        let shadow = Shadow { offset: [0, 1], blur: 4, spread: 0, color: self.drop };
+        let shadow = Shadow {
+            offset: [0, 1],
+            blur: 4,
+            spread: 0,
+            color: self.drop,
+        };
         p.add(shadow.as_shape(r, radius));
         p.rect_filled(r, radius, self.glass);
-        p.rect_stroke(r, radius, Stroke::new(0.5, self.edge_out), StrokeKind::Outside);
-        p.rect_stroke(r, radius, Stroke::new(0.5, self.edge_in), StrokeKind::Inside);
+        p.rect_stroke(
+            r,
+            radius,
+            Stroke::new(0.5, self.edge_out),
+            StrokeKind::Outside,
+        );
+        p.rect_stroke(
+            r,
+            radius,
+            Stroke::new(0.5, self.edge_in),
+            StrokeKind::Inside,
+        );
     }
 
     /// The frame of a menu or popover.
@@ -127,22 +142,46 @@ impl Look {
             .fill(self.pop)
             .inner_margin(Margin::same(margin))
             .corner_radius(radius)
-            .stroke(Stroke::new(0.5, if self.dark { white(0.16) } else { black(0.14) }))
-            .shadow(Shadow { offset: [0, 12], blur: 36, spread: 0, color: black(0.3) })
+            .stroke(Stroke::new(
+                0.5,
+                if self.dark { white(0.16) } else { black(0.14) },
+            ))
+            .shadow(Shadow {
+                offset: [0, 12],
+                blur: 36,
+                spread: 0,
+                color: black(0.3),
+            })
     }
 
     /// The egui style while the editor draws: for tooltips, dialogs, the colour picker and
     /// the crop buttons. `base` is the app's own (dark) style.
     pub fn style(&self, base: &egui::Style) -> egui::Style {
         let mut s = base.clone();
-        let mut v = if self.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+        let mut v = if self.dark {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
+        };
         let solid = self.pop;
-        let button = if self.dark { Color32::from_rgb(78, 80, 88) } else { Color32::from_rgb(236, 237, 240) };
-        let hovered = if self.dark { Color32::from_rgb(94, 96, 105) } else { Color32::from_rgb(222, 223, 228) };
+        let button = if self.dark {
+            Color32::from_rgb(78, 80, 88)
+        } else {
+            Color32::from_rgb(236, 237, 240)
+        };
+        let hovered = if self.dark {
+            Color32::from_rgb(94, 96, 105)
+        } else {
+            Color32::from_rgb(222, 223, 228)
+        };
         v.panel_fill = self.stage;
         v.window_fill = solid;
         v.window_stroke = Stroke::new(0.5, self.hair);
-        v.extreme_bg_color = if self.dark { Color32::from_rgb(28, 29, 34) } else { Color32::WHITE };
+        v.extreme_bg_color = if self.dark {
+            Color32::from_rgb(28, 29, 34)
+        } else {
+            Color32::WHITE
+        };
         v.selection.bg_fill = ACCENT;
         v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
         v.hyperlink_color = ACCENT;
@@ -194,14 +233,20 @@ fn ui_font() -> Option<egui::epaint::text::Blob> {
 /// Linux has no UI font to count on: Inter is compiled in (SIL OFL 1.1, see linux/fonts).
 #[cfg(target_os = "linux")]
 fn ui_font() -> Option<egui::epaint::text::Blob> {
-    Some(Arc::new(include_bytes!("../../linux/fonts/InterVariable.ttf").as_slice()))
+    Some(Arc::new(
+        include_bytes!("../../linux/fonts/InterVariable.ttf").as_slice(),
+    ))
 }
 
 /// Adds the families above: the variable UI font at each weight (see `ui_font`), with
 /// egui's fonts behind it for key symbols and other scripts. Without that font the families
 /// are egui's fonts alone.
 pub(super) fn add_fonts(fonts: &mut egui::FontDefinitions) {
-    let fallback = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
+    let fallback = fonts
+        .families
+        .get(&egui::FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
     let system = ui_font();
     for weight in [400u16, 510, 600, 650] {
         let mut list = fallback.clone();
@@ -209,8 +254,16 @@ pub(super) fn add_fonts(fonts: &mut egui::FontDefinitions) {
             let name = format!("system{weight}");
             // The optical size for small text, as AppKit picks it.
             let coords = VariationCoords::new([(b"wght", f32::from(weight)), (b"opsz", 17.0)]);
-            let tweak = FontTweak { coords, hinting: Some(false), subpixel_binning: Some(true), ..Default::default() };
-            fonts.font_data.insert(name.clone(), Arc::new(egui::FontData::from_blob(bytes.clone(), 0).tweak(tweak)));
+            let tweak = FontTweak {
+                coords,
+                hinting: Some(false),
+                subpixel_binning: Some(true),
+                ..Default::default()
+            };
+            fonts.font_data.insert(
+                name.clone(),
+                Arc::new(egui::FontData::from_blob(bytes.clone(), 0).tweak(tweak)),
+            );
             list.insert(0, name);
         }
         fonts.families.insert(family(weight), list);

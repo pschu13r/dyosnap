@@ -30,7 +30,11 @@ pub(super) fn scale_dpi(scale: f32) -> [f32; 2] {
 pub(super) fn add_png_dpi(png: &mut Vec<u8>, dpi: [f32; 2]) {
     // Behind the signature and IHDR, which is always the first chunk.
     const AT: usize = 33;
-    if !png.starts_with(PNG_SIGNATURE) || png.get(12..16) != Some(b"IHDR") || png.len() < AT || has_phys(png) {
+    if !png.starts_with(PNG_SIGNATURE)
+        || png.get(12..16) != Some(b"IHDR")
+        || png.len() < AT
+        || has_phys(png)
+    {
         return;
     }
     let mut chunk = [0; 21];
@@ -48,7 +52,9 @@ pub(super) fn add_png_dpi(png: &mut Vec<u8>, dpi: [f32; 2]) {
 
 /// `add_png_dpi` for a file. The pixels are not encoded again.
 pub(super) fn add_file_dpi(p: &Path, dpi: [f32; 2]) {
-    let Ok(mut data) = std::fs::read(p) else { return };
+    let Ok(mut data) = std::fs::read(p) else {
+        return;
+    };
     let len = data.len();
     add_png_dpi(&mut data, dpi);
     if data.len() != len
@@ -84,7 +90,11 @@ fn crc32(data: &[u8]) -> u32 {
 
 fn head(p: &Path) -> Option<Vec<u8>> {
     let mut head = Vec::new();
-    std::fs::File::open(p).ok()?.take(HEAD).read_to_end(&mut head).ok()?;
+    std::fs::File::open(p)
+        .ok()?
+        .take(HEAD)
+        .read_to_end(&mut head)
+        .ok()?;
     Some(head)
 }
 
@@ -92,7 +102,8 @@ fn head(p: &Path) -> Option<Vec<u8>> {
 pub(super) fn data_scale(data: &[u8]) -> Option<f32> {
     let [x, y] = data_dpi(data)?;
     // Resolutions are stored rounded (144 dpi is 5669 pixels per metre).
-    ((x - y).abs() < 0.5 && (71.5..=288.5).contains(&x)).then(|| ((x / 72.0 * 100.0).round() / 100.0).max(1.0))
+    ((x - y).abs() < 0.5 && (71.5..=288.5).contains(&x))
+        .then(|| ((x / 72.0 * 100.0).round() / 100.0).max(1.0))
 }
 
 fn data_dpi(data: &[u8]) -> Option<[f32; 2]> {
@@ -106,12 +117,20 @@ fn data_dpi(data: &[u8]) -> Option<[f32; 2]> {
 
 fn u16_at(d: &[u8], at: usize, little: bool) -> Option<u16> {
     let b = d.get(at..at.checked_add(2)?)?.try_into().ok()?;
-    Some(if little { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) })
+    Some(if little {
+        u16::from_le_bytes(b)
+    } else {
+        u16::from_be_bytes(b)
+    })
 }
 
 fn u32_at(d: &[u8], at: usize, little: bool) -> Option<u32> {
     let b = d.get(at..at.checked_add(4)?)?.try_into().ok()?;
-    Some(if little { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) })
+    Some(if little {
+        u32::from_le_bytes(b)
+    } else {
+        u32::from_be_bytes(b)
+    })
 }
 
 fn png_dpi(mut d: &[u8]) -> Option<(f32, f32)> {
@@ -135,7 +154,9 @@ fn png_dpi(mut d: &[u8]) -> Option<(f32, f32)> {
 
 fn jpeg_dpi(mut d: &[u8]) -> Option<(f32, f32)> {
     loop {
-        let (&[0xff, marker], len) = (d.get(..2)?, usize::from(u16_at(d, 2, false)?)) else { return None };
+        let (&[0xff, marker], len) = (d.get(..2)?, usize::from(u16_at(d, 2, false)?)) else {
+            return None;
+        };
         // The pixels start: nothing more to find.
         if marker == 0xda {
             return None;
@@ -179,7 +200,9 @@ fn exif_dpi(d: &[u8]) -> Option<(f32, f32)> {
         let rational = || {
             let at = u32_at(d, entry + 8, le)? as usize;
             let below = u32_at(d, at.checked_add(4)?, le)?;
-            (below > 0).then(|| u32_at(d, at, le).map(|above| above as f32 / below as f32)).flatten()
+            (below > 0)
+                .then(|| u32_at(d, at, le).map(|above| above as f32 / below as f32))
+                .flatten()
         };
         match u16_at(d, entry, le)? {
             0x011a => x = rational(),
@@ -219,7 +242,9 @@ pub(super) mod tests {
     /// A real PNG of the given size with `x` by `y` pixels per metre.
     pub(crate) fn png(size: [u32; 2], x: u32, y: u32) -> Vec<u8> {
         let mut out = std::io::Cursor::new(Vec::new());
-        image::RgbaImage::new(size[0], size[1]).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        image::RgbaImage::new(size[0], size[1])
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
         let mut out = out.into_inner();
         let mut data = x.to_be_bytes().to_vec();
         data.extend_from_slice(&y.to_be_bytes());
@@ -241,7 +266,11 @@ pub(super) mod tests {
 
     fn exif(dpi: u32) -> Vec<u8> {
         let mut t = b"MM\0\x2a\0\0\0\x08\0\x03".to_vec();
-        for (tag, kind, value) in [(0x011a_u16, 5_u16, 50_u32), (0x011b, 5, 50), (0x0128, 3, 2 << 16)] {
+        for (tag, kind, value) in [
+            (0x011a_u16, 5_u16, 50_u32),
+            (0x011b, 5, 50),
+            (0x0128, 3, 2 << 16),
+        ] {
             t.extend_from_slice(&tag.to_be_bytes());
             t.extend_from_slice(&kind.to_be_bytes());
             t.extend_from_slice(&1_u32.to_be_bytes());
@@ -270,10 +299,14 @@ pub(super) mod tests {
     #[test]
     fn missing_unequal_and_implausible_resolutions_give_none() {
         let mut plain = std::io::Cursor::new(Vec::new());
-        image::RgbaImage::new(2, 2).write_to(&mut plain, image::ImageFormat::Png).unwrap();
+        image::RgbaImage::new(2, 2)
+            .write_to(&mut plain, image::ImageFormat::Png)
+            .unwrap();
         assert_eq!(data_scale(plain.get_ref()), None);
         let mut jpeg = std::io::Cursor::new(Vec::new());
-        image::RgbImage::new(2, 2).write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
+        image::RgbImage::new(2, 2)
+            .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+            .unwrap();
         assert_eq!(data_scale(jpeg.get_ref()), None);
         assert_eq!(data_scale(&png([2, 2], 5669, 2835)), None);
         assert_eq!(data_scale(&png([2, 2], 1000, 1000)), None);
@@ -287,7 +320,10 @@ pub(super) mod tests {
         for whole in [png([2, 2], 5669, 5669), jfif(1, 144, 144), exif(144)] {
             for end in 0..whole.len() {
                 // Cut short anywhere: the right answer or none, never a panic.
-                assert!(matches!(data_scale(&whole[..end]), None | Some(2.0)), "{end}");
+                assert!(
+                    matches!(data_scale(&whole[..end]), None | Some(2.0)),
+                    "{end}"
+                );
             }
             for at in 0..whole.len() {
                 let mut bad = whole.clone();
@@ -300,12 +336,18 @@ pub(super) mod tests {
     }
 
     fn gradient() -> image::RgbaImage {
-        image::RgbaImage::from_fn(40, 20, |x, y| image::Rgba([(x * 6) as u8, (y * 12) as u8, 90, 255]))
+        image::RgbaImage::from_fn(40, 20, |x, y| {
+            image::Rgba([(x * 6) as u8, (y * 12) as u8, 90, 255])
+        })
     }
 
     fn written(dir: &Path, name: &str, dpi: Option<[f32; 2]>) -> std::path::PathBuf {
         let p = dir.join(name);
-        std::fs::write(&p, crate::app::files::encode_image(&gradient(), &p, 90, dpi).unwrap()).unwrap();
+        std::fs::write(
+            &p,
+            crate::app::files::encode_image(&gradient(), &p, 90, dpi).unwrap(),
+        )
+        .unwrap();
         p
     }
 
@@ -319,16 +361,29 @@ pub(super) mod tests {
     fn written_pictures_carry_their_resolution_and_the_same_pixels() {
         let dir = test_dir("writescale");
         for ext in ["png", "jpg"] {
-            let bare = image::open(written(&dir, &format!("bare.{ext}"), None)).unwrap().to_rgba8();
+            let bare = image::open(written(&dir, &format!("bare.{ext}"), None))
+                .unwrap()
+                .to_rgba8();
             // Scale 1 and 2 (also a shrunk Retina capture, which has scale 1), and 96 dpi.
-            for (dpi, scale) in [(scale_dpi(1.0), 1.0), (scale_dpi(2.0), 2.0), ([96.0; 2], 1.33)] {
+            for (dpi, scale) in [
+                (scale_dpi(1.0), 1.0),
+                (scale_dpi(2.0), 2.0),
+                ([96.0; 2], 1.33),
+            ] {
                 let p = written(&dir, &format!("{scale}.{ext}"), Some(dpi));
                 assert_eq!(file_scale(&p), Some(scale), "{ext}");
                 let back = file_dpi(&p).unwrap();
-                assert!((back[0] - dpi[0]).abs() < 0.1 && back[0] == back[1], "{ext} {back:?}");
+                assert!(
+                    (back[0] - dpi[0]).abs() < 0.1 && back[0] == back[1],
+                    "{ext} {back:?}"
+                );
                 assert_eq!(image::open(&p).unwrap().to_rgba8(), bare, "{ext}");
                 // Opened and saved again: the same resolution.
-                assert_eq!(file_dpi(&written(&dir, &format!("again.{ext}"), Some(back))), Some(back), "{ext}");
+                assert_eq!(
+                    file_dpi(&written(&dir, &format!("again.{ext}"), Some(back))),
+                    Some(back),
+                    "{ext}"
+                );
             }
         }
         assert_eq!(file_dpi(&written(&dir, "none.png", None)), None);
@@ -341,7 +396,10 @@ pub(super) mod tests {
         let dir = test_dir("addscale");
         let p = written(&dir, "bare.png", None);
         add_file_dpi(&p, scale_dpi(2.0));
-        assert_eq!(std::fs::read(&p).unwrap(), std::fs::read(written(&dir, "with.png", Some(scale_dpi(2.0)))).unwrap());
+        assert_eq!(
+            std::fs::read(&p).unwrap(),
+            std::fs::read(written(&dir, "with.png", Some(scale_dpi(2.0)))).unwrap()
+        );
         assert!(image::open(&p).is_ok());
         add_file_dpi(&p, scale_dpi(1.0));
         assert_eq!(file_scale(&p), Some(2.0));
@@ -359,7 +417,10 @@ pub(super) mod tests {
         let taken = png([400, 200], 5669, 5669);
         let saved = crate::app::files::write_new(&dir, "Snap", "png", &taken).unwrap();
         let ppp = file_scale(&saved).unwrap();
-        assert_eq!(crate::editor::natural_size([400, 200], ppp), crate::editor::natural_size([400, 200], 2.0));
+        assert_eq!(
+            crate::editor::natural_size([400, 200], ppp),
+            crate::editor::natural_size([400, 200], 2.0)
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 }

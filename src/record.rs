@@ -10,7 +10,9 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 pub fn find_ffmpeg() -> Option<PathBuf> {
-    platform::ffmpeg_candidates().into_iter().find(|p| p.is_file())
+    platform::ffmpeg_candidates()
+        .into_iter()
+        .find(|p| p.is_file())
 }
 
 #[derive(Clone, Debug)]
@@ -48,13 +50,21 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    pub fn start(opts: RecordOptions, ffmpeg: Option<PathBuf>, devices: &Devices) -> Result<Self, String> {
+    pub fn start(
+        opts: RecordOptions,
+        ffmpeg: Option<PathBuf>,
+        devices: &Devices,
+    ) -> Result<Self, String> {
         let screen_index = devices
             .screens
             .iter()
             .find(|(n, _)| *n == opts.screen)
             .map(|(_, i)| *i)
-            .or(if opts.screen == 0 { devices.screen_index } else { None });
+            .or(if opts.screen == 0 {
+                devices.screen_index
+            } else {
+                None
+            });
         let backend = match (ffmpeg, screen_index) {
             (Some(exe), Some(screen_index)) => Backend::Ffmpeg { exe, screen_index },
             _ => Backend::ScreenCapture,
@@ -62,7 +72,9 @@ impl Recorder {
         // Linux has no recorder of its own: its `fallback_record_command` starts and fails at
         // once, too late for the caller to take back what it did for the recording.
         if cfg!(target_os = "linux") && matches!(backend, Backend::ScreenCapture) {
-            return Err("Recording needs ffmpeg. Install it with your package manager.".to_string());
+            return Err(
+                "Recording needs ffmpeg. Install it with your package manager.".to_string(),
+            );
         }
         let mut rec = Recorder {
             opts,
@@ -89,11 +101,14 @@ impl Recorder {
 
     pub fn elapsed(&self) -> Duration {
         let now = self.paused_at.unwrap_or_else(Instant::now);
-        now.saturating_duration_since(self.started).saturating_sub(self.paused_total)
+        now.saturating_duration_since(self.started)
+            .saturating_sub(self.paused_total)
     }
 
     fn log_sink(&self) -> Stdio {
-        std::fs::File::create(&self.log).map(Stdio::from).unwrap_or_else(|_| Stdio::null())
+        std::fs::File::create(&self.log)
+            .map(Stdio::from)
+            .unwrap_or_else(|_| Stdio::null())
     }
 
     fn start_segment(&mut self) -> Result<(), String> {
@@ -118,23 +133,47 @@ impl Recorder {
                 }
                 let mut cmd = Command::new(exe);
                 cmd.args(["-hide_banner", "-loglevel", "error", "-y"])
-                    .args(platform::ffmpeg_input_args(*screen_index, o.screen, o.audio.as_deref(), o.fps, o.cursor, o.clicks))
+                    .args(platform::ffmpeg_input_args(
+                        *screen_index,
+                        o.screen,
+                        o.audio.as_deref(),
+                        o.fps,
+                        o.cursor,
+                        o.clicks,
+                    ))
                     .args(["-vf", &filter])
                     .args(["-r", &o.fps.to_string()])
-                    .args(platform::video_encoder_args(o.quality.video_q(), out_w, out_h, o.fps));
+                    .args(platform::video_encoder_args(
+                        o.quality.video_q(),
+                        out_w,
+                        out_h,
+                        o.fps,
+                    ));
                 if o.audio.is_some() {
                     cmd.args(platform::audio_encoder_args());
                 }
                 cmd.arg(&seg);
                 self.segments.push(seg);
-                cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(self.log_sink()).spawn()
+                cmd.stdin(Stdio::piped())
+                    .stdout(Stdio::null())
+                    .stderr(self.log_sink())
+                    .spawn()
             }
             Backend::ScreenCapture => {
                 let seg = platform::temp_file("rec", platform::FALLBACK_EXT);
                 let _ = (x, y, w, h);
-                let mut cmd = platform::fallback_record_command(o.rect_global, o.cursor, o.clicks, o.audio.is_some(), &seg);
+                let mut cmd = platform::fallback_record_command(
+                    o.rect_global,
+                    o.cursor,
+                    o.clicks,
+                    o.audio.is_some(),
+                    &seg,
+                );
                 self.segments.push(seg);
-                cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(self.log_sink()).spawn()
+                cmd.stdin(Stdio::piped())
+                    .stdout(Stdio::null())
+                    .stderr(self.log_sink())
+                    .spawn()
             }
         };
         match child {
@@ -159,7 +198,10 @@ impl Recorder {
                     .join(" ");
                 self.child = None;
                 let msg = if msg.trim().is_empty() {
-                    format!("Recording stopped unexpectedly ({status}). {}", platform::SCREEN_PERMISSION_HINT)
+                    format!(
+                        "Recording stopped unexpectedly ({status}). {}",
+                        platform::SCREEN_PERMISSION_HINT
+                    )
                 } else {
                     format!("Recording stopped: {}", msg.trim())
                 };
@@ -170,7 +212,9 @@ impl Recorder {
     }
 
     fn stop_segment(&mut self) {
-        let Some(mut child) = self.child.take() else { return };
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
         match self.backend {
             Backend::Ffmpeg { .. } => {
                 if let Some(mut stdin) = child.stdin.take() {
@@ -224,11 +268,23 @@ impl Recorder {
     pub fn finish(mut self, dest_stem_path: PathBuf) -> Result<PathBuf, String> {
         self.stop_segment();
         platform::end_screen_session();
-        let segments: Vec<PathBuf> = self.segments.iter().filter(|p| p.exists()).cloned().collect();
+        let segments: Vec<PathBuf> = self
+            .segments
+            .iter()
+            .filter(|p| p.exists())
+            .cloned()
+            .collect();
         if segments.is_empty() {
-            return Err(format!("No video was recorded. {}", platform::SCREEN_PERMISSION_HINT));
+            return Err(format!(
+                "No video was recorded. {}",
+                platform::SCREEN_PERMISSION_HINT
+            ));
         }
-        let ext = segments[0].extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_string();
+        let ext = segments[0]
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("mp4")
+            .to_string();
         let dest = dest_stem_path.with_extension(&ext);
         if let Some(d) = dest.parent() {
             let _ = std::fs::create_dir_all(d);
@@ -245,13 +301,27 @@ impl Recorder {
         let list = platform::temp_file("list", "txt");
         let body: String = segments
             .iter()
-            .map(|p| format!("file '{}'\n", p.display().to_string().replace('\'', "'\\''")))
+            .map(|p| {
+                format!(
+                    "file '{}'\n",
+                    p.display().to_string().replace('\'', "'\\''")
+                )
+            })
             .collect();
         std::fs::write(&list, body).map_err(|e| e.to_string())?;
         // `-safe 0` stays: the segment paths are absolute, which safe mode rejects. The list is
         // ours, so this is fine; `-protocol_whitelist file` keeps it to local files.
         let ok = Command::new(exe)
-            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0"])
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+            ])
             .args(["-protocol_whitelist", "file", "-i"])
             .arg(&list)
             .args(["-c", "copy"])
@@ -301,7 +371,10 @@ mod tests {
         let ff = find_ffmpeg().expect("ffmpeg");
         // Linux records from the shared screen, which the still picture starts sharing.
         #[cfg(target_os = "linux")]
-        assert!(!platform::capture_all_screens(1, false).is_empty(), "no screen shared");
+        assert!(
+            !platform::capture_all_screens(1, false).is_empty(),
+            "no screen shared"
+        );
         let devices = platform::list_devices(&ff);
         assert!(devices.screen_index.is_some());
         let opts = RecordOptions {
@@ -322,7 +395,9 @@ mod tests {
         r.toggle_pause();
         std::thread::sleep(Duration::from_millis(1500));
         assert!(r.poll_failure().is_none());
-        let out = r.finish(std::env::temp_dir().join("dyosnap-test-rec")).unwrap();
+        let out = r
+            .finish(std::env::temp_dir().join("dyosnap-test-rec"))
+            .unwrap();
         let meta = std::fs::metadata(&out).unwrap();
         assert!(meta.len() > 1000, "file too small");
         println!("recorded {} ({} bytes)", out.display(), meta.len());

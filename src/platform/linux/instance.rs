@@ -21,7 +21,10 @@ struct Inbox {
     queue: Vec<String>,
 }
 
-static INBOX: Mutex<Inbox> = Mutex::new(Inbox { sink: None, queue: Vec::new() });
+static INBOX: Mutex<Inbox> = Mutex::new(Inbox {
+    sink: None,
+    queue: Vec::new(),
+});
 /// Keeps the bus name for as long as the process lives.
 static CONN: OnceLock<zbus::Connection> = OnceLock::new();
 
@@ -55,7 +58,10 @@ impl Service {
     fn open(&self, uris: Vec<String>, platform_data: Data) {
         keep_token(&platform_data);
         // Like the command line: the first file that exists, as an absolute path.
-        let file = uris.iter().filter_map(|u| uri_to_path(u)).find(|p| p.is_file());
+        let file = uris
+            .iter()
+            .filter_map(|u| uri_to_path(u))
+            .find(|p| p.is_file());
         match file {
             Some(p) => {
                 let p = std::fs::canonicalize(&p).unwrap_or(p);
@@ -72,7 +78,9 @@ impl Service {
 
 /// The activation token of the other start, so the window can come to the front.
 fn keep_token(data: &Data) {
-    let token = data.get("activation-token").and_then(|v| <&str>::try_from(&**v).ok());
+    let token = data
+        .get("activation-token")
+        .and_then(|v| <&str>::try_from(&**v).ok());
     if let Some(t) = token.filter(|t| !t.is_empty()) {
         remember_activation_token(t.to_string());
     }
@@ -86,7 +94,10 @@ pub fn single_instance(open: Option<&Path>, background: bool) -> bool {
         let conn = zbus::Connection::session().await?;
         conn.object_server().at(PATH, Service).await?;
         // zbus reports a name that another process owns as the error `NameTaken`.
-        match conn.request_name_with_flags(APP_ID, RequestNameFlags::DO_NOT_QUEUE).await {
+        match conn
+            .request_name_with_flags(APP_ID, RequestNameFlags::DO_NOT_QUEUE)
+            .await
+        {
             Ok(RequestNameReply::PrimaryOwner | RequestNameReply::AlreadyOwner) => {
                 let _ = CONN.set(conn);
                 return Ok(false);
@@ -99,17 +110,20 @@ pub fn single_instance(open: Option<&Path>, background: bool) -> bool {
             return Ok(true);
         }
         let mut data: HashMap<&str, Value> = HashMap::new();
-        let token = std::env::var("XDG_ACTIVATION_TOKEN").or_else(|_| std::env::var("DESKTOP_STARTUP_ID"));
+        let token =
+            std::env::var("XDG_ACTIVATION_TOKEN").or_else(|_| std::env::var("DESKTOP_STARTUP_ID"));
         if let Some(t) = token.ok().filter(|t| !t.is_empty()) {
             data.insert("activation-token", Value::from(t));
         }
         match open {
             Some(p) => {
                 let uris = vec![path_to_uri(p)];
-                conn.call_method(Some(APP_ID), PATH, Some(IFACE), "Open", &(uris, data)).await?;
+                conn.call_method(Some(APP_ID), PATH, Some(IFACE), "Open", &(uris, data))
+                    .await?;
             }
             None => {
-                conn.call_method(Some(APP_ID), PATH, Some(IFACE), "Activate", &(data,)).await?;
+                conn.call_method(Some(APP_ID), PATH, Some(IFACE), "Activate", &(data,))
+                    .await?;
             }
         }
         Ok(true)
@@ -129,7 +143,10 @@ fn uri_to_path(uri: &str) -> Option<PathBuf> {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && b.len() >= i + 3 && let Ok(v) = u8::from_str_radix(&rest[i + 1..i + 3], 16) {
+        if b[i] == b'%'
+            && b.len() >= i + 3
+            && let Ok(v) = u8::from_str_radix(&rest[i + 1..i + 3], 16)
+        {
             out.push(v);
             i += 3;
             continue;

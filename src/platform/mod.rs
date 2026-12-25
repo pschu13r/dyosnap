@@ -20,7 +20,9 @@ mod linux;
 pub use linux::*;
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-compile_error!("DyoSnap runs on macOS and Linux. A port adds src/platform/<os>/ (see src/platform/mod.rs).");
+compile_error!(
+    "DyoSnap runs on macOS and Linux. A port adds src/platform/<os>/ (see src/platform/mod.rs)."
+);
 
 /// The app id. On Linux it names the .desktop file and is how the portals remember
 /// what was allowed.
@@ -129,7 +131,9 @@ fn private_dir(dir: &std::path::Path, uid: u32) -> bool {
         let _ = std::fs::create_dir_all(parent);
     }
     let _ = std::fs::DirBuilder::new().mode(0o700).create(dir);
-    let Ok(meta) = std::fs::symlink_metadata(dir) else { return false };
+    let Ok(meta) = std::fs::symlink_metadata(dir) else {
+        return false;
+    };
     if !meta.file_type().is_dir() || meta.uid() != uid {
         return false;
     }
@@ -143,7 +147,12 @@ fn private_dir(dir: &std::path::Path, uid: u32) -> bool {
 fn random_u64() -> u64 {
     use std::hash::{BuildHasher, Hasher};
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    h.write_u128(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0),
+    );
     h.finish()
 }
 
@@ -170,7 +179,10 @@ pub enum MenuEntry {
         key: Option<crate::settings::Hotkey>,
     },
     Separator,
-    Submenu { text: String, items: Vec<MenuEntry> },
+    Submenu {
+        text: String,
+        items: Vec<MenuEntry>,
+    },
 }
 
 /// Called with the id of a chosen menu item or a pressed global shortcut. It runs on a
@@ -183,8 +195,13 @@ pub type Sink = std::sync::Arc<dyn Fn(String) + Send + Sync>;
 pub fn tray_pixels(recording: bool, light: bool) -> Vec<u8> {
     use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
     let n = TRAY_PX;
-    let Some(mut pm) = Pixmap::new(n, n) else { return vec![0; (n * n * 4) as usize] };
-    let mut paint = Paint { anti_alias: true, ..Default::default() };
+    let Some(mut pm) = Pixmap::new(n, n) else {
+        return vec![0; (n * n * 4) as usize];
+    };
+    let mut paint = Paint {
+        anti_alias: true,
+        ..Default::default()
+    };
     if recording {
         paint.set_color_rgba8(230, 40, 40, 255);
         if let Some(c) = PathBuilder::from_circle(22.0, 22.0, 13.0) {
@@ -228,13 +245,19 @@ mod tests {
         // New folder: made with 0700.
         let fresh = base.join("fresh");
         assert!(super::private_dir(&fresh, uid));
-        assert_eq!(std::fs::metadata(&fresh).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(
+            std::fs::metadata(&fresh).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
         // Our own open folder (older DyoSnap): closed to 0700.
         let open = base.join("open");
         std::fs::create_dir(&open).unwrap();
         std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o775)).unwrap();
         assert!(super::private_dir(&open, uid));
-        assert_eq!(std::fs::metadata(&open).unwrap().permissions().mode() & 0o777, 0o700);
+        assert_eq!(
+            std::fs::metadata(&open).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
         // A symlink to a folder is refused, even to our own.
         let link = base.join("link");
         std::os::unix::fs::symlink(&fresh, &link).unwrap();
@@ -245,7 +268,10 @@ mod tests {
         let (a, b) = (super::temp_file("t", "png"), super::temp_file("t", "png"));
         assert_ne!(a, b);
         let dir = a.parent().unwrap();
-        assert_eq!(std::fs::metadata(dir).unwrap().permissions().mode() & 0o077, 0);
+        assert_eq!(
+            std::fs::metadata(dir).unwrap().permissions().mode() & 0o077,
+            0
+        );
         std::fs::remove_dir_all(&base).unwrap();
     }
 }

@@ -14,7 +14,9 @@ pub struct Tray(tray_icon::TrayIcon);
 impl Tray {
     pub fn new(menu: Vec<MenuEntry>, sink: Sink) -> Option<Self> {
         crate::platform::send_opened_files_to(sink.clone());
-        tray_icon::menu::MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: tray_icon::menu::MenuEvent| sink(e.id.0.clone()))));
+        tray_icon::menu::MenuEvent::set_event_handler(Some(std::sync::Arc::new(
+            move |e: tray_icon::menu::MenuEvent| sink(e.id.0.clone()),
+        )));
         let mut b = tray_icon::TrayIconBuilder::new()
             .with_menu(Box::new(build(&menu)))
             .with_tooltip("DyoSnap")
@@ -52,7 +54,10 @@ fn icon(recording: bool) -> Option<tray_icon::Icon> {
 fn icon_pixels(recording: bool) -> Vec<u8> {
     use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Stroke, Transform};
     let mut pm = Pixmap::new(ICON_PX, ICON_PX).expect("icon size");
-    let mut paint = Paint { anti_alias: true, ..Default::default() };
+    let mut paint = Paint {
+        anti_alias: true,
+        ..Default::default()
+    };
     let c = ICON_PX as f32 / 2.0;
     if recording {
         paint.set_color(Color::from_rgba8(255, 59, 48, 255));
@@ -61,13 +66,29 @@ fn icon_pixels(recording: bool) -> Vec<u8> {
         }
         paint.set_color(Color::WHITE);
         if let Some(ring) = PathBuilder::from_circle(c, c, 12.0) {
-            pm.stroke_path(&ring, &paint, &Stroke { width: 2.0, ..Default::default() }, Transform::identity(), None);
+            pm.stroke_path(
+                &ring,
+                &paint,
+                &Stroke {
+                    width: 2.0,
+                    ..Default::default()
+                },
+                Transform::identity(),
+                None,
+            );
         }
     } else {
         paint.set_color(Color::BLACK);
         // 680 units of the camera's grid are 21 points.
         let scale = 42.0 / 680.0;
-        let t = Transform::from_row(scale, 0.0, 0.0, scale, c - camera::CENTER.0 * scale, c - camera::CENTER.1 * scale);
+        let t = Transform::from_row(
+            scale,
+            0.0,
+            0.0,
+            scale,
+            c - camera::CENTER.0 * scale,
+            c - camera::CENTER.1 * scale,
+        );
         if let Some(p) = camera::camera(124.0) {
             pm.fill_path(&p, &paint, FillRule::EvenOdd, t, None);
         }
@@ -129,13 +150,18 @@ fn symbol(e: &MenuEntry) -> Option<&'static str> {
 fn add_symbols(menu: &Menu, entries: &[MenuEntry]) {
     // SAFETY: muda's `Menu` owns this NSMenu for as long as it lives, and menus are only
     // built on the main thread.
-    let Some(ns) = (unsafe { menu.ns_menu().cast::<NSMenu>().as_ref() }) else { return };
+    let Some(ns) = (unsafe { menu.ns_menu().cast::<NSMenu>().as_ref() }) else {
+        return;
+    };
     // Outlines: some symbols would otherwise fill parts in a second tone.
     let outline = NSImageSymbolConfiguration::configurationPreferringMonochrome();
     for (i, e) in entries.iter().enumerate() {
         let Some(name) = symbol(e) else { continue };
-        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), None)
-            .and_then(|i| i.imageWithSymbolConfiguration(&outline));
+        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
+            &NSString::from_str(name),
+            None,
+        )
+        .and_then(|i| i.imageWithSymbolConfiguration(&outline));
         if let Some(item) = ns.itemAtIndex(i as isize) {
             item.setImage(image.as_deref());
             // macOS 27 hides menu item images unless the item asks to show them
@@ -165,9 +191,21 @@ fn submenu(text: &str, entries: &[MenuEntry]) -> Submenu {
 }
 
 fn item(e: &MenuEntry) -> MenuItem {
-    let MenuEntry::Item { id, text, enabled, key } = e else { unreachable!() };
+    let MenuEntry::Item {
+        id,
+        text,
+        enabled,
+        key,
+    } = e
+    else {
+        unreachable!()
+    };
     let acc = key.as_ref().and_then(to_accelerator);
-    if id.is_empty() { MenuItem::new(text, *enabled, acc) } else { MenuItem::with_id(id.as_str(), text, *enabled, acc) }
+    if id.is_empty() {
+        MenuItem::new(text, *enabled, acc)
+    } else {
+        MenuItem::with_id(id.as_str(), text, *enabled, acc)
+    }
 }
 
 fn to_accelerator(k: &Hotkey) -> Option<tray_icon::menu::accelerator::Accelerator> {
@@ -193,16 +231,25 @@ impl Hotkeys {
         let mgr = global_hotkey::GlobalHotKeyManager::new().ok()?;
         let registered: std::sync::Arc<std::sync::Mutex<Vec<(u32, String)>>> = Default::default();
         let reg = registered.clone();
-        global_hotkey::GlobalHotKeyEvent::set_event_handler(Some(move |e: global_hotkey::GlobalHotKeyEvent| {
-            if e.state != global_hotkey::HotKeyState::Pressed {
-                return;
-            }
-            let id = reg.lock().ok().and_then(|r| r.iter().find(|(i, _)| *i == e.id).map(|(_, a)| a.clone()));
-            if let Some(id) = id {
-                sink(id);
-            }
-        }));
-        Some(Self { mgr, registered, keys: Vec::new() })
+        global_hotkey::GlobalHotKeyEvent::set_event_handler(Some(
+            move |e: global_hotkey::GlobalHotKeyEvent| {
+                if e.state != global_hotkey::HotKeyState::Pressed {
+                    return;
+                }
+                let id = reg
+                    .lock()
+                    .ok()
+                    .and_then(|r| r.iter().find(|(i, _)| *i == e.id).map(|(_, a)| a.clone()));
+                if let Some(id) = id {
+                    sink(id);
+                }
+            },
+        ));
+        Some(Self {
+            mgr,
+            registered,
+            keys: Vec::new(),
+        })
     }
 
     /// The shortcuts as the system has them. macOS uses DyoSnap's own settings.
@@ -224,7 +271,9 @@ impl Hotkeys {
         self.keys.clear();
         let mut reg = Vec::new();
         for (id, _, k) in keys {
-            let Some(hk) = k.as_ref().and_then(to_global_hotkey) else { continue };
+            let Some(hk) = k.as_ref().and_then(to_global_hotkey) else {
+                continue;
+            };
             if self.mgr.register(hk).is_ok() {
                 self.keys.push(hk);
                 reg.push((hk.id(), id.clone()));

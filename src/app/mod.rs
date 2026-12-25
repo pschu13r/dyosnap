@@ -17,28 +17,26 @@
 //! - `video_view`: the video window's new look
 //! - `views`: the toast, the resize dialog and the editor's shortcuts
 
-use crate::platform::{self, CaptureKind};
 use crate::doc::Style;
 use crate::editor::{Editor, ResizeDlg, Tool};
 use crate::platform::Devices;
+use crate::platform::{self, CaptureKind};
 use crate::record::{self, RecordOptions, Recorder};
 use crate::settings::{AfterCapture, ImageFormat, Quality, Settings};
 use crate::video::VideoView;
 use ab_glyph::FontVec;
 use egui::{
     Align, Align2, Color32, ColorImage, CornerRadius, FontId, Frame, Id, Key, Margin, Modifiers,
-    Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2, ViewportBuilder,
-    ViewportCommand, ViewportId, WindowLevel, pos2, vec2,
+    Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui, Vec2,
+    ViewportBuilder, ViewportCommand, ViewportId, WindowLevel, pos2, vec2,
 };
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 mod capture;
-#[cfg(target_os = "macos")]
-mod picture_scale;
 mod editor_style;
 mod editor_view;
 mod events;
@@ -49,6 +47,8 @@ mod home_view;
 mod last_edit;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod picture_scale;
 mod theme;
 mod vector_icons;
 mod video_view;
@@ -273,7 +273,13 @@ pub struct DyoSnap {
 }
 
 impl DyoSnap {
-    pub fn new(ctx: &egui::Context, screenshot: Option<PathBuf>, open: Option<PathBuf>, quiet: bool, background: bool) -> Self {
+    pub fn new(
+        ctx: &egui::Context,
+        screenshot: Option<PathBuf>,
+        open: Option<PathBuf>,
+        quiet: bool,
+        background: bool,
+    ) -> Self {
         let ctx = ctx.clone();
         let (font, font_bytes) = crate::doc::load_font();
         // Linux: light or dark comes from the desktop's portal, winit does not know it.
@@ -330,7 +336,11 @@ impl DyoSnap {
             #[cfg(not(target_os = "linux"))]
             pending_rec: None,
             egui_ctx: ctx.clone(),
-            shot: screenshot.map(|path| Screenshot { path, frames: 0, sent: false }),
+            shot: screenshot.map(|path| Screenshot {
+                path,
+                frames: 0,
+                sent: false,
+            }),
             visible: !background,
             #[cfg(target_os = "macos")]
             picking: false,
@@ -406,7 +416,10 @@ impl DyoSnap {
             app.open_file(&ctx, &p);
         }
         // For check pictures: LS_PREFS=general|screenshots|video|about draws the settings inside the main window.
-        if let (true, Ok(tab)) = (app.shot.is_some() && cfg!(debug_assertions), std::env::var("LS_PREFS")) {
+        if let (true, Ok(tab)) = (
+            app.shot.is_some() && cfg!(debug_assertions),
+            std::env::var("LS_PREFS"),
+        ) {
             ctx.set_embed_viewports(true);
             app.pending_size = Some(vec2(900.0, 840.0));
             app.prefs.open();
@@ -443,11 +456,19 @@ impl DyoSnap {
     pub(super) fn style(&self) -> Style {
         let ppp = self.ed.as_ref().map(|e| e.ppp).unwrap_or(1.0);
         let [r, g, b, a] = self.settings.color;
-        Style { color: Color32::from_rgba_unmultiplied(r, g, b, a), width: self.settings.width * ppp }
+        Style {
+            color: Color32::from_rgba_unmultiplied(r, g, b, a),
+            width: self.settings.width * ppp,
+        }
     }
 
     pub(super) fn toast(&mut self, text: impl Into<String>, path: Option<PathBuf>) {
-        self.toast = Some(Toast { text: text.into(), until: Instant::now() + Duration::from_secs(4), path, action: None });
+        self.toast = Some(Toast {
+            text: text.into(),
+            until: Instant::now() + Duration::from_secs(4),
+            path,
+            action: None,
+        });
     }
 
     /// A toast with a button. It stays longer, so there is time to reach the button.
@@ -462,16 +483,24 @@ impl DyoSnap {
 
     /// The screen could not be read. On macOS the toast opens the Screen Recording settings.
     pub(super) fn toast_no_screen(&mut self) {
-        let text = format!("Could not read the screen. {}", platform::SCREEN_PERMISSION_HINT);
+        let text = format!(
+            "Could not read the screen. {}",
+            platform::SCREEN_PERMISSION_HINT
+        );
         if cfg!(target_os = "macos") {
-            self.toast_action(text, "Open System Settings", || platform::open_privacy(platform::Pane::ScreenRecording));
+            self.toast_action(text, "Open System Settings", || {
+                platform::open_privacy(platform::Pane::ScreenRecording)
+            });
         } else {
             self.toast(text, None);
         }
     }
 
     pub(super) fn busy(&self) -> bool {
-        self.job.is_some() || self.select.is_some() || self.recording.is_some() || self.finishing.is_some()
+        self.job.is_some()
+            || self.select.is_some()
+            || self.recording.is_some()
+            || self.finishing.is_some()
     }
 }
 

@@ -23,19 +23,27 @@ impl HomeWindow {
     pub unsafe fn new(ns_view: std::ptr::NonNull<std::ffi::c_void>) -> Option<Self> {
         MainThreadMarker::new()?;
         // SAFETY: see above; winit hands out its content view.
-        let view: Retained<NSView> = unsafe { Retained::retain(ns_view.cast::<NSView>().as_ptr())? };
-        Some(Self { view, applied: false })
+        let view: Retained<NSView> =
+            unsafe { Retained::retain(ns_view.cast::<NSView>().as_ptr())? };
+        Some(Self {
+            view,
+            applied: false,
+        })
     }
 
     /// Call every frame while the start page is up. `header` is its header's height, in
     /// which the window buttons sit. Cheap when nothing changed.
     pub fn apply(&mut self, header: f64) {
-        let Some(window) = self.view.window() else { return };
+        let Some(window) = self.view.window() else {
+            return;
+        };
         let full_screen = window.styleMask().contains(NSWindowStyleMask::FullScreen);
         let before = window.frame();
         let first = !std::mem::replace(&mut self.applied, true);
         // The editor takes these back when it closes, so they are checked every time.
-        let bare = !window.styleMask().contains(NSWindowStyleMask::FullSizeContentView);
+        let bare = !window
+            .styleMask()
+            .contains(NSWindowStyleMask::FullSizeContentView);
         // A zoomed window keeps its frame; the new style mask alone would make it shorter.
         // Only asked when it matters: AppKit works out the zoomed frame for it.
         let zoomed = (first || bare) && !full_screen && window.isZoomed();
@@ -44,7 +52,10 @@ impl HomeWindow {
         let page = if first && !zoomed {
             let height = self.view.frame().size.height;
             let top = before.origin.y + before.size.height;
-            NSRect::new(NSPoint::new(before.origin.x, top - height), NSSize::new(before.size.width, height))
+            NSRect::new(
+                NSPoint::new(before.origin.x, top - height),
+                NSSize::new(before.size.width, height),
+            )
         } else {
             before
         };

@@ -51,19 +51,25 @@ impl DyoSnap {
     /// macOS: start a recording that was held back (see `PendingRec`). Runs every frame.
     #[cfg(not(target_os = "linux"))]
     pub(in crate::app) fn poll_pending_rec(&mut self, ctx: &egui::Context) {
-        let Some(p) = &mut self.pending_rec else { return };
+        let Some(p) = &mut self.pending_rec else {
+            return;
+        };
         p.frames += 1;
         let left = PendingRec::DELAY.saturating_sub(p.since.elapsed());
         if p.frames < PendingRec::FRAMES || !left.is_zero() {
             ctx.request_repaint_after(left.max(Duration::from_millis(16)));
             return;
         }
-        let Some(p) = self.pending_rec.take() else { return };
+        let Some(p) = self.pending_rec.take() else {
+            return;
+        };
         self.start_recording(ctx, p.rect, p.screen, p.bounds, p.scale);
     }
 
     pub(in crate::app) fn finish_recording(&mut self, ctx: &egui::Context) {
-        let Some(r) = self.recording.take() else { return };
+        let Some(r) = self.recording.take() else {
+            return;
+        };
         self.set_tray_recording(false);
         let dest = platform::temp_file("screencast", "mp4");
         let (tx, rx) = channel();
@@ -76,16 +82,39 @@ impl DyoSnap {
         self.finishing = Some(rx);
     }
 
-    pub(in crate::app) fn start_recording(&mut self, ctx: &egui::Context, rect: Rect, screen: usize, screen_bounds: Rect, scale: f32) {
+    pub(in crate::app) fn start_recording(
+        &mut self,
+        ctx: &egui::Context,
+        rect: Rect,
+        screen: usize,
+        screen_bounds: Rect,
+        scale: f32,
+    ) {
         // A recording covers one screen: keep the area inside the screen that holds most of it.
         let mut rect = rect;
-        let dx = (screen_bounds.min.x - rect.min.x).max(0.0) + (screen_bounds.max.x - rect.max.x).min(0.0);
-        let dy = (screen_bounds.min.y - rect.min.y).max(0.0) + (screen_bounds.max.y - rect.max.y).min(0.0);
+        let dx = (screen_bounds.min.x - rect.min.x).max(0.0)
+            + (screen_bounds.max.x - rect.max.x).min(0.0);
+        let dy = (screen_bounds.min.y - rect.min.y).max(0.0)
+            + (screen_bounds.max.y - rect.max.y).min(0.0);
         rect = rect.translate(vec2(dx, dy)).intersect(screen_bounds);
-        let devices = self.devices.lock().ok().and_then(|d| d.clone()).unwrap_or_default();
-        let audio = self.settings.audio.clone().filter(|a| devices.audio_inputs.contains(a) || self.ffmpeg.is_none());
+        let devices = self
+            .devices
+            .lock()
+            .ok()
+            .and_then(|d| d.clone())
+            .unwrap_or_default();
+        let audio = self
+            .settings
+            .audio
+            .clone()
+            .filter(|a| devices.audio_inputs.contains(a) || self.ffmpeg.is_none());
         let opts = RecordOptions {
-            rect_pt: [rect.min.x - screen_bounds.min.x, rect.min.y - screen_bounds.min.y, rect.width(), rect.height()],
+            rect_pt: [
+                rect.min.x - screen_bounds.min.x,
+                rect.min.y - screen_bounds.min.y,
+                rect.width(),
+                rect.height(),
+            ],
             rect_global: [rect.min.x, rect.min.y, rect.width(), rect.height()],
             screen,
             scale,
@@ -146,7 +175,10 @@ impl DyoSnap {
                 Rect::from_min_size(o.min, vec2(o.width(), t)),
                 Rect::from_min_size(pos2(o.min.x, o.max.y - t), vec2(o.width(), t)),
                 Rect::from_min_size(pos2(o.min.x, o.min.y + t), vec2(t, o.height() - 2.0 * t)),
-                Rect::from_min_size(pos2(o.max.x - t, o.min.y + t), vec2(t, o.height() - 2.0 * t)),
+                Rect::from_min_size(
+                    pos2(o.max.x - t, o.min.y + t),
+                    vec2(t, o.height() - 2.0 * t),
+                ),
             ];
             let color = look::tone(paused);
             for (bi, b) in bars.iter().enumerate() {
@@ -163,9 +195,15 @@ impl DyoSnap {
                     .with_taskbar(false)
                     .with_has_shadow(false)
                     .with_active(false);
-                crate::show_immediate(ctx, ViewportId::from_hash_of(("dyosnap_frame", bi)), builder, |ui, _| {
-                    ui.painter().rect_filled(ui.max_rect().expand(2.0), 0.0, color);
-                });
+                crate::show_immediate(
+                    ctx,
+                    ViewportId::from_hash_of(("dyosnap_frame", bi)),
+                    builder,
+                    |ui, _| {
+                        ui.painter()
+                            .rect_filled(ui.max_rect().expand(2.0), 0.0, color);
+                    },
+                );
             }
         }
 
@@ -216,15 +254,30 @@ impl DyoSnap {
             .with_resizable(false)
             .with_taskbar(false)
             .with_active(false);
-        let builder = if r.bar_flat { builder.with_has_shadow(false) } else { builder };
-        let (act, seen) = crate::show_immediate(ctx, ViewportId::from_hash_of("dyosnap_recbar"), builder, |ui, _| {
-            // Above the Dock, also when it is dragged there.
-            platform::raise_recbar("Recording");
-            let content = mac::Bar { elapsed: &elapsed, paused, can_pause, pause_key: &pause_key, stop_key: &stop_key };
-            let (act, tips) = mac::bar(ui, &content);
-            mac::finish_bar_window("Recording", &tips);
-            (act, ui.ctx().input(|i| i.viewport().outer_rect))
-        });
+        let builder = if r.bar_flat {
+            builder.with_has_shadow(false)
+        } else {
+            builder
+        };
+        let (act, seen) = crate::show_immediate(
+            ctx,
+            ViewportId::from_hash_of("dyosnap_recbar"),
+            builder,
+            |ui, _| {
+                // Above the Dock, also when it is dragged there.
+                platform::raise_recbar("Recording");
+                let content = mac::Bar {
+                    elapsed: &elapsed,
+                    paused,
+                    can_pause,
+                    pause_key: &pause_key,
+                    stop_key: &stop_key,
+                };
+                let (act, tips) = mac::bar(ui, &content);
+                mac::finish_bar_window("Recording", &tips);
+                (act, ui.ctx().input(|i| i.viewport().outer_rect))
+            },
+        );
         // The window's real place, so that it grows from where it was dragged to.
         if let (Some(r), Some(s)) = (self.recording.as_mut(), seen) {
             r.bar_seen = Some(s);

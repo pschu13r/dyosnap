@@ -11,15 +11,26 @@ static CLIPBOARD: Mutex<Option<arboard::Clipboard>> = Mutex::new(None);
 fn with<R>(f: impl FnOnce(&mut arboard::Clipboard) -> Option<R>) -> Option<R> {
     let mut g = CLIPBOARD.lock().ok()?;
     if g.is_none() {
-        *g = arboard::Clipboard::new().map_err(|e| log::warn!(target: "dyosnap", "clipboard: {e}")).ok();
+        *g = arboard::Clipboard::new()
+            .map_err(|e| log::warn!(target: "dyosnap", "clipboard: {e}"))
+            .ok();
     }
     f(g.as_mut()?)
 }
 
-const TEXT_MIMES: [&str; 5] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "TEXT", "STRING"];
+const TEXT_MIMES: [&str; 5] = [
+    "text/plain;charset=utf-8",
+    "UTF8_STRING",
+    "text/plain",
+    "TEXT",
+    "STRING",
+];
 
 fn wayland_text(text: &str) -> bool {
-    super::wl_clipboard::set(super::wl_clipboard::Offer::same(&TEXT_MIMES, text.as_bytes().to_vec()))
+    super::wl_clipboard::set(super::wl_clipboard::Offer::same(
+        &TEXT_MIMES,
+        text.as_bytes().to_vec(),
+    ))
 }
 
 /// "file:///home/a/Bild%201.png": the path with everything but plain characters escaped.
@@ -53,8 +64,12 @@ pub fn clipboard_png_to_file(dest: &Path) -> bool {
     if let Some(bytes) = super::wl_clipboard::read(&["image/png"]) {
         return std::fs::write(dest, bytes).is_ok();
     }
-    let Some(img) = with(|c| c.get_image().ok()) else { return false };
-    let Some(buf) = image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned()) else {
+    let Some(img) = with(|c| c.get_image().ok()) else {
+        return false;
+    };
+    let Some(buf) =
+        image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())
+    else {
         return false;
     };
     buf.save_with_format(dest, image::ImageFormat::Png).is_ok()
@@ -81,7 +96,10 @@ pub fn set_clipboard(png: Option<&Path>, _tiff: bool, path: Option<&Path>) -> bo
         }
     }
     match path {
-        Some(p) => wayland_text(&p.display().to_string()) || with(|c| c.set_text(p.display().to_string()).ok()).is_some(),
+        Some(p) => {
+            wayland_text(&p.display().to_string())
+                || with(|c| c.set_text(p.display().to_string()).ok()).is_some()
+        }
         None => false,
     }
 }
@@ -91,10 +109,19 @@ pub fn copy_file_ref(p: &Path) -> bool {
     let uri = file_uri(p);
     let offer = super::wl_clipboard::Offer {
         items: vec![
-            ("text/uri-list".into(), std::sync::Arc::new(format!("{uri}\r\n").into_bytes())),
+            (
+                "text/uri-list".into(),
+                std::sync::Arc::new(format!("{uri}\r\n").into_bytes()),
+            ),
             // GNOME Files pastes this as "copy the file".
-            ("x-special/gnome-copied-files".into(), std::sync::Arc::new(format!("copy\n{uri}").into_bytes())),
-            ("text/plain;charset=utf-8".into(), std::sync::Arc::new(p.display().to_string().into_bytes())),
+            (
+                "x-special/gnome-copied-files".into(),
+                std::sync::Arc::new(format!("copy\n{uri}").into_bytes()),
+            ),
+            (
+                "text/plain;charset=utf-8".into(),
+                std::sync::Arc::new(p.display().to_string().into_bytes()),
+            ),
         ],
     };
     super::wl_clipboard::set(offer) || with(|c| c.set().file_list(&[p]).ok()).is_some()

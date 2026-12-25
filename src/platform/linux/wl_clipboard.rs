@@ -20,7 +20,8 @@ use std::time::Duration;
 use wayland_backend::client::Backend;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
-    wl_data_device, wl_data_device_manager, wl_data_offer, wl_data_source, wl_keyboard, wl_pointer, wl_registry, wl_seat,
+    wl_data_device, wl_data_device_manager, wl_data_offer, wl_data_source, wl_keyboard, wl_pointer,
+    wl_registry, wl_seat,
 };
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum, event_created_child};
 
@@ -33,7 +34,12 @@ impl Offer {
     /// The same bytes under several types.
     pub fn same(mimes: &[&str], data: Vec<u8>) -> Self {
         let data = Arc::new(data);
-        Offer { items: mimes.iter().map(|m| (m.to_string(), data.clone())).collect() }
+        Offer {
+            items: mimes
+                .iter()
+                .map(|m| (m.to_string(), data.clone()))
+                .collect(),
+        }
     }
 }
 
@@ -62,7 +68,10 @@ static FOCUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 /// Whether copying can work now: the desktop needs no focus for it (data-control), or
 /// DyoSnap has the focus.
 pub fn ready() -> bool {
-    let needs_focus = ATTACHED.lock().ok().is_some_and(|g| g.as_ref().is_some_and(|a| !a.data_control));
+    let needs_focus = ATTACHED
+        .lock()
+        .ok()
+        .is_some_and(|g| g.as_ref().is_some_and(|a| !a.data_control));
     !needs_focus || FOCUSED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
@@ -76,8 +85,12 @@ pub fn ready_known() -> bool {
 /// work only the first time (eframe keeps one connection for the whole run).
 pub fn attach(window: &winit::window::Window) {
     use winit::raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
-    let Ok(handle) = window.display_handle() else { return };
-    let RawDisplayHandle::Wayland(h) = handle.as_raw() else { return };
+    let Ok(handle) = window.display_handle() else {
+        return;
+    };
+    let RawDisplayHandle::Wayland(h) = handle.as_raw() else {
+        return;
+    };
     let display = h.display.as_ptr() as usize;
     let Ok(mut g) = ATTACHED.lock() else { return };
     if g.as_ref().is_some_and(|a| a.display == display) {
@@ -89,18 +102,24 @@ pub fn attach(window: &winit::window::Window) {
     let conn = Connection::from_backend(backend);
     let (tx, rx) = mpsc::channel();
     let (ready_tx, ready_rx) = mpsc::sync_channel(1);
-    let spawned = std::thread::Builder::new().name("wl-clipboard".into()).spawn(move || {
-        if let Err(e) = run(conn, rx, &ready_tx) {
-            log::warn!(target: "dyosnap", "wayland clipboard: {e}");
-            let _ = ready_tx.try_send(None);
-        }
-    });
+    let spawned = std::thread::Builder::new()
+        .name("wl-clipboard".into())
+        .spawn(move || {
+            if let Err(e) = run(conn, rx, &ready_tx) {
+                log::warn!(target: "dyosnap", "wayland clipboard: {e}");
+                let _ = ready_tx.try_send(None);
+            }
+        });
     if spawned.is_err() {
         return;
     }
     if let Ok(Some(data_control)) = ready_rx.recv_timeout(Duration::from_secs(1)) {
         log::info!(target: "dyosnap", "wayland clipboard attached (data-control: {data_control})");
-        *g = Some(Attached { display, tx, data_control });
+        *g = Some(Attached {
+            display,
+            tx,
+            data_control,
+        });
     }
 }
 
@@ -118,7 +137,9 @@ pub fn set(offer: Offer) -> bool {
     if tx.send(Request::Set(offer, done_tx)).is_err() {
         return false;
     }
-    done_rx.recv_timeout(Duration::from_millis(500)).unwrap_or(false)
+    done_rx
+        .recv_timeout(Duration::from_millis(500))
+        .unwrap_or(false)
 }
 
 /// Reads the clipboard through Wayland, in the first of `mimes` it has, where that is the
@@ -132,7 +153,11 @@ pub fn read(mimes: &[&str]) -> Option<Vec<u8>> {
         }
     };
     let (done_tx, done_rx) = mpsc::sync_channel(1);
-    tx.send(Request::Read(mimes.iter().map(|m| m.to_string()).collect(), done_tx)).ok()?;
+    tx.send(Request::Read(
+        mimes.iter().map(|m| m.to_string()).collect(),
+        done_tx,
+    ))
+    .ok()?;
     done_rx.recv_timeout(Duration::from_secs(3)).ok().flatten()
 }
 
@@ -151,13 +176,21 @@ struct State {
     selection: Option<wl_data_offer::WlDataOffer>,
 }
 
-fn run(conn: Connection, rx: mpsc::Receiver<Request>, ready: &mpsc::SyncSender<Option<bool>>) -> Result<(), String> {
+fn run(
+    conn: Connection,
+    rx: mpsc::Receiver<Request>,
+    ready: &mpsc::SyncSender<Option<bool>>,
+) -> Result<(), String> {
     let (globals, mut queue) = registry_queue_init::<State>(&conn).map_err(|e| e.to_string())?;
     let qh = queue.handle();
     let data_control = globals.contents().with_list(|list| {
-        list.iter().any(|g| g.interface == "ext_data_control_manager_v1" || g.interface == "zwlr_data_control_manager_v1")
+        list.iter().any(|g| {
+            g.interface == "ext_data_control_manager_v1"
+                || g.interface == "zwlr_data_control_manager_v1"
+        })
     });
-    let manager: wl_data_device_manager::WlDataDeviceManager = globals.bind(&qh, 1..=3, ()).map_err(|e| e.to_string())?;
+    let manager: wl_data_device_manager::WlDataDeviceManager =
+        globals.bind(&qh, 1..=3, ()).map_err(|e| e.to_string())?;
     let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=5, ()).map_err(|e| e.to_string())?;
     let mut st = State {
         device: Some(manager.get_data_device(&seat, &qh, ())),
@@ -196,7 +229,9 @@ fn run(conn: Connection, rx: mpsc::Receiver<Request>, ready: &mpsc::SyncSender<O
                 }
                 Request::Read(wanted, done) => {
                     let offer = st.selection.as_ref().filter(|_| st.focused);
-                    let have = offer.and_then(|o| o.data::<OfferMimes>()).and_then(|m| m.lock().ok().map(|m| m.clone()));
+                    let have = offer
+                        .and_then(|o| o.data::<OfferMimes>())
+                        .and_then(|m| m.lock().ok().map(|m| m.clone()));
                     let mime = have.and_then(|have| wanted.into_iter().find(|w| have.contains(w)));
                     match (offer, mime) {
                         (Some(offer), Some(mime)) => match receive(offer, &mime, &conn) {
@@ -222,7 +257,11 @@ fn run(conn: Connection, rx: mpsc::Receiver<Request>, ready: &mpsc::SyncSender<O
         conn.flush().map_err(|e| e.to_string())?;
         // Wait for events, but not long: winit may read them for us on its thread.
         if let Some(guard) = queue.prepare_read() {
-            let mut fd = libc::pollfd { fd: guard.connection_fd().as_raw_fd(), events: libc::POLLIN, revents: 0 };
+            let mut fd = libc::pollfd {
+                fd: guard.connection_fd().as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            };
             // SAFETY: one valid pollfd; the fd stays open while the guard lives.
             if unsafe { libc::poll(&mut fd, 1, 50) } > 0 {
                 let _ = guard.read();
@@ -232,7 +271,11 @@ fn run(conn: Connection, rx: mpsc::Receiver<Request>, ready: &mpsc::SyncSender<O
 }
 
 /// Asks the owner of the clipboard to write it into a new pipe; returns the reading end.
-fn receive(offer: &wl_data_offer::WlDataOffer, mime: &str, conn: &Connection) -> Option<std::fs::File> {
+fn receive(
+    offer: &wl_data_offer::WlDataOffer,
+    mime: &str,
+    conn: &Connection,
+) -> Option<std::fs::File> {
     use std::os::fd::{AsFd, FromRawFd};
     let mut fds = [0; 2];
     // SAFETY: pipe2 fills two new fds, which are owned right after.
@@ -255,7 +298,11 @@ fn read_all(mut f: std::fs::File) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let mut buf = [0u8; 65536];
     loop {
-        let mut p = libc::pollfd { fd: f.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+        let mut p = libc::pollfd {
+            fd: f.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
         // SAFETY: one valid pollfd.
         if unsafe { libc::poll(&mut p, 1, 1000) } <= 0 {
             if start.elapsed() > Duration::from_secs(10) {
@@ -295,18 +342,41 @@ fn serve(fd: OwnedFd, data: Arc<Vec<u8>>) {
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
-    fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wl_registry::WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<wl_seat::WlSeat, ()> for State {
-    fn event(st: &mut Self, seat: &wl_seat::WlSeat, ev: wl_seat::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
+    fn event(
+        st: &mut Self,
+        seat: &wl_seat::WlSeat,
+        ev: wl_seat::Event,
+        _: &(),
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+    ) {
         // Keyboards and mice come and go (unplugged, a remote session ends). A gone device's
         // object gets no events any more: drop it, and make a new one when one is back.
-        if let wl_seat::Event::Capabilities { capabilities: WEnum::Value(caps) } = ev {
-            match (caps.contains(wl_seat::Capability::Keyboard), st.keyboard.is_some()) {
+        if let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(caps),
+        } = ev
+        {
+            match (
+                caps.contains(wl_seat::Capability::Keyboard),
+                st.keyboard.is_some(),
+            ) {
                 (true, false) => st.keyboard = Some(seat.get_keyboard(qh, ())),
                 (false, true) => {
-                    if let Some(k) = st.keyboard.take() && k.version() >= 3 {
+                    if let Some(k) = st.keyboard.take()
+                        && k.version() >= 3
+                    {
                         k.release();
                     }
                     st.focused = false;
@@ -314,10 +384,15 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
                 }
                 _ => {}
             }
-            match (caps.contains(wl_seat::Capability::Pointer), st.pointer.is_some()) {
+            match (
+                caps.contains(wl_seat::Capability::Pointer),
+                st.pointer.is_some(),
+            ) {
                 (true, false) => st.pointer = Some(seat.get_pointer(qh, ())),
                 (false, true) => {
-                    if let Some(p) = st.pointer.take() && p.version() >= 3 {
+                    if let Some(p) = st.pointer.take()
+                        && p.version() >= 3
+                    {
                         p.release();
                     }
                 }
@@ -328,7 +403,14 @@ impl Dispatch<wl_seat::WlSeat, ()> for State {
 }
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
-    fn event(st: &mut Self, _: &wl_keyboard::WlKeyboard, ev: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        st: &mut Self,
+        _: &wl_keyboard::WlKeyboard,
+        ev: wl_keyboard::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match ev {
             wl_keyboard::Event::Enter { serial, .. } => {
                 log::debug!(target: "dyosnap", "clipboard: keyboard enter {serial}");
@@ -349,20 +431,44 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
 }
 
 impl Dispatch<wl_pointer::WlPointer, ()> for State {
-    fn event(st: &mut Self, _: &wl_pointer::WlPointer, ev: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        st: &mut Self,
+        _: &wl_pointer::WlPointer,
+        ev: wl_pointer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match ev {
-            wl_pointer::Event::Enter { serial, .. } | wl_pointer::Event::Button { serial, .. } => st.serial = Some(serial),
+            wl_pointer::Event::Enter { serial, .. } | wl_pointer::Event::Button { serial, .. } => {
+                st.serial = Some(serial)
+            }
             _ => {}
         }
     }
 }
 
 impl Dispatch<wl_data_device_manager::WlDataDeviceManager, ()> for State {
-    fn event(_: &mut Self, _: &wl_data_device_manager::WlDataDeviceManager, _: wl_data_device_manager::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wl_data_device_manager::WlDataDeviceManager,
+        _: wl_data_device_manager::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
-    fn event(st: &mut Self, _: &wl_data_device::WlDataDevice, ev: wl_data_device::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        st: &mut Self,
+        _: &wl_data_device::WlDataDevice,
+        ev: wl_data_device::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match ev {
             // What is on the clipboard now; the old offer is no longer valid.
             wl_data_device::Event::Selection { id } => {
@@ -371,7 +477,9 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
                 }
             }
             // Drag and drop is not used: let go of its offers.
-            wl_data_device::Event::Enter { id: Some(offer), .. } => offer.destroy(),
+            wl_data_device::Event::Enter {
+                id: Some(offer), ..
+            } => offer.destroy(),
             _ => {}
         }
     }
@@ -382,15 +490,31 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for State {
 }
 
 impl Dispatch<wl_data_offer::WlDataOffer, OfferMimes> for State {
-    fn event(_: &mut Self, _: &wl_data_offer::WlDataOffer, ev: wl_data_offer::Event, mimes: &OfferMimes, _: &Connection, _: &QueueHandle<Self>) {
-        if let wl_data_offer::Event::Offer { mime_type } = ev && let Ok(mut m) = mimes.lock() {
+    fn event(
+        _: &mut Self,
+        _: &wl_data_offer::WlDataOffer,
+        ev: wl_data_offer::Event,
+        mimes: &OfferMimes,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_data_offer::Event::Offer { mime_type } = ev
+            && let Ok(mut m) = mimes.lock()
+        {
             m.push(mime_type);
         }
     }
 }
 
 impl Dispatch<wl_data_source::WlDataSource, ()> for State {
-    fn event(st: &mut Self, source: &wl_data_source::WlDataSource, ev: wl_data_source::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        st: &mut Self,
+        source: &wl_data_source::WlDataSource,
+        ev: wl_data_source::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match ev {
             wl_data_source::Event::Send { fd, mime_type } => {
                 if let Some((s, items)) = &st.current
@@ -414,7 +538,9 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for State {
 
 impl Drop for State {
     fn drop(&mut self) {
-        if let Some(d) = self.device.take() && d.version() >= 2 {
+        if let Some(d) = self.device.take()
+            && d.version() >= 2
+        {
             d.release();
         }
         let _ = self.seat.take();

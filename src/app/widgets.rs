@@ -65,17 +65,21 @@ pub(crate) fn begin_style(ui: &mut Ui, dark: bool) -> Look {
     keyboard(ui);
     let look = Look::new(dark);
     let ctx = ui.ctx().clone();
-    let base = ctx.data(|d| d.get_temp::<Arc<egui::Style>>(base_style_id())).unwrap_or_else(|| {
-        let base = ctx.style_of(egui::Theme::Dark);
-        ctx.data_mut(|d| d.insert_temp(base_style_id(), base.clone()));
-        base
-    });
+    let base = ctx
+        .data(|d| d.get_temp::<Arc<egui::Style>>(base_style_id()))
+        .unwrap_or_else(|| {
+            let base = ctx.style_of(egui::Theme::Dark);
+            ctx.data_mut(|d| d.insert_temp(base_style_id(), base.clone()));
+            base
+        });
     let id = Id::new(("dyo_style", dark));
-    let style = ctx.data(|d| d.get_temp::<Arc<egui::Style>>(id)).unwrap_or_else(|| {
-        let style = Arc::new(look.style(&base));
-        ctx.data_mut(|d| d.insert_temp(id, style.clone()));
-        style
-    });
+    let style = ctx
+        .data(|d| d.get_temp::<Arc<egui::Style>>(id))
+        .unwrap_or_else(|| {
+            let style = Arc::new(look.style(&base));
+            ctx.data_mut(|d| d.insert_temp(id, style.clone()));
+            style
+        });
     // Both of egui's themes: on Linux the context's theme follows the system.
     ctx.set_style_of(egui::Theme::Dark, style.clone());
     ctx.set_style_of(egui::Theme::Light, style.clone());
@@ -101,7 +105,16 @@ pub(crate) fn keyboard(ui: &Ui) -> bool {
 fn keyboard_in(ctx: &egui::Context) -> bool {
     let id = Id::new(("dyo_keyboard", ctx.viewport_id()));
     let (tab, press) = ctx.input(|i| {
-        let tab = i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::Tab, pressed: true, .. }));
+        let tab = i.events.iter().any(|e| {
+            matches!(
+                e,
+                egui::Event::Key {
+                    key: Key::Tab,
+                    pressed: true,
+                    ..
+                }
+            )
+        });
         (tab, i.pointer.any_pressed())
     });
     ctx.data_mut(|d| {
@@ -115,7 +128,12 @@ fn keyboard_in(ctx: &egui::Context) -> bool {
 pub(crate) fn focus_ring(p: &egui::Painter, look: &Look, r: Rect, radius: f32, resp: &Response) {
     // Asked first, so the keys are seen also while nothing has the focus.
     if keyboard_in(p.ctx()) && resp.has_focus() {
-        p.rect_stroke(r.expand(2.0), radius + 2.0, Stroke::new(3.0, look.ring), StrokeKind::Outside);
+        p.rect_stroke(
+            r.expand(2.0),
+            radius + 2.0,
+            Stroke::new(3.0, look.ring),
+            StrokeKind::Outside,
+        );
     }
 }
 
@@ -125,7 +143,11 @@ pub(crate) fn focus_ring(p: &egui::Painter, look: &Look, r: Rect, radius: f32, r
 /// disabled one, never moves the window. `id` must be unique in the window, for example
 /// `Id::new(("video", "play"))`.
 pub(crate) fn control(ui: &Ui, id: Id, r: Rect, enabled: bool) -> Response {
-    let sense = if enabled { Sense::click_and_drag() } else { Sense::CLICK | Sense::DRAG };
+    let sense = if enabled {
+        Sense::click_and_drag()
+    } else {
+        Sense::CLICK | Sense::DRAG
+    };
     ui.interact(r, id, sense)
 }
 
@@ -138,12 +160,20 @@ pub(crate) fn feedback(p: &egui::Painter, look: &Look, r: Rect, radius: f32, res
     }
 }
 
-pub(crate) fn text_at(p: &egui::Painter, at: Pos2, text: impl ToString, font: FontId, color: Color32) {
+pub(crate) fn text_at(
+    p: &egui::Painter,
+    at: Pos2,
+    text: impl ToString,
+    font: FontId,
+    color: Color32,
+) {
     p.text(at, Align2::CENTER_CENTER, text, font, color);
 }
 
 pub(crate) fn text_width(p: &egui::Painter, text: &str, font: FontId) -> f32 {
-    p.layout_no_wrap(text.to_string(), font, Color32::WHITE).size().x
+    p.layout_no_wrap(text.to_string(), font, Color32::WHITE)
+        .size()
+        .x
 }
 
 /// The part of a top bar that moves the window, like a title bar; true on a double click.
@@ -170,8 +200,14 @@ fn icons_id() -> Id {
 /// Paints `glyph` in `color`, centred on `center`.
 pub(crate) fn paint_icon(p: &egui::Painter, center: Pos2, glyph: &Glyph, color: Color32) {
     // Taken out of the context data first: loading a texture locks the context again.
-    let icons = p.ctx().data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Icons>>>(icons_id()).clone());
-    icons.lock().unwrap_or_else(PoisonError::into_inner).paint(p, center, glyph, color);
+    let icons = p.ctx().data_mut(|d| {
+        d.get_temp_mut_or_default::<Arc<Mutex<Icons>>>(icons_id())
+            .clone()
+    });
+    icons
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .paint(p, center, glyph, color);
 }
 
 /// Drops the icon textures, so they are sent to the graphics card again.
@@ -183,7 +219,15 @@ pub(crate) fn forget_icons(ctx: &egui::Context) {
 // ---------------------------------------------------------------- buttons
 
 /// A borderless icon button inside a capsule or the tool pill.
-pub(crate) fn icon_control(ui: &mut Ui, look: &Look, id: Id, r: Rect, glyph: &Glyph, color: Color32, enabled: bool) -> Response {
+pub(crate) fn icon_control(
+    ui: &mut Ui,
+    look: &Look,
+    id: Id,
+    r: Rect,
+    glyph: &Glyph,
+    color: Color32,
+    enabled: bool,
+) -> Response {
     let resp = control(ui, id, r, enabled);
     let p = ui.painter().clone();
     let radius = r.height() / 2.0;
@@ -196,14 +240,27 @@ pub(crate) fn icon_control(ui: &mut Ui, look: &Look, id: Id, r: Rect, glyph: &Gl
 }
 
 /// A round button with a background of its own.
-pub(crate) fn round_button(ui: &mut Ui, look: &Look, id: Id, r: Rect, glyph: &Glyph, enabled: bool) -> Response {
+pub(crate) fn round_button(
+    ui: &mut Ui,
+    look: &Look,
+    id: Id,
+    r: Rect,
+    glyph: &Glyph,
+    enabled: bool,
+) -> Response {
     look.capsule(ui.painter(), r, r.height() / 2.0);
     let color = if enabled { look.fg } else { look.disabled };
     icon_control(ui, look, id, r, glyph, color, enabled)
 }
 
 /// "Save" and "Copy": a capsule, 36 points high, with a borderless button in it.
-pub(crate) fn text_capsule(ui: &mut Ui, look: &Look, id: Id, label: &str, capsule: Rect) -> Response {
+pub(crate) fn text_capsule(
+    ui: &mut Ui,
+    look: &Look,
+    id: Id,
+    label: &str,
+    capsule: Rect,
+) -> Response {
     control(ui, id.with("capsule"), capsule, false);
     look.capsule(ui.painter(), capsule, 18.0);
     let r = capsule.shrink(3.0);
@@ -217,17 +274,37 @@ pub(crate) fn text_capsule(ui: &mut Ui, look: &Look, id: Id, label: &str, capsul
 
 /// The raised card of the start window: its tiles and its buttons.
 pub(crate) fn raised(p: &egui::Painter, look: &Look, r: Rect, radius: f32) {
-    let shadow = Shadow { offset: [0, 1], blur: 4, spread: 0, color: look.drop };
+    let shadow = Shadow {
+        offset: [0, 1],
+        blur: 4,
+        spread: 0,
+        color: look.drop,
+    };
     p.add(shadow.as_shape(r, radius));
     if look.dark {
         p.rect_filled(r, radius, look.card);
-        p.rect_stroke(r, radius, Stroke::new(0.5, Color32::from_white_alpha(36)), StrokeKind::Inside);
+        p.rect_stroke(
+            r,
+            radius,
+            Stroke::new(0.5, Color32::from_white_alpha(36)),
+            StrokeKind::Inside,
+        );
         top_shine(p, r, radius, 56);
     } else {
         // 80% white over the window, mixed here so the shadow does not show through.
         p.rect_filled(r, radius, Color32::from_rgb(252, 252, 253));
-        p.rect_stroke(r, radius, Stroke::new(0.5, Color32::from_black_alpha(26)), StrokeKind::Outside);
-        p.rect_stroke(r, radius, Stroke::new(0.5, Color32::WHITE), StrokeKind::Inside);
+        p.rect_stroke(
+            r,
+            radius,
+            Stroke::new(0.5, Color32::from_black_alpha(26)),
+            StrokeKind::Outside,
+        );
+        p.rect_stroke(
+            r,
+            radius,
+            Stroke::new(0.5, Color32::WHITE),
+            StrokeKind::Inside,
+        );
     }
 }
 
@@ -235,7 +312,8 @@ pub(crate) fn raised(p: &egui::Painter, look: &Look, r: Rect, radius: f32) {
 fn top_shine(p: &egui::Painter, r: Rect, radius: f32, alpha: u8) {
     let top = Rect::from_min_size(r.min, vec2(r.width(), radius / 2.0));
     let line = Stroke::new(0.5, Color32::from_white_alpha(alpha));
-    p.with_clip_rect(top).rect_stroke(r, radius, line, StrokeKind::Inside);
+    p.with_clip_rect(top)
+        .rect_stroke(r, radius, line, StrokeKind::Inside);
 }
 
 /// The background of a `Button`.
@@ -273,7 +351,15 @@ impl<'a> Button<'a> {
     const HINT_GAP: f32 = 10.0;
 
     pub fn new(label: &'a str) -> Self {
-        Self { label, tone: Tone::Neutral, icon: None, hint: None, padding: 16.0, enabled: true, id: None }
+        Self {
+            label,
+            tone: Tone::Neutral,
+            icon: None,
+            hint: None,
+            padding: 16.0,
+            enabled: true,
+            id: None,
+        }
     }
 
     pub fn tone(mut self, tone: Tone) -> Self {
@@ -314,9 +400,22 @@ impl<'a> Button<'a> {
     }
 
     fn content_width(&self, p: &egui::Painter) -> f32 {
-        let text = if self.label.is_empty() { 0.0 } else { text_width(p, self.label, self.font()) };
-        let icon = self.icon.map_or(0.0, |g| g.size + if self.label.is_empty() { 0.0 } else { Self::ICON_GAP });
-        let hint = self.hint.map_or(0.0, |h| Self::HINT_GAP + text_width(p, h, font(13.0, 400)));
+        let text = if self.label.is_empty() {
+            0.0
+        } else {
+            text_width(p, self.label, self.font())
+        };
+        let icon = self.icon.map_or(0.0, |g| {
+            g.size
+                + if self.label.is_empty() {
+                    0.0
+                } else {
+                    Self::ICON_GAP
+                }
+        });
+        let hint = self
+            .hint
+            .map_or(0.0, |h| Self::HINT_GAP + text_width(p, h, font(13.0, 400)));
         icon + text + hint
     }
 
@@ -340,9 +439,15 @@ impl<'a> Button<'a> {
 
     /// Draws the button into `r`.
     pub fn at(self, ui: &mut Ui, look: &Look, r: Rect) -> Response {
-        let id = self.id.unwrap_or_else(|| ui.id().with(("dyo_button", self.label)));
+        let id = self
+            .id
+            .unwrap_or_else(|| ui.id().with(("dyo_button", self.label)));
         // A disabled one only takes drags: no click, no focus, and the window stays.
-        let resp = if self.enabled { control(ui, id, r, true) } else { ui.interact(r, id, Sense::DRAG) };
+        let resp = if self.enabled {
+            control(ui, id, r, true)
+        } else {
+            ui.interact(r, id, Sense::DRAG)
+        };
         let radius = r.height() / 2.0;
         let solid = matches!(self.tone, Tone::Blue | Tone::Red);
         let mut p = ui.painter().clone();
@@ -353,7 +458,11 @@ impl<'a> Button<'a> {
             Tone::Neutral => look.capsule(&p, r, radius),
             Tone::Card => raised(&p, look, r, radius),
             Tone::Soft => {
-                let fill = if look.dark { Color32::from_white_alpha(36) } else { Color32::from_black_alpha(17) };
+                let fill = if look.dark {
+                    Color32::from_white_alpha(36)
+                } else {
+                    Color32::from_black_alpha(17)
+                };
                 p.rect_filled(r, radius, fill);
             }
             Tone::Blue => {
@@ -381,10 +490,25 @@ impl<'a> Button<'a> {
             x += g.size + Self::ICON_GAP;
         }
         if !self.label.is_empty() {
-            x = p.text(pos2(x, cy), Align2::LEFT_CENTER, self.label, self.font(), fg).max.x;
+            x = p
+                .text(
+                    pos2(x, cy),
+                    Align2::LEFT_CENTER,
+                    self.label,
+                    self.font(),
+                    fg,
+                )
+                .max
+                .x;
         }
         if let Some(hint) = self.hint {
-            p.text(pos2(x + Self::HINT_GAP, cy), Align2::LEFT_CENTER, hint, font(13.0, 400), dim);
+            p.text(
+                pos2(x + Self::HINT_GAP, cy),
+                Align2::LEFT_CENTER,
+                hint,
+                font(13.0, 400),
+                dim,
+            );
         }
         resp
     }
@@ -399,7 +523,14 @@ fn focus_menu_id(ctx: &egui::Context) -> Id {
 
 /// Opens or closes a menu of `width` at `button` and draws it at `anchor`; `rows` adds
 /// `row`, `check_row` and `separator`.
-pub(crate) fn menu(look: &Look, button: &Response, anchor: Rect, align: egui::RectAlign, width: f32, rows: impl FnOnce(&mut Ui)) {
+pub(crate) fn menu(
+    look: &Look,
+    button: &Response,
+    anchor: Rect,
+    align: egui::RectAlign,
+    width: f32,
+    rows: impl FnOnce(&mut Ui),
+) {
     if button.clicked() && keyboard_in(&button.ctx) {
         let id = focus_menu_id(&button.ctx);
         button.ctx.data_mut(|d| d.insert_temp(id, true));
@@ -429,15 +560,31 @@ fn menu_line(ui: &mut Ui, look: &Look, label: &str) -> (Rect, Response, Color32,
     if on {
         p.rect_filled(r, 12.0, ACCENT);
     }
-    let (fg, dim) = if on { (Color32::WHITE, Color32::WHITE) } else { (look.fg, look.dim) };
-    p.text(pos2(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, label, font(13.0, 400), fg);
+    let (fg, dim) = if on {
+        (Color32::WHITE, Color32::WHITE)
+    } else {
+        (look.fg, look.dim)
+    };
+    p.text(
+        pos2(r.min.x + 12.0, r.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        font(13.0, 400),
+        fg,
+    );
     (r, resp, fg, dim)
 }
 
 /// One line of a menu, blue under the pointer or the keyboard; true when chosen.
 pub(crate) fn row(ui: &mut Ui, look: &Look, label: &str, key: &str) -> bool {
     let (r, resp, _, dim) = menu_line(ui, look, label);
-    ui.painter().text(pos2(r.max.x - 12.0, r.center().y), Align2::RIGHT_CENTER, key, font(13.0, 400), dim);
+    ui.painter().text(
+        pos2(r.max.x - 12.0, r.center().y),
+        Align2::RIGHT_CENTER,
+        key,
+        font(13.0, 400),
+        dim,
+    );
     resp.clicked()
 }
 
@@ -445,7 +592,12 @@ pub(crate) fn row(ui: &mut Ui, look: &Look, label: &str, key: &str) -> bool {
 pub(crate) fn check_row(ui: &mut Ui, look: &Look, label: &str, checked: bool) -> bool {
     let (r, resp, fg, _) = menu_line(ui, look, label);
     if checked {
-        paint_icon(ui.painter(), pos2(r.max.x - 12.0 - CHECK.size / 2.0, r.center().y), &CHECK, fg);
+        paint_icon(
+            ui.painter(),
+            pos2(r.max.x - 12.0 - CHECK.size / 2.0, r.center().y),
+            &CHECK,
+            fg,
+        );
     }
     resp.clicked()
 }
@@ -453,7 +605,11 @@ pub(crate) fn check_row(ui: &mut Ui, look: &Look, label: &str, checked: bool) ->
 /// The line between two groups of a menu.
 pub(crate) fn separator(ui: &mut Ui, look: &Look) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 11.0), Sense::hover());
-    ui.painter().rect_filled(Rect::from_center_size(r.center(), vec2(r.width() - 24.0, 1.0)), 0.0, look.hair);
+    ui.painter().rect_filled(
+        Rect::from_center_size(r.center(), vec2(r.width() - 24.0, 1.0)),
+        0.0,
+        look.hair,
+    );
 }
 
 // ---------------------------------------------------------------- switch
@@ -466,13 +622,22 @@ pub(crate) fn switch(ui: &mut Ui, look: &Look, on: &mut bool) -> Response {
         resp.mark_changed();
     }
     let p = ui.painter();
-    let off = if look.dark { Color32::from_rgb(0x55, 0x57, 0x5e) } else { Color32::from_rgb(0xc9, 0xcc, 0xd2) };
+    let off = if look.dark {
+        Color32::from_rgb(0x55, 0x57, 0x5e)
+    } else {
+        Color32::from_rgb(0xc9, 0xcc, 0xd2)
+    };
     p.rect_filled(r, 11.0, if *on { ACCENT } else { off });
     feedback(p, look, r, 11.0, &resp);
     focus_ring(p, look, r, 11.0, &resp);
     let left = r.min.x + if *on { 14.0 } else { 2.0 };
     let knob = Rect::from_min_size(pos2(left, r.min.y + 2.0), vec2(22.0, 18.0));
-    let shadow = Shadow { offset: [0, 1], blur: 2, spread: 0, color: Color32::from_black_alpha(64) };
+    let shadow = Shadow {
+        offset: [0, 1],
+        blur: 2,
+        spread: 0,
+        color: Color32::from_black_alpha(64),
+    };
     p.add(shadow.as_shape(knob, 9.0));
     p.rect_filled(knob, 9.0, Color32::WHITE);
     resp
@@ -499,9 +664,16 @@ mod tests {
                 round_button(ui, &look, Id::new("round"), r, &MORE, true);
                 text_capsule(ui, &look, Id::new("save"), "Save", r);
                 for tone in [Tone::Neutral, Tone::Card, Tone::Soft, Tone::Blue, Tone::Red] {
-                    Button::new("Stop").tone(tone).icon(&CAMERA).hint("⌘2").show(ui, &look);
+                    Button::new("Stop")
+                        .tone(tone)
+                        .icon(&CAMERA)
+                        .hint("⌘2")
+                        .show(ui, &look);
                 }
-                Button::new("").icon(&CHEVRON).enabled(false).show(ui, &look);
+                Button::new("")
+                    .icon(&CHEVRON)
+                    .enabled(false)
+                    .show(ui, &look);
                 switch(ui, &look, &mut true);
                 row(ui, &look, "Row", "");
                 check_row(ui, &look, "Checked", true);

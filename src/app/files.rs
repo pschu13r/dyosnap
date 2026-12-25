@@ -5,16 +5,31 @@ use crate::editor::Origin;
 
 /// The picture as the bytes of a file; the format follows the extension of `dest`. `dpi`
 /// is the resolution it carries (macOS, see `picture_scale`); Linux passes none.
-pub(super) fn encode_image(img: &image::RgbaImage, dest: &Path, jpeg_quality: u8, dpi: Option<[f32; 2]>) -> Result<Vec<u8>, String> {
-    let ext = dest.extension().and_then(|e| e.to_str()).unwrap_or("png").to_lowercase();
+pub(super) fn encode_image(
+    img: &image::RgbaImage,
+    dest: &Path,
+    jpeg_quality: u8,
+    dpi: Option<[f32; 2]>,
+) -> Result<Vec<u8>, String> {
+    let ext = dest
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("png")
+        .to_lowercase();
     let mut out = std::io::Cursor::new(Vec::new());
     if ext == "jpg" || ext == "jpeg" {
         let rgb = image::DynamicImage::ImageRgba8(img.clone()).to_rgb8();
-        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, jpeg_quality.clamp(10, 100));
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(
+            &mut out,
+            jpeg_quality.clamp(10, 100),
+        );
         if let Some(d) = dpi {
             let [x, y] = d.map(|v| v.round().clamp(1.0, f32::from(u16::MAX)) as u16);
             let unit = image::codecs::jpeg::PixelDensityUnit::Inches;
-            encoder.set_pixel_density(image::codecs::jpeg::PixelDensity { density: (x, y), unit });
+            encoder.set_pixel_density(image::codecs::jpeg::PixelDensity {
+                density: (x, y),
+                unit,
+            });
         }
         encoder.encode_image(&rgb).map_err(|e| e.to_string())?;
     } else {
@@ -34,14 +49,21 @@ pub(super) fn encode_image(img: &image::RgbaImage, dest: &Path, jpeg_quality: u8
 fn save_png(img: &image::RgbaImage, path: &Path, dpi: Option<[f32; 2]>) -> bool {
     match dpi {
         None => img.save(path).is_ok(),
-        Some(_) => encode_image(img, path, 100, dpi).is_ok_and(|bytes| std::fs::write(path, bytes).is_ok()),
+        Some(_) => {
+            encode_image(img, path, 100, dpi).is_ok_and(|bytes| std::fs::write(path, bytes).is_ok())
+        }
     }
 }
 
 /// Writes `bytes` into a new file in `dir` named `stem.ext` (or the next free "(n)" name);
 /// the file is made in one step that never overwrites or follows a link. A failed
 /// write leaves no half file behind.
-pub(super) fn write_new(dir: &Path, stem: &str, ext: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+pub(super) fn write_new(
+    dir: &Path,
+    stem: &str,
+    ext: &str,
+    bytes: &[u8],
+) -> std::io::Result<PathBuf> {
     use std::io::Write;
     let (path, mut f) = crate::settings::create_new_in(dir, stem, ext)?;
     if let Err(e) = f.write_all(bytes) {
@@ -58,7 +80,11 @@ pub(super) fn video_save_ext(v: &VideoView, fmt: crate::settings::VideoFormat) -
     if v.ffmpeg.is_some() {
         fmt.ext().to_string()
     } else {
-        v.path.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_lowercase()
+        v.path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("mp4")
+            .to_lowercase()
     }
 }
 
@@ -67,7 +93,11 @@ pub(super) fn short_path(p: &Path) -> String {
     match dirs::home_dir() {
         Some(h) => {
             let h = h.display().to_string();
-            if let Some(rest) = s.strip_prefix(&h) { format!("~{rest}") } else { s }
+            if let Some(rest) = s.strip_prefix(&h) {
+                format!("~{rest}")
+            } else {
+                s
+            }
         }
         None => s,
     }
@@ -90,7 +120,9 @@ pub(super) fn recent_snaps(save_dir: &Path, video_dir: &Path, n: usize) -> Vec<P
 }
 
 fn scan_recent(dir: &Path, exts: &[&str], n: usize) -> Vec<PathBuf> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let mut v: Vec<(std::time::SystemTime, PathBuf)> = rd
         .filter_map(|e| e.ok())
         .filter_map(|e| {
@@ -109,14 +141,21 @@ fn scan_recent(dir: &Path, exts: &[&str], n: usize) -> Vec<PathBuf> {
 /// The folder a file dialog starts in. GNOME's says "Unable to find" for one that is not
 /// there, as the save folder before the first save.
 pub(super) fn dialog_dir(dir: &Path) -> PathBuf {
-    if cfg!(target_os = "macos") { dir.to_path_buf() } else { make_or_nearest(dir) }
+    if cfg!(target_os = "macos") {
+        dir.to_path_buf()
+    } else {
+        make_or_nearest(dir)
+    }
 }
 
 /// Makes `dir` as saving does. If that fails (a drive that is not plugged in), the nearest
 /// folder above it that is there.
 fn make_or_nearest(dir: &Path) -> PathBuf {
     let _ = std::fs::create_dir_all(dir);
-    dir.ancestors().find(|d| d.is_dir()).unwrap_or(dir).to_path_buf()
+    dir.ancestors()
+        .find(|d| d.is_dir())
+        .unwrap_or(dir)
+        .to_path_buf()
 }
 
 /// Where the newest screenshot is kept (one file, replaced by each new capture).
@@ -164,7 +203,10 @@ pub(super) enum ClipStatus {
 pub(super) fn latest_note(text: &str) -> (String, Option<f32>) {
     let mut lines = text.lines().map(str::trim);
     let name = lines.next().unwrap_or_default().to_string();
-    let ppp = lines.next().and_then(|v| v.parse::<f32>().ok()).filter(|v| v.is_finite() && *v >= 1.0);
+    let ppp = lines
+        .next()
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|v| v.is_finite() && *v >= 1.0);
     (name, ppp)
 }
 
@@ -176,10 +218,18 @@ pub(super) fn is_picture(p: &Path) -> bool {
 
 impl DyoSnap {
     pub(super) fn open_file(&mut self, ctx: &egui::Context, p: &Path) {
-        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+        let ext = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_lowercase();
         if matches!(ext.as_str(), "mp4" | "mov" | "m4v") {
             if self.ffmpeg.is_some() {
-                let name = p.file_stem().and_then(|s| s.to_str()).unwrap_or("Video").to_string();
+                let name = p
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("Video")
+                    .to_string();
                 let mut v = VideoView::new(p.to_path_buf(), self.ffmpeg.clone(), name, 0.0);
                 v.saved = Some(p.to_path_buf());
                 // Linux: one video pixel is one screen pixel, as for pictures.
@@ -202,7 +252,10 @@ impl DyoSnap {
                 let name = if self.settings.apply_template_reopened {
                     self.settings.make_name("Screenshot")
                 } else {
-                    p.file_stem().and_then(|s| s.to_str()).unwrap_or("Picture").to_string()
+                    p.file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Picture")
+                        .to_string()
                 };
                 #[cfg(target_os = "macos")]
                 let ppp = super::picture_scale::file_scale(p).unwrap_or(self.unknown_ppp());
@@ -236,13 +289,21 @@ impl DyoSnap {
         self.pending_pos = None;
         // An open window would grow from where it is, maybe off the screen, and Wayland lets
         // no app move it. A window made anew is placed by the desktop.
-        let open = if self.has_document() { self.document_size } else { Some(self.window_size()) };
-        if self.visible && self.select.is_none() && open.is_some_and(|old| size.x > old.x + 1.0 || size.y > old.y + 1.0) {
+        let open = if self.has_document() {
+            self.document_size
+        } else {
+            Some(self.window_size())
+        };
+        if self.visible
+            && self.select.is_none()
+            && open.is_some_and(|old| size.x > old.x + 1.0 || size.y > old.y + 1.0)
+        {
             self.remake = true;
         }
         self.document_size = Some(size);
         // An open window may still hold the start page's larger minimum.
-        self.egui_ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(crate::editor::MIN_WINDOW));
+        self.egui_ctx
+            .send_viewport_cmd(ViewportCommand::MinInnerSize(crate::editor::MIN_WINDOW));
     }
 
     /// Sizes the window for a video (after `seek` knows its size).
@@ -253,13 +314,20 @@ impl DyoSnap {
         }
         // Unknown without ffmpeg: as large as the editor's window shape for it.
         let (_, px, ppp) = v.window_shape();
-        self.fit_window(crate::editor::natural_size(px, ppp), crate::video::window_for);
+        self.fit_window(
+            crate::editor::natural_size(px, ppp),
+            crate::video::window_for,
+        );
     }
 
     /// The scale of a picture that does not say. macOS: one pixel is one point, on every
     /// screen (what a file or the clipboard says is read in `picture_scale`).
     pub(super) fn unknown_ppp(&self) -> f32 {
-        if cfg!(target_os = "macos") { 1.0 } else { self.native_ppp }
+        if cfg!(target_os = "macos") {
+            1.0
+        } else {
+            self.native_ppp
+        }
     }
 
     pub(super) fn set_editor(&mut self, ctx: &egui::Context, mut ed: Editor) {
@@ -318,7 +386,9 @@ impl DyoSnap {
             return;
         }
         let now = Instant::now();
-        let due = *self.clip_due.get_or_insert(now + Duration::from_millis(350));
+        let due = *self
+            .clip_due
+            .get_or_insert(now + Duration::from_millis(350));
         if now < due {
             ctx.request_repaint_after(due - now);
             return;
@@ -349,11 +419,18 @@ impl DyoSnap {
         self.clip_version = ed.version;
         let doc = ed.doc.clone();
         let dpi = ed.dpi;
-        let saved = if self.settings.copy_path { ed.saved.clone() } else { None };
+        let saved = if self.settings.copy_path {
+            ed.saved.clone()
+        } else {
+            None
+        };
         let image = self.settings.copy_image;
         let tiff = self.settings.clip_format == crate::settings::ClipFormat::Tiff;
         let font = self.font.clone();
-        let gen_id = self.clip_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let gen_id = self
+            .clip_gen
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
         let gen_now = self.clip_gen.clone();
         let state = self.clip_state.clone();
         let ticket = state.lock().map_or(0, |mut s| {
@@ -366,8 +443,14 @@ impl DyoSnap {
             let img = crate::doc::render(&doc, &font, None);
             let tmp = platform::temp_file("autocopy", "png");
             // A newer edit wins: skip this one if another copy was started meanwhile.
-            let written = save_png(&img, &tmp, dpi) && gen_now.load(std::sync::atomic::Ordering::SeqCst) == gen_id;
-            let done = written && platform::set_clipboard(if image { Some(&tmp) } else { None }, tiff, saved.as_deref());
+            let written = save_png(&img, &tmp, dpi)
+                && gen_now.load(std::sync::atomic::Ordering::SeqCst) == gen_id;
+            let done = written
+                && platform::set_clipboard(
+                    if image { Some(&tmp) } else { None },
+                    tiff,
+                    saved.as_deref(),
+                );
             let _ = std::fs::remove_file(tmp);
             if let Ok(mut s) = state.lock()
                 && s.ticket == ticket
@@ -399,7 +482,9 @@ impl DyoSnap {
     /// and asks for a frame when it moved. Call whenever that may have begun or ended.
     #[cfg(target_os = "macos")]
     pub(super) fn watch_clipboard(&mut self, ctx: &egui::Context) {
-        let shown = self.ed.is_some() && self.visible && ctx.input(|i| i.viewport().minimized) != Some(true);
+        let shown = self.ed.is_some()
+            && self.visible
+            && ctx.input(|i| i.viewport().minimized) != Some(true);
         if !shown {
             // The thread ends when this is gone.
             self.clip_watch = None;
@@ -423,8 +508,12 @@ impl DyoSnap {
     }
 
     pub(super) fn clip_status(&self) -> ClipStatus {
-        let Some(ed) = &self.ed else { return ClipStatus::Missing };
-        let Ok(s) = self.clip_state.lock() else { return ClipStatus::Missing };
+        let Some(ed) = &self.ed else {
+            return ClipStatus::Missing;
+        };
+        let Ok(s) = self.clip_state.lock() else {
+            return ClipStatus::Missing;
+        };
         if ed.version != self.clip_version || ed.is_editing_text() || s.pending {
             ClipStatus::Updating
         } else if s.on == OnClipboard::Nothing || s.count != platform::clipboard_change_count() {
@@ -438,7 +527,11 @@ impl DyoSnap {
 
     /// Puts a PNG on the clipboard the way the settings say (image as PNG/TIFF, file path).
     pub(super) fn copy_file_to_clipboard(&self, png: &Path, saved: Option<&Path>) -> bool {
-        let image = if self.settings.copy_image { Some(png) } else { None };
+        let image = if self.settings.copy_image {
+            Some(png)
+        } else {
+            None
+        };
         let path = if self.settings.copy_path { saved } else { None };
         let tiff = self.settings.clip_format == crate::settings::ClipFormat::Tiff;
         platform::set_clipboard(image, tiff, path)
@@ -456,7 +549,13 @@ impl DyoSnap {
                 let dpi = super::picture_scale::file_dpi(src);
                 #[cfg(not(target_os = "macos"))]
                 let dpi = None;
-                encode_image(&img.to_rgba8(), Path::new(&format!("x.{ext}")), self.settings.jpeg_quality, dpi).ok()?
+                encode_image(
+                    &img.to_rgba8(),
+                    Path::new(&format!("x.{ext}")),
+                    self.settings.jpeg_quality,
+                    dpi,
+                )
+                .ok()?
             }
         };
         write_new(dir, name, ext, &bytes).ok()
@@ -472,7 +571,11 @@ impl DyoSnap {
             let name = self.ed.as_ref()?.name.clone();
             let d = rfd::AsyncFileDialog::new()
                 .set_directory(dialog_dir(&self.settings.save_dir))
-                .set_file_name(format!("{}.{}", crate::settings::sanitize(&name), fmt.ext()))
+                .set_file_name(format!(
+                    "{}.{}",
+                    crate::settings::sanitize(&name),
+                    fmt.ext()
+                ))
                 .add_filter("Picture", &["png", "jpg", "jpeg"]);
             let ctx = self.egui_ctx.clone();
             self.spawn_dialog(&ctx, DialogKind::SaveAs, d.save_file());
@@ -482,7 +585,11 @@ impl DyoSnap {
     }
 
     /// Saves the picture to `dest`, or to its usual place in the save folder.
-    pub(super) fn save_picture_at(&mut self, dest_override: Option<PathBuf>, close: bool) -> Option<PathBuf> {
+    pub(super) fn save_picture_at(
+        &mut self,
+        dest_override: Option<PathBuf>,
+        close: bool,
+    ) -> Option<PathBuf> {
         let font = self.font.clone();
         let fmt = self.settings.format;
         let q = self.settings.jpeg_quality;
@@ -494,17 +601,27 @@ impl DyoSnap {
             Some(d)
         } else {
             match &ed.saved {
-                Some(p) if ed.saved_name == ed.name && p.extension().is_some_and(|e| e == fmt.ext()) => Some(p.clone()),
+                Some(p)
+                    if ed.saved_name == ed.name
+                        && p.extension().is_some_and(|e| e == fmt.ext()) =>
+                {
+                    Some(p.clone())
+                }
                 _ => None,
             }
         };
         let img = ed.flatten(&font);
-        let probe = target.clone().unwrap_or_else(|| PathBuf::from(format!("x.{}", fmt.ext())));
+        let probe = target
+            .clone()
+            .unwrap_or_else(|| PathBuf::from(format!("x.{}", fmt.ext())));
         let written = encode_image(&img, &probe, q, ed.dpi).and_then(|bytes| match &target {
-            Some(d) => std::fs::write(d, bytes).map(|_| d.clone()).map_err(|e| e.to_string()),
+            Some(d) => std::fs::write(d, bytes)
+                .map(|_| d.clone())
+                .map_err(|e| e.to_string()),
             None => {
                 let _ = std::fs::create_dir_all(&self.settings.save_dir);
-                write_new(&self.settings.save_dir, &ed.name, fmt.ext(), &bytes).map_err(|e| e.to_string())
+                write_new(&self.settings.save_dir, &ed.name, fmt.ext(), &bytes)
+                    .map_err(|e| e.to_string())
             }
         });
         match written {
@@ -513,7 +630,10 @@ impl DyoSnap {
                 ed.saved_name = ed.name.clone();
                 self.recent_dirty = true;
                 self.tray_menu_dirty = true;
-                self.toast(format!("Saved to {}", short_path(&dest)), Some(dest.clone()));
+                self.toast(
+                    format!("Saved to {}", short_path(&dest)),
+                    Some(dest.clone()),
+                );
                 // Like the original: saving finishes the picture and closes the editor.
                 if close {
                     let ctx = self.egui_ctx.clone();
@@ -537,7 +657,11 @@ impl DyoSnap {
         let img = ed.flatten(&font);
         let dpi = ed.dpi;
         // The path needs a saved file; save first (without closing: that comes below).
-        let saved = if self.settings.copy_path { self.save_picture_ex(false, false) } else { None };
+        let saved = if self.settings.copy_path {
+            self.save_picture_ex(false, false)
+        } else {
+            None
+        };
         let tmp = platform::temp_file("copy", "png");
         if save_png(&img, &tmp, dpi) && self.copy_file_to_clipboard(&tmp, saved.as_deref()) {
             self.toast("Copied to clipboard", saved);
@@ -578,10 +702,19 @@ impl DyoSnap {
         }
         v.stop();
         let fmt = self.settings.video_format;
-        let src_ext = v.path.extension().and_then(|e| e.to_str()).unwrap_or("mp4").to_lowercase();
+        let src_ext = v
+            .path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("mp4")
+            .to_lowercase();
         let ext = video_save_ext(v, fmt);
-        if !v.is_trimmed() && dir == self.settings.video_dir
-            && let Some(saved) = v.saved.clone().filter(|p| p.extension().is_some_and(|e| e == ext.as_str()))
+        if !v.is_trimmed()
+            && dir == self.settings.video_dir
+            && let Some(saved) = v
+                .saved
+                .clone()
+                .filter(|p| p.extension().is_some_and(|e| e == ext.as_str()))
         {
             // Saved already: nothing to export, just copy and close.
             if then_copy {
@@ -607,9 +740,17 @@ impl DyoSnap {
         };
         let opts = crate::video::ExportOptions {
             trim: if v.is_trimmed() { Some(v.trim) } else { None },
-            format: if v.ffmpeg.is_some() { fmt } else { crate::settings::VideoFormat::Mp4 },
+            format: if v.ffmpeg.is_some() {
+                fmt
+            } else {
+                crate::settings::VideoFormat::Mp4
+            },
             // Never above the video's own rate, when it is known.
-            gif_fps: v.fps.map_or(self.settings.effective_gif_fps(), |f| self.settings.effective_gif_fps().min(f.round().max(1.0) as u32)),
+            gif_fps: v.fps.map_or(self.settings.effective_gif_fps(), |f| {
+                self.settings
+                    .effective_gif_fps()
+                    .min(f.round().max(1.0) as u32)
+            }),
             gif_palette: self.settings.gif_palette,
             gif_scale: self.settings.gif_size as f32 / 100.0,
             same_format: ext == src_ext,
@@ -641,7 +782,9 @@ impl DyoSnap {
     /// goes comes through here: closing it, another document in its place, quitting. Returns
     /// whether it was written (see `Editor::goes_into_slot`).
     pub(super) fn keep_edit(&mut self) -> bool {
-        let Some(mut ed) = self.ed.take() else { return false };
+        let Some(mut ed) = self.ed.take() else {
+            return false;
+        };
         ed.commit_text();
         let keep = ed.goes_into_slot(last_edit::has_edit());
         if keep {
@@ -694,7 +837,10 @@ mod tests {
 
     #[test]
     fn the_latest_capture_keeps_its_scale() {
-        assert_eq!(latest_note("Screenshot 1\n2"), ("Screenshot 1".into(), Some(2.0)));
+        assert_eq!(
+            latest_note("Screenshot 1\n2"),
+            ("Screenshot 1".into(), Some(2.0))
+        );
         assert_eq!(latest_note("Screenshot 1"), ("Screenshot 1".into(), None));
     }
 

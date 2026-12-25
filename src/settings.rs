@@ -49,12 +49,23 @@ pub struct Hotkey {
 
 impl Hotkey {
     pub fn new(cmd: bool, alt: bool, code: &str) -> Self {
-        Self { cmd, alt, ctrl: false, shift: false, super_key: false, code: code.into() }
+        Self {
+            cmd,
+            alt,
+            ctrl: false,
+            shift: false,
+            super_key: false,
+            code: code.into(),
+        }
     }
 
     /// Super+Shift+key, the Linux defaults.
     fn super_shift(code: &str) -> Self {
-        Self { shift: true, super_key: true, ..Self::new(false, false, code) }
+        Self {
+            shift: true,
+            super_key: true,
+            ..Self::new(false, false, code)
+        }
     }
 
     /// Linux style: "Super+Shift+C", "Ctrl+Alt+Shift+6" (`cmd` is Ctrl there).
@@ -167,10 +178,13 @@ pub struct ExtraDir {
 
 /// A folder's short name: the last path component ("Work" for "/home/me/Work").
 pub fn dir_name(p: &Path) -> String {
-    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.display().to_string())
+    p.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| p.display().to_string())
 }
 
-pub const VIDEO_HOTKEY_ACTIONS: [(&str, &str); 2] = [("rec_pause", "Record/Pause"), ("rec_stop", "Stop")];
+pub const VIDEO_HOTKEY_ACTIONS: [(&str, &str); 2] =
+    [("rec_pause", "Record/Pause"), ("rec_stop", "Stop")];
 
 /// The keys of a shortcut inside the app, for tooltips: "⇧⌘Z", on Linux "Ctrl+Shift+Z".
 pub fn keys_text(shift: bool, key: &str) -> String {
@@ -476,16 +490,29 @@ impl Settings {
             if kept.len() >= MAX_EXTRA_DIRS {
                 break;
             }
-            if d.id == 0 || !d.path.is_absolute() || kept.iter().any(|k| k.id == d.id || k.path == d.path) {
+            if d.id == 0
+                || !d.path.is_absolute()
+                || kept.iter().any(|k| k.id == d.id || k.path == d.path)
+            {
                 continue;
             }
             kept.push(d);
         }
         self.extra_dirs = kept;
         // Shortcuts of folders that are gone would only clutter the file.
-        let live: Vec<String> = self.extra_dirs.iter().map(|d| folder_action(d.id)).collect();
-        self.keys.retain(|k, _| folder_id(k).is_none() || live.contains(k));
-        let above = self.extra_dirs.iter().map(|d| d.id).max().map_or(Some(1), |m| m.checked_add(1));
+        let live: Vec<String> = self
+            .extra_dirs
+            .iter()
+            .map(|d| folder_action(d.id))
+            .collect();
+        self.keys
+            .retain(|k, _| folder_id(k).is_none() || live.contains(k));
+        let above = self
+            .extra_dirs
+            .iter()
+            .map(|d| d.id)
+            .max()
+            .map_or(Some(1), |m| m.checked_add(1));
         // With no id left above, the counter stays at the top: no folder can be added.
         self.next_folder_id = self.next_folder_id.max(above.unwrap_or(u32::MAX)).max(1);
     }
@@ -503,7 +530,10 @@ impl Settings {
 
     /// A fresh file name like "Snap 2026-11-16 11-41-59".
     pub fn new_name() -> String {
-        format!("Snap {}", jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H-%M-%S"))
+        format!(
+            "Snap {}",
+            jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H-%M-%S")
+        )
     }
 
     /// A file name from the name template. `kind` fills %T ("Screenshot" or "Screencast").
@@ -531,7 +561,9 @@ impl Settings {
                         .map(|d| d.as_nanos() as u64)
                         .unwrap_or(7);
                     for _ in 0..5 {
-                        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                        seed = seed
+                            .wrapping_mul(6364136223846793005)
+                            .wrapping_add(1442695040888963407);
                         let n = (seed >> 33) % 36;
                         out.push(char::from_digit(n as u32, 36).unwrap_or('x'));
                     }
@@ -545,7 +577,11 @@ impl Settings {
             }
         }
         let out = sanitize(&out);
-        if out.is_empty() { Self::new_name() } else { out }
+        if out.is_empty() {
+            Self::new_name()
+        } else {
+            out
+        }
     }
 
     /// The shortcut for an action, or None when not set.
@@ -560,15 +596,21 @@ impl Settings {
     pub fn settings_key(&self) -> Option<Hotkey> {
         let key = Hotkey::new(true, false, "Comma");
         let folders = self.extra_dirs.iter().map(|d| folder_action(d.id));
-        let mut ids =
-            HOTKEY_ACTIONS.iter().chain(VIDEO_HOTKEY_ACTIONS.iter()).map(|(id, _)| id.to_string()).chain(folders);
+        let mut ids = HOTKEY_ACTIONS
+            .iter()
+            .chain(VIDEO_HOTKEY_ACTIONS.iter())
+            .map(|(id, _)| id.to_string())
+            .chain(folders);
         let taken = self.hotkeys && ids.any(|id| self.hotkey(&id).as_ref() == Some(&key));
         (!taken).then_some(key)
     }
 
     /// The hint beside "Settings…" in the editor's and video's menus, which only Linux shows.
     pub fn settings_hint(&self) -> String {
-        self.settings_key().filter(|_| cfg!(target_os = "linux")).map(|k| k.short()).unwrap_or_default()
+        self.settings_key()
+            .filter(|_| cfg!(target_os = "linux"))
+            .map(|k| k.short())
+            .unwrap_or_default()
     }
 
     pub fn hotkey_short(&self, id: &str) -> String {
@@ -603,18 +645,25 @@ impl Settings {
     /// Adds an extra folder with a new id. Returns false (and changes nothing) when it is
     /// the save folder, is listed already, or there are `MAX_EXTRA_DIRS`.
     pub fn add_extra_dir(&mut self, path: PathBuf) -> bool {
-        if self.extra_dirs.len() >= MAX_EXTRA_DIRS || path == self.save_dir || self.extra_dirs.iter().any(|d| d.path == path) {
+        if self.extra_dirs.len() >= MAX_EXTRA_DIRS
+            || path == self.save_dir
+            || self.extra_dirs.iter().any(|d| d.path == path)
+        {
             return false;
         }
         // Also above every id in the list, in case the file was edited by hand. With no id
         // left, nothing is added (like at the limit).
         let mut above = 1;
         for d in &self.extra_dirs {
-            let Some(next) = d.id.checked_add(1) else { return false };
+            let Some(next) = d.id.checked_add(1) else {
+                return false;
+            };
             above = above.max(next);
         }
         let id = self.next_folder_id.max(above);
-        let Some(next) = id.checked_add(1) else { return false };
+        let Some(next) = id.checked_add(1) else {
+            return false;
+        };
         self.next_folder_id = next;
         self.extra_dirs.push(ExtraDir { id, path });
         true
@@ -634,18 +683,33 @@ const NAME_TRIES: u32 = 1000;
 /// Makes a new file in `dir` named `stem.ext`, then `stem (2).ext`, and so on. The file is
 /// created in one step that fails if the name exists already, also as a dangling symbolic
 /// link, so nothing is overwritten or followed to another place.
-pub fn create_new_in(dir: &Path, stem: &str, ext: &str) -> std::io::Result<(PathBuf, std::fs::File)> {
+pub fn create_new_in(
+    dir: &Path,
+    stem: &str,
+    ext: &str,
+) -> std::io::Result<(PathBuf, std::fs::File)> {
     let stem = sanitize(stem);
     for n in 1..=NAME_TRIES {
-        let name = if n == 1 { format!("{stem}.{ext}") } else { format!("{stem} ({n}).{ext}") };
+        let name = if n == 1 {
+            format!("{stem}.{ext}")
+        } else {
+            format!("{stem} ({n}).{ext}")
+        };
         let p = dir.join(name);
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&p) {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&p)
+        {
             Ok(f) => return Ok((p, f)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
         }
     }
-    Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "no free file name"))
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "no free file name",
+    ))
 }
 
 /// Longest folder name shown in a shortcut's description.
@@ -664,10 +728,20 @@ pub fn short_label(name: &str) -> String {
 pub fn sanitize(s: &str) -> String {
     let t: String = s
         .chars()
-        .map(|c| if matches!(c, '/' | ':' | '\\' | '\0') { '-' } else { c })
+        .map(|c| {
+            if matches!(c, '/' | ':' | '\\' | '\0') {
+                '-'
+            } else {
+                c
+            }
+        })
         .collect();
     let t = t.trim().to_string();
-    if t.is_empty() { Settings::new_name() } else { t }
+    if t.is_empty() {
+        Settings::new_name()
+    } else {
+        t
+    }
 }
 
 #[cfg(test)]
@@ -682,21 +756,44 @@ mod tests {
         let later = read(r#"{"appearance":"Sepia","sound":true}"#);
         assert_eq!((later.appearance, later.sound), (Appearance::System, true));
         for appearance in [Appearance::System, Appearance::Light, Appearance::Dark] {
-            let s = Settings { appearance, ..Settings::default() };
-            assert_eq!(read(&serde_json::to_string(&s).unwrap()).appearance, appearance);
+            let s = Settings {
+                appearance,
+                ..Settings::default()
+            };
+            assert_eq!(
+                read(&serde_json::to_string(&s).unwrap()).appearance,
+                appearance
+            );
         }
     }
 
     #[test]
     fn linux_text_shows_super_first() {
         assert_eq!(Hotkey::super_shift("KeyC").linux_text(), "Super+Shift+C");
-        assert_eq!(Hotkey { ctrl: true, ..Hotkey::new(false, true, "Digit4") }.linux_text(), "Ctrl+Alt+4");
-        assert_eq!(Hotkey { shift: true, ..Hotkey::new(true, true, "Digit4") }.linux_text(), "Ctrl+Alt+Shift+4");
+        assert_eq!(
+            Hotkey {
+                ctrl: true,
+                ..Hotkey::new(false, true, "Digit4")
+            }
+            .linux_text(),
+            "Ctrl+Alt+4"
+        );
+        assert_eq!(
+            Hotkey {
+                shift: true,
+                ..Hotkey::new(true, true, "Digit4")
+            }
+            .linux_text(),
+            "Ctrl+Alt+Shift+4"
+        );
     }
 
     #[test]
     fn old_settings_load_without_super_key() {
-        let k: Hotkey = serde_json::from_str(r#"{"cmd":true,"alt":true,"ctrl":false,"shift":false,"code":"Digit5"}"#).unwrap();
+        let k: Hotkey = serde_json::from_str(
+            r#"{"cmd":true,"alt":true,"ctrl":false,"shift":false,"code":"Digit5"}"#,
+        )
+        .unwrap();
         assert!(!k.super_key);
     }
 
@@ -728,7 +825,10 @@ mod tests {
         assert_eq!(s.keys.get("area"), Some(&hk("Digit9")));
         // The id of a removed folder finds nothing.
         assert!(s.extra_dir("folder1").is_none());
-        assert_eq!(s.extra_dir("folder3").map(|d| d.path.clone()), Some(PathBuf::from("/c")));
+        assert_eq!(
+            s.extra_dir("folder3").map(|d| d.path.clone()),
+            Some(PathBuf::from("/c"))
+        );
         s.remove_extra_dir(42); // unknown: nothing happens
         assert_eq!(s.extra_dirs.len(), 2);
     }
@@ -750,7 +850,10 @@ mod tests {
 
     #[test]
     fn adds_only_new_folders_up_to_nine() {
-        let mut s = Settings { save_dir: "/save".into(), ..Settings::default() };
+        let mut s = Settings {
+            save_dir: "/save".into(),
+            ..Settings::default()
+        };
         assert!(!s.add_extra_dir("/save".into()));
         assert!(s.add_extra_dir("/a".into()));
         assert!(!s.add_extra_dir("/a".into()));
@@ -807,14 +910,27 @@ mod tests {
 
     fn dirs_of(list: &[(u32, &str)]) -> Settings {
         Settings {
-            extra_dirs: list.iter().map(|(id, p)| ExtraDir { id: *id, path: PathBuf::from(p) }).collect(),
+            extra_dirs: list
+                .iter()
+                .map(|(id, p)| ExtraDir {
+                    id: *id,
+                    path: PathBuf::from(p),
+                })
+                .collect(),
             ..Settings::default()
         }
     }
 
     #[test]
     fn sanitize_drops_bad_extra_dirs() {
-        let mut s = dirs_of(&[(0, "/zero"), (1, "relative/x"), (2, "/a"), (2, "/same-id"), (3, "/a"), (4, "/b")]);
+        let mut s = dirs_of(&[
+            (0, "/zero"),
+            (1, "relative/x"),
+            (2, "/a"),
+            (2, "/same-id"),
+            (3, "/a"),
+            (4, "/b"),
+        ]);
         s.keys.insert("folder3".into(), hk("Digit3"));
         s.keys.insert("area".into(), hk("Digit4"));
         s.sanitize();
@@ -828,7 +944,13 @@ mod tests {
     fn sanitize_truncates_and_keeps_the_counter_above() {
         let list: Vec<(u32, String)> = (1..=50).map(|i| (i, format!("/f{i}"))).collect();
         let mut s = Settings {
-            extra_dirs: list.iter().map(|(id, p)| ExtraDir { id: *id, path: p.into() }).collect(),
+            extra_dirs: list
+                .iter()
+                .map(|(id, p)| ExtraDir {
+                    id: *id,
+                    path: p.into(),
+                })
+                .collect(),
             next_folder_id: 3,
             ..Settings::default()
         };
@@ -843,7 +965,10 @@ mod tests {
         s.sanitize();
         assert_eq!(ids(&s), [u32::MAX]);
         assert!(!s.add_extra_dir("/b".into()));
-        let mut s = Settings { next_folder_id: u32::MAX, ..Settings::default() };
+        let mut s = Settings {
+            next_folder_id: u32::MAX,
+            ..Settings::default()
+        };
         assert!(!s.add_extra_dir("/b".into()));
         assert!(s.extra_dirs.is_empty());
     }
@@ -865,15 +990,26 @@ mod tests {
 
     #[test]
     fn name_template_fills_every_placeholder() {
-        let s = Settings { name_template: "%Y %y %m %d %H %M %S %T %R".into(), ..Settings::default() };
+        let s = Settings {
+            name_template: "%Y %y %m %d %H %M %S %T %R".into(),
+            ..Settings::default()
+        };
         let name = s.make_name("Screenshot");
         let parts: Vec<&str> = name.split(' ').collect();
         let lens: Vec<usize> = parts.iter().map(|p| p.len()).collect();
         assert_eq!(lens, [4, 2, 2, 2, 2, 2, 2, 10, 5], "{name}");
-        assert!(parts[..7].iter().all(|p| p.chars().all(|c| c.is_ascii_digit())), "{name}");
+        assert!(
+            parts[..7]
+                .iter()
+                .all(|p| p.chars().all(|c| c.is_ascii_digit())),
+            "{name}"
+        );
         assert_eq!(&parts[0][2..], parts[1]);
         assert_eq!(parts[7], "Screenshot");
-        assert!(parts[8].chars().all(|c| c.is_ascii_alphanumeric()), "{name}");
+        assert!(
+            parts[8].chars().all(|c| c.is_ascii_alphanumeric()),
+            "{name}"
+        );
         assert!(Settings::new_name().starts_with("Snap 20"));
     }
 

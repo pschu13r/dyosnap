@@ -5,7 +5,9 @@ use ab_glyph::{Font, FontVec, PxScale, ScaleFont};
 use egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
 use image::RgbaImage;
 use std::sync::Arc;
-use tiny_skia::{BlendMode, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
+use tiny_skia::{
+    BlendMode, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Style {
@@ -22,20 +24,58 @@ impl Style {
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Shape {
-    Arrow { a: Pos2, b: Pos2, style: Style },
-    Line { a: Pos2, b: Pos2, style: Style },
-    Rect { a: Pos2, b: Pos2, style: Style },
-    Ellipse { a: Pos2, b: Pos2, style: Style },
-    Pen { pts: Vec<Pos2>, style: Style },
+    Arrow {
+        a: Pos2,
+        b: Pos2,
+        style: Style,
+    },
+    Line {
+        a: Pos2,
+        b: Pos2,
+        style: Style,
+    },
+    Rect {
+        a: Pos2,
+        b: Pos2,
+        style: Style,
+    },
+    Ellipse {
+        a: Pos2,
+        b: Pos2,
+        style: Style,
+    },
+    Pen {
+        pts: Vec<Pos2>,
+        style: Style,
+    },
     /// `pos` is the top-left corner of the text.
-    Text { pos: Pos2, text: String, style: Style },
+    Text {
+        pos: Pos2,
+        text: String,
+        style: Style,
+    },
     /// An arrow from `pos` to `tip` (the object it points at), with text at `pos`, the arrow's tail.
-    Callout { tip: Pos2, pos: Pos2, text: String, style: Style },
-    Blur { a: Pos2, b: Pos2 },
+    Callout {
+        tip: Pos2,
+        pos: Pos2,
+        text: String,
+        style: Style,
+    },
+    Blur {
+        a: Pos2,
+        b: Pos2,
+    },
     /// A numbered circle for steps (1, 2, 3 …). `pos` is its centre.
-    Step { pos: Pos2, n: u32, style: Style },
+    Step {
+        pos: Pos2,
+        n: u32,
+        style: Style,
+    },
     /// A see-through stroke that marks text, like a highlighter pen on paper.
-    Highlight { pts: Vec<Pos2>, style: Style },
+    Highlight {
+        pts: Vec<Pos2>,
+        style: Style,
+    },
 }
 
 pub fn rect_of(a: Pos2, b: Pos2) -> Rect {
@@ -93,7 +133,9 @@ impl Shape {
                 *a += d;
                 *b += d;
             }
-            Shape::Pen { pts, .. } | Shape::Highlight { pts, .. } => pts.iter_mut().for_each(|p| *p += d),
+            Shape::Pen { pts, .. } | Shape::Highlight { pts, .. } => {
+                pts.iter_mut().for_each(|p| *p += d)
+            }
             Shape::Text { pos, .. } | Shape::Step { pos, .. } => *pos += d,
             Shape::Callout { tip, pos, .. } => {
                 *tip += d;
@@ -108,7 +150,9 @@ impl Shape {
     pub fn geometry_points(&self) -> Vec<Pos2> {
         match self {
             Shape::Arrow { a, b, .. } | Shape::Line { a, b, .. } => vec![*a, *b],
-            Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } | Shape::Blur { a, b } => corners(rect_of(*a, *b)),
+            Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } | Shape::Blur { a, b } => {
+                corners(rect_of(*a, *b))
+            }
             _ => Vec::new(),
         }
     }
@@ -126,7 +170,9 @@ impl Shape {
     /// the end points of an arrow or line, else on the corners of the selection frame.
     pub fn handle_points(&self, font: &FontVec, air: f32) -> Vec<Pos2> {
         match self {
-            Shape::Rect { .. } | Shape::Ellipse { .. } | Shape::Blur { .. } => corners(self.frame(font, air)),
+            Shape::Rect { .. } | Shape::Ellipse { .. } | Shape::Blur { .. } => {
+                corners(self.frame(font, air))
+            }
             _ => self.geometry_points(),
         }
     }
@@ -153,7 +199,9 @@ impl Shape {
                 1 => *b = p,
                 _ => {}
             },
-            Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } | Shape::Blur { a, b } if h < 4 => {
+            Shape::Rect { a, b, .. } | Shape::Ellipse { a, b, .. } | Shape::Blur { a, b }
+                if h < 4 =>
+            {
                 let fixed = pts[(h + 2) % 4];
                 let mut p = p;
                 if square {
@@ -196,8 +244,15 @@ impl Shape {
             Shape::Pen { pts, style } => pts
                 .windows(2)
                 .any(|w| seg_dist(p, w[0], w[1]) <= tol + style.width),
-            Shape::Callout { tip, pos, text, style } => {
-                callout_text_rect(font, *pos, *tip, text, style).expand(tol).contains(p)
+            Shape::Callout {
+                tip,
+                pos,
+                text,
+                style,
+            } => {
+                callout_text_rect(font, *pos, *tip, text, style)
+                    .expand(tol)
+                    .contains(p)
                     || seg_dist(p, *pos, *tip) <= tol + style.width
             }
             Shape::Highlight { pts, style } => {
@@ -239,20 +294,38 @@ impl Shape {
             Shape::Text { pos, text, style } => {
                 let px = style.font_px();
                 let ink = text_ink(font, px, *pos, text);
-                if ink.is_positive() { ink } else { Rect::from_min_size(*pos, measure_text(font, px, text)) }
+                if ink.is_positive() {
+                    ink
+                } else {
+                    Rect::from_min_size(*pos, measure_text(font, px, text))
+                }
             }
-            Shape::Callout { tip, pos, text, style } => {
+            Shape::Callout {
+                tip,
+                pos,
+                text,
+                style,
+            } => {
                 let at = callout_text_rect(font, *pos, *tip, text, style).min;
                 let ink = text_ink(font, style.font_px(), at, text);
                 let arrow = arrow_bounds(*pos, *tip, style);
-                if ink.is_positive() { arrow.union(ink) } else { arrow }
+                if ink.is_positive() {
+                    arrow.union(ink)
+                } else {
+                    arrow
+                }
             }
         }
     }
 }
 
 fn corners(r: Rect) -> Vec<Pos2> {
-    vec![r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()]
+    vec![
+        r.left_top(),
+        r.right_top(),
+        r.right_bottom(),
+        r.left_bottom(),
+    ]
 }
 
 /// The extent of a stroke with flat ends and round joins.
@@ -288,12 +361,18 @@ fn highlight_bounds(pts: &[Pos2], width: f32) -> Rect {
         }
         before = Some(d);
     }
-    if before.is_none() { dot_bounds(pts, width) } else { out }
+    if before.is_none() {
+        dot_bounds(pts, width)
+    } else {
+        out
+    }
 }
 
 /// A pen or highlighter stroke that never left its first spot.
 fn dot_bounds(pts: &[Pos2], width: f32) -> Rect {
-    pts.first().map_or(Rect::NOTHING, |p| Rect::from_center_size(*p, Vec2::splat(width)))
+    pts.first().map_or(Rect::NOTHING, |p| {
+        Rect::from_center_size(*p, Vec2::splat(width))
+    })
 }
 
 fn line_path(a: Pos2, b: Pos2) -> Option<Path> {
@@ -341,7 +420,9 @@ fn stroked(s: &Shape) -> Option<(Path, Stroke)> {
             st.line_join = LineJoin::Miter;
             (PathBuilder::from_rect(skia(*a, *b)?), st)
         }
-        Shape::Ellipse { a, b, style } => (PathBuilder::from_oval(skia(*a, *b)?)?, stroke(style.width)),
+        Shape::Ellipse { a, b, style } => {
+            (PathBuilder::from_oval(skia(*a, *b)?)?, stroke(style.width))
+        }
         Shape::Pen { pts, style } => (polyline(pts)?, stroke(style.width)),
         Shape::Highlight { pts, style } => (polyline(pts)?, highlight_stroke(style)),
         _ => return None,
@@ -350,7 +431,10 @@ fn stroked(s: &Shape) -> Option<(Path, Stroke)> {
 
 fn path_bounds(p: &Path) -> Option<Rect> {
     let r = p.compute_tight_bounds()?;
-    Some(Rect::from_min_max(pos2(r.left(), r.top()), pos2(r.right(), r.bottom())))
+    Some(Rect::from_min_max(
+        pos2(r.left(), r.top()),
+        pos2(r.right(), r.bottom()),
+    ))
 }
 
 fn stroked_bounds(s: &Shape) -> Option<Rect> {
@@ -360,11 +444,13 @@ fn stroked_bounds(s: &Shape) -> Option<Rect> {
 
 fn arrow_bounds(a: Pos2, b: Pos2, style: &Style) -> Rect {
     let (end, head) = arrow_geometry(a, b, style);
-    let shaft = line_path(a, end).and_then(|p| path_bounds(&p.stroke(&stroke(arrow_dims(style).0), 1.0)?));
-    head.iter().fold(shaft.unwrap_or(Rect::NOTHING), |mut r, p| {
-        r.extend_with(*p);
-        r
-    })
+    let shaft =
+        line_path(a, end).and_then(|p| path_bounds(&p.stroke(&stroke(arrow_dims(style).0), 1.0)?));
+    head.iter()
+        .fold(shaft.unwrap_or(Rect::NOTHING), |mut r, p| {
+            r.extend_with(*p);
+            r
+        })
 }
 
 /// Width of the white ring around a numbered marker of radius `r`.
@@ -389,7 +475,10 @@ pub fn text_ink(font: &FontVec, px: f32, origin: Pos2, text: &str) -> Rect {
             let glyph = id.with_scale_and_position(PxScale::from(px), ab_glyph::point(x, y));
             if let Some(o) = font.outline_glyph(glyph) {
                 let b = o.px_bounds();
-                ink = ink.union(Rect::from_min_max(pos2(b.min.x, b.min.y), pos2(b.max.x, b.max.y)));
+                ink = ink.union(Rect::from_min_max(
+                    pos2(b.min.x, b.min.y),
+                    pos2(b.max.x, b.max.y),
+                ));
             }
             x += sf.h_advance(id);
             prev = Some(id);
@@ -411,14 +500,24 @@ pub fn step_font_px(style: &Style) -> f32 {
 /// White numbers on dark colours, black ones on light colours (yellow, white).
 pub fn step_text_color(c: Color32) -> Color32 {
     let lum = 0.2126 * c.r() as f32 + 0.7152 * c.g() as f32 + 0.0722 * c.b() as f32;
-    if lum > 160.0 { Color32::BLACK } else { Color32::WHITE }
+    if lum > 160.0 {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    }
 }
 
 /// The next free marker number: one more than the highest one in the picture.
 pub fn next_step(shapes: &[Shape]) -> u32 {
     shapes
         .iter()
-        .filter_map(|s| if let Shape::Step { n, .. } = s { Some(*n) } else { None })
+        .filter_map(|s| {
+            if let Shape::Step { n, .. } = s {
+                Some(*n)
+            } else {
+                None
+            }
+        })
         .max()
         .unwrap_or(0)
         + 1
@@ -445,7 +544,11 @@ pub const HIGHLIGHT_ALPHA: u8 = 130;
 /// Where the text of an arrow-with-text sits: just behind the arrow's tail,
 /// on the side facing away from the object the arrow points at.
 pub fn callout_text_rect(font: &FontVec, tail: Pos2, tip: Pos2, text: &str, style: &Style) -> Rect {
-    let size = measure_text(font, style.font_px(), if text.is_empty() { "M" } else { text });
+    let size = measure_text(
+        font,
+        style.font_px(),
+        if text.is_empty() { "M" } else { text },
+    );
     let d = tip - tail;
     let gap = style.font_px() * 0.3 + style.width;
     let min = if d.x.abs() >= d.y.abs() {
@@ -487,7 +590,6 @@ pub fn egui_size_factor(font: &FontVec) -> f32 {
     }
 }
 
-
 pub fn measure_text(font: &FontVec, px: f32, text: &str) -> Vec2 {
     let sf = font.as_scaled(PxScale::from(px));
     let line_h = sf.height() + sf.line_gap();
@@ -526,7 +628,9 @@ fn draw_text(pm: &mut Pixmap, font: &FontVec, px: f32, origin: Pos2, text: &str,
             let glyph = id.with_scale_and_position(PxScale::from(px), ab_glyph::point(x, y));
             x += sf.h_advance(id);
             prev = Some(id);
-            let Some(outlined) = font.outline_glyph(glyph) else { continue };
+            let Some(outlined) = font.outline_glyph(glyph) else {
+                continue;
+            };
             let bb = outlined.px_bounds();
             outlined.draw(|gx, gy, cov| {
                 let ix = bb.min.x as i32 + gx as i32;
@@ -597,13 +701,19 @@ fn box_blur_region(pm: &mut Pixmap, r: Rect) {
     if rw < 2 || rh < 2 {
         return;
     }
-    let radius = ((rw.min(rh) as f32 / 6.0).clamp(4.0, 14.0) * (w as f32 / 1600.0).max(1.0)) as usize;
+    let radius =
+        ((rw.min(rh) as f32 / 6.0).clamp(4.0, 14.0) * (w as f32 / 1600.0).max(1.0)) as usize;
     let data = pm.data_mut();
     let mut buf: Vec<[u32; 4]> = Vec::with_capacity(rw * rh);
     for y in 0..rh {
         for x in 0..rw {
             let i = (((y0 as usize + y) * w as usize) + x0 as usize + x) * 4;
-            buf.push([data[i] as u32, data[i + 1] as u32, data[i + 2] as u32, data[i + 3] as u32]);
+            buf.push([
+                data[i] as u32,
+                data[i + 1] as u32,
+                data[i + 2] as u32,
+                data[i + 3] as u32,
+            ]);
         }
     }
     let mut tmp = buf.clone();
@@ -651,8 +761,6 @@ fn blur_pass(src: &[[u32; 4]], dst: &mut [[u32; 4]], w: usize, h: usize, r: usiz
     }
 }
 
-
-
 fn draw_arrow(pm: &mut Pixmap, a: Pos2, b: Pos2, style: &Style, t: Transform) {
     let (end, head) = arrow_geometry(a, b, style);
     let line_w = arrow_dims(style).0;
@@ -677,7 +785,12 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec, t: Transform) {
     };
     match s {
         Shape::Arrow { a, b, style } => draw_arrow(pm, *a, *b, style, t),
-        Shape::Callout { tip, pos, text, style } => {
+        Shape::Callout {
+            tip,
+            pos,
+            text,
+            style,
+        } => {
             draw_arrow(pm, *pos, *tip, style, t);
             let r = callout_text_rect(font, *pos, *tip, text, style);
             text_at(pm, style.font_px(), r.min, text, style.color);
@@ -691,7 +804,8 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec, t: Transform) {
             if let Some((path, st)) = stroked(s) {
                 pm.stroke_path(&path, &paint(style.color), &st, t, None);
             } else if let Some(p) = pts.first()
-                && let Some(path) = PathBuilder::from_circle(p.x, p.y, stroke(style.width).width / 2.0)
+                && let Some(path) =
+                    PathBuilder::from_circle(p.x, p.y, stroke(style.width).width / 2.0)
             {
                 pm.fill_path(&path, &paint(style.color), FillRule::Winding, t, None);
             }
@@ -706,7 +820,13 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec, t: Transform) {
             if let Some(path) = PathBuilder::from_circle(pos.x, pos.y, r) {
                 pm.fill_path(&path, &paint(style.color), FillRule::Winding, t, None);
                 // A thin white ring keeps the marker visible on dark and busy pictures.
-                pm.stroke_path(&path, &paint(Color32::WHITE), &stroke(step_ring_width(r)), t, None);
+                pm.stroke_path(
+                    &path,
+                    &paint(Color32::WHITE),
+                    &stroke(step_ring_width(r)),
+                    t,
+                    None,
+                );
             }
             let px = step_font_px(style);
             let text = n.to_string();
@@ -743,9 +863,20 @@ pub fn patch(s: &Shape, font: &FontVec, scale: f32) -> Option<(egui::ColorImage,
     let min = (b.min.to_vec2() * scale).floor();
     let size = (b.max.to_vec2() * scale).ceil() - min;
     let mut pm = Pixmap::new(size.x as u32, size.y as u32)?;
-    draw_shape(&mut pm, s, font, Transform::from_row(scale, 0.0, 0.0, scale, -min.x, -min.y));
-    let img = egui::ColorImage::from_rgba_premultiplied([pm.width() as usize, pm.height() as usize], pm.data());
-    Some((img, Rect::from_min_size((min / scale).to_pos2(), size / scale)))
+    draw_shape(
+        &mut pm,
+        s,
+        font,
+        Transform::from_row(scale, 0.0, 0.0, scale, -min.x, -min.y),
+    );
+    let img = egui::ColorImage::from_rgba_premultiplied(
+        [pm.width() as usize, pm.height() as usize],
+        pm.data(),
+    );
+    Some((
+        img,
+        Rect::from_min_size((min / scale).to_pos2(), size / scale),
+    ))
 }
 
 /// A pen or highlighter stroke while it is drawn: only what is new gets stroked, at the
@@ -787,7 +918,17 @@ impl LiveStroke {
             return None;
         }
         let cover = vec![0; size[0] * size[1]];
-        Some(Self { cover, size, origin, scale, view, highlight, style, drawn: 0, ends: [Pos2::ZERO; 2] })
+        Some(Self {
+            cover,
+            size,
+            origin,
+            scale,
+            view,
+            highlight,
+            style,
+            drawn: 0,
+            ends: [Pos2::ZERO; 2],
+        })
     }
 
     /// Whether `s` is the stroke drawn so far with nothing but points added to it.
@@ -795,7 +936,8 @@ impl LiveStroke {
         stroke_of(s).is_some_and(|(pts, style, highlight)| {
             (highlight, style, view, scale) == (self.highlight, self.style, self.view, self.scale)
                 && (self.drawn == 0
-                    || (pts.first() == Some(&self.ends[0]) && pts.get(self.drawn - 1) == Some(&self.ends[1])))
+                    || (pts.first() == Some(&self.ends[0])
+                        && pts.get(self.drawn - 1) == Some(&self.ends[1])))
         })
     }
 
@@ -806,7 +948,10 @@ impl LiveStroke {
     /// The image area the pixels cover.
     pub fn area(&self) -> Rect {
         let [w, h] = self.size();
-        Rect::from_min_size((self.origin / self.scale).to_pos2(), vec2(w as f32, h as f32) / self.scale)
+        Rect::from_min_size(
+            (self.origin / self.scale).to_pos2(),
+            vec2(w as f32, h as f32) / self.scale,
+        )
     }
 
     /// Strokes the new points of `s` and returns the pixels that changed, with their
@@ -822,13 +967,24 @@ impl LiveStroke {
         let path = polyline(new)?;
         self.drawn = pts.len();
         self.ends = [pts[0], pts[pts.len() - 1]];
-        let st = if self.highlight { highlight_stroke(&self.style) } else { stroke(self.style.width) };
+        let st = if self.highlight {
+            highlight_stroke(&self.style)
+        } else {
+            stroke(self.style.width)
+        };
         let mut r = Rect::NOTHING;
-        new.iter().for_each(|p| r.extend_with((p.to_vec2() * self.scale - self.origin).to_pos2()));
+        new.iter()
+            .for_each(|p| r.extend_with((p.to_vec2() * self.scale - self.origin).to_pos2()));
         let r = r.expand(st.width / 2.0 * self.scale + 2.0);
         let [w, h] = self.size();
-        let (x0, y0) = ((r.min.x.floor().max(0.0) as usize).min(w), (r.min.y.floor().max(0.0) as usize).min(h));
-        let (x1, y1) = ((r.max.x.ceil().max(0.0) as usize).min(w), (r.max.y.ceil().max(0.0) as usize).min(h));
+        let (x0, y0) = (
+            (r.min.x.floor().max(0.0) as usize).min(w),
+            (r.min.y.floor().max(0.0) as usize).min(h),
+        );
+        let (x1, y1) = (
+            (r.max.x.ceil().max(0.0) as usize).min(w),
+            (r.max.y.ceil().max(0.0) as usize).min(h),
+        );
         if x1 <= x0 || y1 <= y0 {
             return None;
         }
@@ -838,7 +994,11 @@ impl LiveStroke {
         let shift = self.origin + vec2(x0 as f32, y0 as f32);
         let t = Transform::from_row(self.scale, 0.0, 0.0, self.scale, -shift.x, -shift.y);
         part.stroke_path(&path, &paint(Color32::WHITE), &st, t, None);
-        let color = if self.highlight { highlight_color(self.style.color) } else { self.style.color };
+        let color = if self.highlight {
+            highlight_color(self.style.color)
+        } else {
+            self.style.color
+        };
         // One colour for each degree of cover.
         let shades: [Color32; 256] = std::array::from_fn(|a| {
             let f = |v: u8| ((v as usize * a + 127) / 255) as u8;
@@ -863,7 +1023,13 @@ pub fn render(doc: &Doc, font: &FontVec, skip: Option<usize>) -> RgbaImage {
         return (*doc.base).clone();
     };
     // Premultiply alpha for tiny-skia.
-    for (dst, src) in pm.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(doc.base.as_raw().as_chunks::<4>().0) {
+    for (dst, src) in pm
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(doc.base.as_raw().as_chunks::<4>().0)
+    {
         let a = src[3] as u32;
         if a == 255 {
             dst.copy_from_slice(src);
@@ -894,12 +1060,17 @@ pub fn render(doc: &Doc, font: &FontVec, skip: Option<usize>) -> RgbaImage {
 /// Loads a font for text annotations: a bold system font if there is one.
 pub fn load_font() -> (FontVec, Vec<u8>) {
     for c in crate::platform::ANNOTATION_FONTS {
-        if let Ok(bytes) = std::fs::read(c) && let Ok(f) = FontVec::try_from_vec(bytes.clone()) {
+        if let Ok(bytes) = std::fs::read(c)
+            && let Ok(f) = FontVec::try_from_vec(bytes.clone())
+        {
             return (f, bytes);
         }
     }
     let bytes = epaint_default_fonts::UBUNTU_LIGHT.to_vec();
-    (FontVec::try_from_vec(bytes.clone()).expect("built-in font"), bytes)
+    (
+        FontVec::try_from_vec(bytes.clone()).expect("built-in font"),
+        bytes,
+    )
 }
 
 pub fn crop(doc: &Doc, r: Rect) -> Option<Doc> {
@@ -921,13 +1092,24 @@ pub fn crop(doc: &Doc, r: Rect) -> Option<Doc> {
             s
         })
         .collect();
-    Some(Doc { base: Arc::new(base), shapes })
+    Some(Doc {
+        base: Arc::new(base),
+        shapes,
+    })
 }
 
 pub fn resize(doc: &Doc, font: &FontVec, w: u32, h: u32) -> Doc {
     let flat = render(doc, font, None);
-    let out = image::imageops::resize(&flat, w.max(1), h.max(1), image::imageops::FilterType::Triangle);
-    Doc { base: Arc::new(out), shapes: Vec::new() }
+    let out = image::imageops::resize(
+        &flat,
+        w.max(1),
+        h.max(1),
+        image::imageops::FilterType::Triangle,
+    );
+    Doc {
+        base: Arc::new(out),
+        shapes: Vec::new(),
+    }
 }
 
 #[cfg(test)]
@@ -941,28 +1123,88 @@ mod tests {
         for (x, y, p) in base.enumerate_pixels_mut() {
             *p = image::Rgba([(x % 255) as u8, (y % 255) as u8, 180, 255]);
         }
-        let st = Style { color: Color32::from_rgb(235, 51, 36), width: 4.0 };
+        let st = Style {
+            color: Color32::from_rgb(235, 51, 36),
+            width: 4.0,
+        };
         let doc = Doc {
             base: Arc::new(base),
             shapes: vec![
-                Shape::Blur { a: pos2(380.0, 20.0), b: pos2(580.0, 140.0) },
-                Shape::Arrow { a: pos2(40.0, 40.0), b: pos2(200.0, 120.0), style: st },
-                Shape::Rect { a: pos2(220.0, 30.0), b: pos2(360.0, 120.0), style: st },
-                Shape::Line { a: pos2(40.0, 180.0), b: pos2(200.0, 180.0), style: st },
-                Shape::Ellipse { a: pos2(220.0, 150.0), b: pos2(360.0, 230.0), style: st },
-                Shape::Pen { pts: vec![pos2(400.0, 200.0), pos2(430.0, 170.0), pos2(470.0, 230.0), pos2(520.0, 180.0)], style: st },
-                Shape::Text { pos: pos2(40.0, 260.0), text: "Hello there".into(), style: st },
-                Shape::Callout { tip: pos2(300.0, 300.0), pos: pos2(400.0, 340.0), text: "Look here\nsecond line".into(), style: st },
-                Shape::Highlight { pts: vec![pos2(30.0, 275.0), pos2(200.0, 275.0)], style: Style { color: Color32::from_rgb(255, 214, 0), width: 4.0 } },
-                Shape::Step { pos: pos2(560.0, 360.0), n: 1, style: st },
-                Shape::Step { pos: pos2(500.0, 360.0), n: 12, style: Style { color: Color32::from_rgb(255, 214, 0), width: 4.0 } },
+                Shape::Blur {
+                    a: pos2(380.0, 20.0),
+                    b: pos2(580.0, 140.0),
+                },
+                Shape::Arrow {
+                    a: pos2(40.0, 40.0),
+                    b: pos2(200.0, 120.0),
+                    style: st,
+                },
+                Shape::Rect {
+                    a: pos2(220.0, 30.0),
+                    b: pos2(360.0, 120.0),
+                    style: st,
+                },
+                Shape::Line {
+                    a: pos2(40.0, 180.0),
+                    b: pos2(200.0, 180.0),
+                    style: st,
+                },
+                Shape::Ellipse {
+                    a: pos2(220.0, 150.0),
+                    b: pos2(360.0, 230.0),
+                    style: st,
+                },
+                Shape::Pen {
+                    pts: vec![
+                        pos2(400.0, 200.0),
+                        pos2(430.0, 170.0),
+                        pos2(470.0, 230.0),
+                        pos2(520.0, 180.0),
+                    ],
+                    style: st,
+                },
+                Shape::Text {
+                    pos: pos2(40.0, 260.0),
+                    text: "Hello there".into(),
+                    style: st,
+                },
+                Shape::Callout {
+                    tip: pos2(300.0, 300.0),
+                    pos: pos2(400.0, 340.0),
+                    text: "Look here\nsecond line".into(),
+                    style: st,
+                },
+                Shape::Highlight {
+                    pts: vec![pos2(30.0, 275.0), pos2(200.0, 275.0)],
+                    style: Style {
+                        color: Color32::from_rgb(255, 214, 0),
+                        width: 4.0,
+                    },
+                },
+                Shape::Step {
+                    pos: pos2(560.0, 360.0),
+                    n: 1,
+                    style: st,
+                },
+                Shape::Step {
+                    pos: pos2(500.0, 360.0),
+                    n: 12,
+                    style: Style {
+                        color: Color32::from_rgb(255, 214, 0),
+                        width: 4.0,
+                    },
+                },
             ],
         };
         let out = render(&doc, &font, None);
         assert_eq!(out.dimensions(), (600, 400));
         let _ = std::fs::create_dir_all("shots");
         out.save("shots/render-test.png").unwrap();
-        let c = crop(&doc, Rect::from_min_max(pos2(10.0, 10.0), pos2(300.0, 200.0))).unwrap();
+        let c = crop(
+            &doc,
+            Rect::from_min_max(pos2(10.0, 10.0), pos2(300.0, 200.0)),
+        )
+        .unwrap();
         assert_eq!(c.base.dimensions(), (290, 190));
     }
 
@@ -971,10 +1213,20 @@ mod tests {
     #[test]
     fn highlighter_keeps_its_colour() {
         let (font, _) = load_font();
-        let yellow = Style { color: Color32::from_rgb(255, 214, 0), width: 4.0 };
+        let yellow = Style {
+            color: Color32::from_rgb(255, 214, 0),
+            width: 4.0,
+        };
         let doc = Doc {
-            base: Arc::new(RgbaImage::from_pixel(100, 60, image::Rgba([255, 255, 255, 255]))),
-            shapes: vec![Shape::Highlight { pts: vec![pos2(10.0, 30.0), pos2(90.0, 30.0)], style: yellow }],
+            base: Arc::new(RgbaImage::from_pixel(
+                100,
+                60,
+                image::Rgba([255, 255, 255, 255]),
+            )),
+            shapes: vec![Shape::Highlight {
+                pts: vec![pos2(10.0, 30.0), pos2(90.0, 30.0)],
+                style: yellow,
+            }],
         };
         let px = render(&doc, &font, None).get_pixel(50, 30).0;
         let a = HIGHLIGHT_ALPHA as f32 / 255.0;
@@ -986,23 +1238,56 @@ mod tests {
     fn same_stroke_width_for_all_shapes() {
         let (font, _) = load_font();
         for width in [1.0, 4.0, 12.0, 40.0] {
-            let st = Style { color: Color32::BLACK, width };
+            let st = Style {
+                color: Color32::BLACK,
+                width,
+            };
             let doc = Doc {
-                base: Arc::new(RgbaImage::from_pixel(400, 1000, image::Rgba([255, 255, 255, 255]))),
+                base: Arc::new(RgbaImage::from_pixel(
+                    400,
+                    1000,
+                    image::Rgba([255, 255, 255, 255]),
+                )),
                 shapes: vec![
-                    Shape::Arrow { a: pos2(20.0, 100.0), b: pos2(380.0, 100.0), style: st },
-                    Shape::Callout { tip: pos2(380.0, 250.0), pos: pos2(20.0, 250.0), text: String::new(), style: st },
-                    Shape::Line { a: pos2(20.0, 400.0), b: pos2(380.0, 400.0), style: st },
-                    Shape::Rect { a: pos2(20.0, 500.0), b: pos2(380.0, 600.0), style: st },
-                    Shape::Ellipse { a: pos2(20.0, 700.0), b: pos2(380.0, 900.0), style: st },
-                    Shape::Pen { pts: vec![pos2(20.0, 950.0), pos2(200.0, 950.0), pos2(380.0, 950.0)], style: st },
+                    Shape::Arrow {
+                        a: pos2(20.0, 100.0),
+                        b: pos2(380.0, 100.0),
+                        style: st,
+                    },
+                    Shape::Callout {
+                        tip: pos2(380.0, 250.0),
+                        pos: pos2(20.0, 250.0),
+                        text: String::new(),
+                        style: st,
+                    },
+                    Shape::Line {
+                        a: pos2(20.0, 400.0),
+                        b: pos2(380.0, 400.0),
+                        style: st,
+                    },
+                    Shape::Rect {
+                        a: pos2(20.0, 500.0),
+                        b: pos2(380.0, 600.0),
+                        style: st,
+                    },
+                    Shape::Ellipse {
+                        a: pos2(20.0, 700.0),
+                        b: pos2(380.0, 900.0),
+                        style: st,
+                    },
+                    Shape::Pen {
+                        pts: vec![pos2(20.0, 950.0), pos2(200.0, 950.0), pos2(380.0, 950.0)],
+                        style: st,
+                    },
                 ],
             };
             let out = render(&doc, &font, None);
             // Ink across one column, in pixels, around a given y.
             let ink = |y: f32| -> f32 {
                 let (a, b) = ((y - 30.0) as u32, (y + 30.0) as u32);
-                (a..b).map(|y| (255 - out.get_pixel(100, y)[0]) as f32 / 255.0).sum()
+                (a..b)
+                    .map(|y| (255 - out.get_pixel(100, y)[0]) as f32 / 255.0)
+                    .sum()
             };
             let ellipse_top = ink(700.0);
             for (name, got) in [
@@ -1012,66 +1297,152 @@ mod tests {
                 ("rect", ink(500.0)),
                 ("pen", ink(950.0)),
             ] {
-                assert!((got - width).abs() < 0.3, "{name}: {got} px at width {width}");
+                assert!(
+                    (got - width).abs() < 0.3,
+                    "{name}: {got} px at width {width}"
+                );
             }
             // The ellipse top is slightly curved at x=100, so allow a bit more.
-            assert!((ellipse_top - width).abs() < width * 0.15 + 0.3, "ellipse: {ellipse_top} px at width {width}");
+            assert!(
+                (ellipse_top - width).abs() < width * 0.15 + 0.3,
+                "ellipse: {ellipse_top} px at width {width}"
+            );
         }
     }
 
     #[test]
     fn resize_handles() {
-        let st = Style { color: Color32::RED, width: 4.0 };
-        let r = Shape::Rect { a: pos2(10.0, 10.0), b: pos2(50.0, 30.0), style: st };
+        let st = Style {
+            color: Color32::RED,
+            width: 4.0,
+        };
+        let r = Shape::Rect {
+            a: pos2(10.0, 10.0),
+            b: pos2(50.0, 30.0),
+            style: st,
+        };
         let (font, _) = load_font();
         assert_eq!(r.geometry_points()[2], pos2(50.0, 30.0));
         assert_eq!(r.handle_at(pos2(9.0, 7.0), 3.0, &font, 0.0), Some(0));
         assert_eq!(r.handle_at(pos2(30.0, 20.0), 3.0, &font, 0.0), None);
         // Dragging the top-left corner keeps the bottom-right one fixed.
-        let Shape::Rect { a, b, .. } = r.with_handle_moved(0, pos2(0.0, 0.0), false) else { panic!() };
-        assert_eq!(rect_of(a, b), Rect::from_min_max(pos2(0.0, 0.0), pos2(50.0, 30.0)));
+        let Shape::Rect { a, b, .. } = r.with_handle_moved(0, pos2(0.0, 0.0), false) else {
+            panic!()
+        };
+        assert_eq!(
+            rect_of(a, b),
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(50.0, 30.0))
+        );
         // Square keeps the longer side and the drag direction.
-        let Shape::Ellipse { a, b, .. } =
-            (Shape::Ellipse { a: pos2(10.0, 10.0), b: pos2(50.0, 30.0), style: st }).with_handle_moved(2, pos2(70.0, 20.0), true)
-        else { panic!() };
-        assert_eq!(rect_of(a, b), Rect::from_min_max(pos2(10.0, 10.0), pos2(70.0, 70.0)));
+        let Shape::Ellipse { a, b, .. } = (Shape::Ellipse {
+            a: pos2(10.0, 10.0),
+            b: pos2(50.0, 30.0),
+            style: st,
+        })
+        .with_handle_moved(2, pos2(70.0, 20.0), true) else {
+            panic!()
+        };
+        assert_eq!(
+            rect_of(a, b),
+            Rect::from_min_max(pos2(10.0, 10.0), pos2(70.0, 70.0))
+        );
         // Dragging past the fixed corner flips the rectangle.
-        let Shape::Rect { a, b, .. } = r.with_handle_moved(2, pos2(0.0, 0.0), false) else { panic!() };
-        assert_eq!(rect_of(a, b), Rect::from_min_max(pos2(0.0, 0.0), pos2(10.0, 10.0)));
-        let l = Shape::Arrow { a: pos2(0.0, 0.0), b: pos2(10.0, 0.0), style: st };
-        let Shape::Arrow { a, b, .. } = l.with_handle_moved(1, pos2(5.0, 5.0), true) else { panic!() };
+        let Shape::Rect { a, b, .. } = r.with_handle_moved(2, pos2(0.0, 0.0), false) else {
+            panic!()
+        };
+        assert_eq!(
+            rect_of(a, b),
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(10.0, 10.0))
+        );
+        let l = Shape::Arrow {
+            a: pos2(0.0, 0.0),
+            b: pos2(10.0, 0.0),
+            style: st,
+        };
+        let Shape::Arrow { a, b, .. } = l.with_handle_moved(1, pos2(5.0, 5.0), true) else {
+            panic!()
+        };
         assert_eq!((a, b), (pos2(0.0, 0.0), pos2(5.0, 5.0)));
-        let bl = Shape::Blur { a: pos2(10.0, 10.0), b: pos2(50.0, 30.0) };
+        let bl = Shape::Blur {
+            a: pos2(10.0, 10.0),
+            b: pos2(50.0, 30.0),
+        };
         assert_eq!(bl.handle_points(&font, 2.0)[2], pos2(50.0, 30.0));
         assert_eq!(bl.handle_at(pos2(11.0, 9.0), 3.0, &font, 2.0), Some(0));
-        let Shape::Blur { a, b } = bl.with_handle_moved(0, pos2(60.0, 50.0), false) else { panic!() };
+        let Shape::Blur { a, b } = bl.with_handle_moved(0, pos2(60.0, 50.0), false) else {
+            panic!()
+        };
         assert_eq!((a, b), (pos2(50.0, 30.0), pos2(60.0, 50.0)));
-        let Shape::Blur { a, b } = bl.with_handle_moved(2, pos2(70.0, 20.0), true) else { panic!() };
-        assert_eq!(rect_of(a, b), Rect::from_min_max(pos2(10.0, 10.0), pos2(70.0, 70.0)));
-        assert!(Shape::Pen { pts: vec![], style: st }.handle_points(&font, 2.0).is_empty());
+        let Shape::Blur { a, b } = bl.with_handle_moved(2, pos2(70.0, 20.0), true) else {
+            panic!()
+        };
+        assert_eq!(
+            rect_of(a, b),
+            Rect::from_min_max(pos2(10.0, 10.0), pos2(70.0, 70.0))
+        );
+        assert!(
+            Shape::Pen {
+                pts: vec![],
+                style: st
+            }
+            .handle_points(&font, 2.0)
+            .is_empty()
+        );
     }
 
     #[test]
     fn frame_and_handle_positions() {
         let (font, _) = load_font();
-        let st = Style { color: Color32::RED, width: 10.0 };
+        let st = Style {
+            color: Color32::RED,
+            width: 10.0,
+        };
         let (a, b) = (pos2(100.0, 100.0), pos2(200.0, 160.0));
         // Outer edge of the stroke plus the air, on every side.
         let want = Rect::from_min_max(pos2(93.0, 93.0), pos2(207.0, 167.0));
-        for s in [Shape::Rect { a, b, style: st }, Shape::Ellipse { a, b, style: st }] {
+        for s in [
+            Shape::Rect { a, b, style: st },
+            Shape::Ellipse { a, b, style: st },
+        ] {
             let f = s.frame(&font, 2.0);
-            assert!((f.min - want.min).length() < 0.05 && (f.max - want.max).length() < 0.05, "{f:?}");
-            assert_eq!(s.handle_points(&font, 2.0), [f.left_top(), f.right_top(), f.right_bottom(), f.left_bottom()]);
+            assert!(
+                (f.min - want.min).length() < 0.05 && (f.max - want.max).length() < 0.05,
+                "{f:?}"
+            );
+            assert_eq!(
+                s.handle_points(&font, 2.0),
+                [
+                    f.left_top(),
+                    f.right_top(),
+                    f.right_bottom(),
+                    f.left_bottom()
+                ]
+            );
         }
-        for s in [Shape::Line { a, b, style: st }, Shape::Arrow { a, b, style: st }] {
+        for s in [
+            Shape::Line { a, b, style: st },
+            Shape::Arrow { a, b, style: st },
+        ] {
             assert_eq!(s.handle_points(&font, 2.0), [a, b]);
         }
         assert_eq!(Shape::Blur { a, b }.frame(&font, 2.0), rect_of(a, b));
         // A highlighter ends flat: exactly from its first point to its last one.
-        let h = Shape::Highlight { pts: vec![a, pos2(200.0, 100.0)], style: st };
-        assert_eq!(h.bounds(&font), Rect::from_min_max(pos2(100.0, 75.0), pos2(200.0, 125.0)));
-        let dot = Shape::Highlight { pts: vec![a], style: st };
-        assert_eq!(dot.bounds(&font), Rect::from_center_size(a, Vec2::splat(50.0)));
+        let h = Shape::Highlight {
+            pts: vec![a, pos2(200.0, 100.0)],
+            style: st,
+        };
+        assert_eq!(
+            h.bounds(&font),
+            Rect::from_min_max(pos2(100.0, 75.0), pos2(200.0, 125.0))
+        );
+        let dot = Shape::Highlight {
+            pts: vec![a],
+            style: st,
+        };
+        assert_eq!(
+            dot.bounds(&font),
+            Rect::from_center_size(a, Vec2::splat(50.0))
+        );
     }
 
     #[test]
@@ -1080,13 +1451,21 @@ mod tests {
         let color = Color32::from_rgba_unmultiplied(0, 0, 0, 120);
         // A wide turn, a sharp one and a way back over itself.
         let pts: Vec<Pos2> = (0..60)
-            .map(|i| pos2(100.0 + i as f32 * 5.0, 150.0 + (i as f32 / 6.0).sin() * 60.0))
+            .map(|i| {
+                pos2(
+                    100.0 + i as f32 * 5.0,
+                    150.0 + (i as f32 / 6.0).sin() * 60.0,
+                )
+            })
             .chain([pos2(200.0, 100.0), pos2(320.0, 230.0)])
             .collect();
         let view = Rect::from_min_size(Pos2::ZERO, vec2(500.0, 300.0));
         let style = Style { color, width: 8.0 };
         for scale in [1.0, 0.5] {
-            for make in [|pts, style| Shape::Pen { pts, style }, |pts, style| Shape::Highlight { pts, style }] {
+            for make in [
+                |pts, style| Shape::Pen { pts, style },
+                |pts, style| Shape::Highlight { pts, style },
+            ] {
                 let full = make(pts.clone(), style);
                 let mut live = LiveStroke::new(&full, view, scale).unwrap();
                 let [w, h] = live.size();
@@ -1110,13 +1489,20 @@ mod tests {
                     }
                 }
                 // Only soft edges may differ, where a segment was stroked twice.
-                let off = shown.iter().zip(&expected).filter(|(a, b)| a.abs_diff(**b) > 40).count();
+                let off = shown
+                    .iter()
+                    .zip(&expected)
+                    .filter(|(a, b)| a.abs_diff(**b) > 40)
+                    .count();
                 let ink = expected.iter().filter(|a| **a > 0).count();
                 assert!(off * 200 <= ink, "{full:?} at {scale}: {off} of {ink}");
             }
         }
         // A moved end (Shift) starts over.
-        let line = |end: f32| Shape::Highlight { pts: vec![pos2(10.0, 10.0), pos2(end, 10.0)], style };
+        let line = |end: f32| Shape::Highlight {
+            pts: vec![pos2(10.0, 10.0), pos2(end, 10.0)],
+            style,
+        };
         let mut live = LiveStroke::new(&line(50.0), view, 1.0).unwrap();
         live.add(&line(50.0));
         assert!(!live.continues(&line(60.0), view, 1.0));

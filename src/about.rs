@@ -35,8 +35,12 @@ fn open_url(url: &str) {
 fn notices_file() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
-    [dir.join("../Resources"), dir.to_path_buf(), dir.join("../..")]
-        .into_iter()
-        .map(|d| d.join("THIRD_PARTY_NOTICES.txt"))
-        .find(|p| p.is_file())
+    [
+        dir.join("../Resources"),
+        dir.to_path_buf(),
+        dir.join("../.."),
+    ]
+    .into_iter()
+    .map(|d| d.join("THIRD_PARTY_NOTICES.txt"))
+    .find(|p| p.is_file())
 }

@@ -3,8 +3,8 @@
 
 use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{
-    NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardItem, NSPasteboardTypePNG, NSPasteboardTypeString,
-    NSPasteboardTypeTIFF,
+    NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardItem, NSPasteboardTypePNG,
+    NSPasteboardTypeString, NSPasteboardTypeTIFF,
 };
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSString, NSURL};
 use std::path::Path;
@@ -54,7 +54,10 @@ fn read_png(pb: &NSPasteboard, dest: &Path) -> bool {
             .and_then(|d| NSBitmapImageRep::imageRepWithData(&d))
             // SAFETY: The properties dictionary is empty, so it holds no value of a wrong type.
             .and_then(|rep| unsafe {
-                rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+                rep.representationUsingType_properties(
+                    NSBitmapImageFileType::PNG,
+                    &NSDictionary::new(),
+                )
             })
             .map(|d| d.to_vec()),
     };
@@ -67,10 +70,14 @@ fn read_png(pb: &NSPasteboard, dest: &Path) -> bool {
 fn write_items(pb: &NSPasteboard, png: Option<&Path>, tiff: bool, path: Option<&Path>) -> bool {
     let item = NSPasteboardItem::new();
     let mut any = false;
-    if let Some(png) = png && let Ok(bytes) = std::fs::read(png) {
+    if let Some(png) = png
+        && let Ok(bytes) = std::fs::read(png)
+    {
         let data = NSData::from_vec(bytes);
         if tiff {
-            if let Some(t) = NSBitmapImageRep::imageRepWithData(&data).and_then(|rep| rep.TIFFRepresentation()) {
+            if let Some(t) =
+                NSBitmapImageRep::imageRepWithData(&data).and_then(|rep| rep.TIFFRepresentation())
+            {
                 // SAFETY: An NSString constant of AppKit, set when the framework is loaded and
                 // never changed.
                 any |= item.setData_forType(&t, unsafe { NSPasteboardTypeTIFF });
@@ -91,13 +98,17 @@ fn write_items(pb: &NSPasteboard, png: Option<&Path>, tiff: bool, path: Option<&
         return false;
     }
     pb.clearContents();
-    pb.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(item)]))
+    pb.writeObjects(&NSArray::from_retained_slice(&[
+        ProtocolObject::from_retained(item),
+    ]))
 }
 
 fn write_file_ref(pb: &NSPasteboard, p: &Path) -> bool {
     let url = NSURL::fileURLWithPath(&NSString::from_str(&p.display().to_string()));
     pb.clearContents();
-    pb.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(url)]))
+    pb.writeObjects(&NSArray::from_retained_slice(&[
+        ProtocolObject::from_retained(url),
+    ]))
 }
 
 #[cfg(test)]
@@ -122,7 +133,9 @@ mod tests {
 
     fn small_png(dir: &Path) -> PathBuf {
         let p = dir.join("in.png");
-        image::RgbaImage::from_pixel(3, 2, image::Rgba([10, 200, 30, 255])).save(&p).unwrap();
+        image::RgbaImage::from_pixel(3, 2, image::Rgba([10, 200, 30, 255]))
+            .save(&p)
+            .unwrap();
         p
     }
 
@@ -172,14 +185,22 @@ mod tests {
         let _ = std::fs::remove_file(&marker);
         let cmd = format!("touch {}", marker.display());
         let ids: Vec<String> = cmd.chars().map(|c| (c as u32).to_string()).collect();
-        let name = format!("a\\\"&(do shell script (character id {{{}}})))--.mov", ids.join(","));
+        let name = format!(
+            "a\\\"&(do shell script (character id {{{}}})))--.mov",
+            ids.join(",")
+        );
         let p = PathBuf::from("/Users/x/Movies").join(&name);
         let pb = NSPasteboard::pasteboardWithUniqueName();
         assert!(write_file_ref(&pb, &p));
         // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never
         // changed.
-        let url = pb.stringForType(unsafe { NSPasteboardTypeFileURL }).unwrap().to_string();
-        let back = NSURL::URLWithString(&NSString::from_str(&url)).and_then(|u| u.path()).unwrap();
+        let url = pb
+            .stringForType(unsafe { NSPasteboardTypeFileURL })
+            .unwrap()
+            .to_string();
+        let back = NSURL::URLWithString(&NSString::from_str(&url))
+            .and_then(|u| u.path())
+            .unwrap();
         assert_eq!(back.to_string(), p.display().to_string());
         assert!(!marker.exists());
         release(&pb);
@@ -192,7 +213,9 @@ mod tests {
         let dir = tmp_dir();
         let png = dir.join("retina.png");
         let mut bytes = std::io::Cursor::new(Vec::new());
-        image::RgbaImage::new(4, 2).write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        image::RgbaImage::new(4, 2)
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
         let mut bytes = bytes.into_inner();
         // A `pHYs` chunk of 144 dpi, with its checksum, behind IHDR.
         bytes.splice(33..33, *b"\0\0\0\x09pHYs\0\0\x16\x25\0\0\x16\x25\x01CHECK");
@@ -206,8 +229,15 @@ mod tests {
             let out = dir.join(format!("retina-out-{tiff}.png"));
             assert!(read_png(&pb, &out));
             let back = std::fs::read(&out).unwrap();
-            let at = back.windows(4).position(|w| w == b"pHYs").expect("no resolution");
-            assert_eq!(back[at + 4..at + 13], [0, 0, 0x16, 0x25, 0, 0, 0x16, 0x25, 1], "tiff {tiff}");
+            let at = back
+                .windows(4)
+                .position(|w| w == b"pHYs")
+                .expect("no resolution");
+            assert_eq!(
+                back[at + 4..at + 13],
+                [0, 0, 0x16, 0x25, 0, 0, 0x16, 0x25, 1],
+                "tiff {tiff}"
+            );
             release(&pb);
         }
     }
