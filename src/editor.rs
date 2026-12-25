@@ -112,6 +112,9 @@ pub struct Editor {
     patch: Option<Patch>,
     live: Option<Live>,
     skip: Option<usize>,
+    /// The shape whose restyling already has its undo step, while one drag of a slider
+    /// goes on (see `end_restyle`).
+    restyled: Option<usize>,
     pub name: String,
     pub saved: Option<PathBuf>,
     pub saved_name: String,
@@ -214,6 +217,7 @@ impl Editor {
             patch: None,
             live: None,
             skip: None,
+            restyled: None,
             name,
             saved: None,
             saved_name: String::new(),
@@ -298,6 +302,7 @@ impl Editor {
             self.undo.remove(0);
         }
         self.redo.clear();
+        self.restyled = None;
     }
 
     fn changed(&mut self) {
@@ -312,6 +317,7 @@ impl Editor {
 
     pub fn undo(&mut self) {
         self.commit_text();
+        self.end_restyle();
         if let Some(d) = self.undo.pop() {
             self.redo.push(std::mem::replace(&mut self.doc, d));
             self.selected = None;
@@ -322,6 +328,7 @@ impl Editor {
 
     pub fn redo(&mut self) {
         self.commit_text();
+        self.end_restyle();
         if let Some(d) = self.redo.pop() {
             self.undo.push(std::mem::replace(&mut self.doc, d));
             self.selected = None;
@@ -362,19 +369,43 @@ impl Editor {
         }
     }
 
+    /// Gives the selected shape and the text being typed this style. The changes to one
+    /// shape are one undo step until `end_restyle`, so a dragged slider does not fill the
+    /// history.
     pub fn restyle_selected(&mut self, style: Style) {
         if let Some(i) = self.selected
             && let Some(s) = self.doc.shapes.get(i)
             && s.style().is_some()
             && s.style() != Some(style)
         {
-            let before = self.doc.clone();
+            let before = (self.restyled != Some(i)).then(|| self.doc.clone());
             self.doc.shapes[i].set_style(style);
-            self.push_undo(before);
+            if let Some(before) = before {
+                self.push_undo(before);
+                self.restyled = Some(i);
+            }
             self.changed();
         }
         if let Some(t) = &mut self.text {
             t.style = style;
+        }
+    }
+
+    /// The drag that was restyling is over: the next change is an undo step of its own.
+    pub fn end_restyle(&mut self) {
+        self.restyled = None;
+    }
+
+    /// Ends what belongs to the tool used until now, as `tool` is chosen: typed text goes
+    /// onto the picture, and a crop frame stays only with the crop tool.
+    pub fn switch_tool(&mut self, tool: Tool) {
+        self.commit_text();
+        if tool != Tool::Crop {
+            self.crop = None;
+            // Else a frame still being dragged would come back.
+            if matches!(self.drag, Some(Drag::Crop { .. })) {
+                self.drag = None;
+            }
         }
     }
 
@@ -1473,6 +1504,84 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn editor() -> Editor {
+        Editor::new(image::RgbaImage::new(100, 100), "test".into(), 1.0)
+    }
+
+    fn red(width: f32) -> Style {
+        Style {
+            color: Color32::RED,
+            width,
+        }
+    }
+
+    fn line() -> Shape {
+        Shape::Line {
+            a: pos2(10.0, 10.0),
+            b: pos2(90.0, 90.0),
+            style: red(2.0),
+        }
+    }
+
+    fn widths(ed: &Editor) -> Vec<f32> {
+        let shapes = ed.doc.shapes.iter();
+        shapes.map(|s| s.style().unwrap().width).collect()
+    }
+
+    #[test]
+    fn one_slider_drag_is_one_undo_step() {
+        let mut ed = editor();
+        ed.add_shape(line());
+        for w in [3.0, 4.0, 5.0] {
+            ed.restyle_selected(red(w));
+        }
+        ed.end_restyle();
+        for w in [6.0, 7.0] {
+            ed.restyle_selected(red(w));
+        }
+        ed.undo();
+        assert_eq!(widths(&ed), [5.0]);
+        ed.undo();
+        assert_eq!(widths(&ed), [2.0]);
+        ed.undo();
+        assert_eq!(widths(&ed), [0.0; 0]);
+    }
+
+    #[test]
+    fn a_new_selection_or_undo_starts_a_new_restyle_step() {
+        let mut ed = editor();
+        ed.add_shape(line());
+        ed.add_shape(line());
+        ed.restyle_selected(red(3.0));
+        ed.selected = Some(0);
+        ed.restyle_selected(red(4.0));
+        ed.undo();
+        assert_eq!(widths(&ed), [2.0, 3.0]);
+
+        // Without a release in between.
+        ed.selected = Some(0);
+        ed.restyle_selected(red(5.0));
+        ed.undo();
+        ed.redo();
+        ed.selected = Some(0);
+        ed.restyle_selected(red(6.0));
+        ed.undo();
+        assert_eq!(widths(&ed), [5.0, 3.0]);
+    }
+
+    #[test]
+    fn only_the_crop_tool_keeps_the_crop_frame() {
+        let mut ed = editor();
+        let frame = Rect::from_min_max(pos2(10.0, 10.0), pos2(50.0, 50.0));
+        ed.crop = Some(frame);
+        ed.switch_tool(Tool::Crop);
+        assert_eq!(ed.crop, Some(frame));
+        ed.drag = Some(Drag::Crop { start: frame.min });
+        ed.switch_tool(Tool::Arrow);
+        assert_eq!(ed.crop, None);
+        assert!(!ed.is_busy());
     }
 
     #[test]

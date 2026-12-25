@@ -28,6 +28,8 @@ pollster = "1"
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# "clipboard": text fields paste from and copy to other apps.
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "clipboard"] }
 tray-icon = { version = "0.28", default-features = false }
 global-hotkey = "0.11"
 objc2 = "0.6"
@@ -41,6 +43,9 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 
 [target.'cfg(target_os = "linux")'.dependencies]
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "wayland"] }
+# The same for text fields on Linux, without eframe's "clipboard" feature: that also turns on
+# arboard, which connects to X11 where there is no data-control (GNOME).
+egui-winit = { version = "0.38", default-features = false, features = ["smithay-clipboard"] }
 # GNOME draws no window frames for Wayland apps; this draws one that looks like GNOME's.
 winit = { version = "0.30.13", default-features = false, features = ["wayland-csd-adwaita"] }
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }

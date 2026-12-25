@@ -697,6 +697,12 @@ impl DyoSnap {
                 e.restyle_selected(style);
             }
         }
+        // After the change above, so the value set on release still belongs to the drag.
+        if !ui.input(|i| i.pointer.any_down())
+            && let Some(e) = &mut self.ed
+        {
+            e.end_restyle();
+        }
 
         for t in &TOOLS {
             if t.group {
