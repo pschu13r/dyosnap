@@ -228,6 +228,7 @@ impl DyoSnap {
             return true;
         }
         self.prefs.skip_wait();
+        self.prefs.fix_title_bar_size(&ctx);
         // This frame ends early, before the one that sets the theme (see `frame`).
         ctx.set_theme(self.window_theme());
         self.prefs.can_configure_keys = self.hotkeys.as_ref().is_some_and(|h| h.can_configure());
