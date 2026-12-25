@@ -4,9 +4,9 @@
 use crate::platform::{MenuEntry, Sink, TRAY_PX, tray_pixels};
 use crate::settings::Hotkey;
 use ksni::blocking::{Handle, TrayMethods};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 struct Sni {
@@ -26,7 +26,10 @@ const ICON_REC: &str = "dyosnap-tray-recording";
 const RING_STEPS: u32 = 12;
 
 fn rec_icon_name(step: u32, paused: bool) -> String {
-    format!("{ICON_REC}-{step:02}{}", if paused { "-paused" } else { "" })
+    format!(
+        "{ICON_REC}-{step:02}{}",
+        if paused { "-paused" } else { "" }
+    )
 }
 
 /// The tray icon while recording, as RGBA (`TRAY_PX` square): a dot, and a ring around it
@@ -36,17 +39,29 @@ fn rec_icon_name(step: u32, paused: bool) -> String {
 fn ring_pixels(step: u32, paused: bool) -> Vec<u8> {
     use tiny_skia::{FillRule, LineCap, Paint, PathBuilder, Pixmap, Stroke, Transform};
     let n = TRAY_PX;
-    let Some(mut pm) = Pixmap::new(n, n) else { return vec![0; (n * n * 4) as usize] };
+    let Some(mut pm) = Pixmap::new(n, n) else {
+        return vec![0; (n * n * 4) as usize];
+    };
     let (r, g, b) = if paused { (255, 170, 0) } else { (230, 40, 40) };
     let c = n as f32 / 2.0;
-    let mut paint = Paint { anti_alias: true, ..Default::default() };
+    let mut paint = Paint {
+        anti_alias: true,
+        ..Default::default()
+    };
     paint.set_color_rgba8(r, g, b, 255);
     if let Some(dot) = PathBuilder::from_circle(c, c, 9.0) {
         pm.fill_path(&dot, &paint, FillRule::Winding, Transform::identity(), None);
     }
-    let stroke = Stroke { width: 4.0, line_cap: LineCap::Butt, ..Default::default() };
+    let stroke = Stroke {
+        width: 4.0,
+        line_cap: LineCap::Butt,
+        ..Default::default()
+    };
     // The track, faint, then the part of the minute that has passed.
-    let mut track = Paint { anti_alias: true, ..Default::default() };
+    let mut track = Paint {
+        anti_alias: true,
+        ..Default::default()
+    };
     track.set_color_rgba8(r, g, b, 70);
     if let Some(ring) = PathBuilder::from_circle(c, c, 17.0) {
         pm.stroke_path(&ring, &track, &stroke, Transform::identity(), None);
@@ -56,9 +71,14 @@ fn ring_pixels(step: u32, paused: bool) -> Vec<u8> {
         let mut pb = PathBuilder::new();
         let segs = (frac * 48.0).ceil() as i32;
         for i in 0..=segs {
-            let a = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * frac * i as f32 / segs as f32;
+            let a = -std::f32::consts::FRAC_PI_2
+                + std::f32::consts::TAU * frac * i as f32 / segs as f32;
             let (x, y) = (c + 17.0 * a.cos(), c + 17.0 * a.sin());
-            if i == 0 { pb.move_to(x, y) } else { pb.line_to(x, y) }
+            if i == 0 {
+                pb.move_to(x, y)
+            } else {
+                pb.line_to(x, y)
+            }
         }
         if let Some(arc) = pb.finish() {
             pm.stroke_path(&arc, &paint, &stroke, Transform::identity(), None);
@@ -94,7 +114,8 @@ fn write_icons() -> Option<std::path::PathBuf> {
     for paused in [false, true] {
         for step in 0..=RING_STEPS {
             let img = image::RgbaImage::from_raw(TRAY_PX, TRAY_PX, ring_pixels(step, paused))?;
-            img.save(dir.join(format!("{}.png", rec_icon_name(step, paused)))).ok()?;
+            img.save(dir.join(format!("{}.png", rec_icon_name(step, paused))))
+                .ok()?;
         }
     }
     Some(dir)
@@ -119,24 +140,42 @@ impl ksni::Tray for Sni {
         }
     }
     fn icon_theme_path(&self) -> String {
-        self.icon_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_default()
+        self.icon_dir
+            .as_ref()
+            .map(|d| d.display().to_string())
+            .unwrap_or_default()
     }
     fn icon_name(&self) -> String {
         if self.icon_dir.is_none() {
             return String::new();
         }
-        if self.recording { rec_icon_name(self.progress.0, self.progress.1) } else { ICON_IDLE.into() }
+        if self.recording {
+            rec_icon_name(self.progress.0, self.progress.1)
+        } else {
+            ICON_IDLE.into()
+        }
     }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
         // RGBA → ARGB, as the spec wants.
-        let mut data = if self.recording { ring_pixels(self.progress.0, self.progress.1) } else { tray_pixels(false, true) };
+        let mut data = if self.recording {
+            ring_pixels(self.progress.0, self.progress.1)
+        } else {
+            tray_pixels(false, true)
+        };
         for px in data.as_chunks_mut::<4>().0 {
             px.rotate_right(1);
         }
-        vec![ksni::Icon { width: TRAY_PX as i32, height: TRAY_PX as i32, data }]
+        vec![ksni::Icon {
+            width: TRAY_PX as i32,
+            height: TRAY_PX as i32,
+            data,
+        }]
     }
     fn tool_tip(&self) -> ksni::ToolTip {
-        ksni::ToolTip { title: self.title(), ..Default::default() }
+        ksni::ToolTip {
+            title: self.title(),
+            ..Default::default()
+        }
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         build(&self.menu)
@@ -148,7 +187,11 @@ impl ksni::Tray for Sni {
         log::info!(target: "dyosnap", "tray host offline: {reason:?}");
         // `No`: a host that was there went away. That can be for a moment (the shell
         // restarts, the extension is reloaded), so the window does not pop up for it.
-        let id = if matches!(reason, ksni::OfflineReason::No) { TRAY_LOST } else { TRAY_OFFLINE };
+        let id = if matches!(reason, ksni::OfflineReason::No) {
+            TRAY_LOST
+        } else {
+            TRAY_OFFLINE
+        };
         (self.sink)(id.into());
         true
     }
@@ -238,7 +281,14 @@ pub struct Tray(Handle<Sni>);
 
 impl Tray {
     pub fn new(menu: Vec<MenuEntry>, sink: Sink) -> Option<Self> {
-        let sni = Sni { menu, recording: false, progress: (0, false), title: None, sink, icon_dir: write_icons() };
+        let sni = Sni {
+            menu,
+            recording: false,
+            progress: (0, false),
+            title: None,
+            sink,
+            icon_dir: write_icons(),
+        };
         // Without a tray host the spawn would fail. With this, ksni waits for one instead and
         // tells `watcher_offline`/`watcher_online`. Other D-Bus errors still fail.
         match sni.assume_sni_available(true).spawn() {
@@ -304,9 +354,20 @@ impl Hotkeys {
         let muted = Arc::new(AtomicBool::new(false));
         let live: Arc<Mutex<Option<HashMap<String, String>>>> = Default::default();
         let version = Arc::new(std::sync::atomic::AtomicU32::new(0));
-        let shared = Shared { sink, muted: muted.clone(), live: live.clone(), version: version.clone() };
+        let shared = Shared {
+            sink,
+            muted: muted.clone(),
+            live: live.clone(),
+            version: version.clone(),
+        };
         std::thread::spawn(move || pollster::block_on(run(rx, shared)));
-        Some(Self { tx, muted, last: Vec::new(), live, version })
+        Some(Self {
+            tx,
+            muted,
+            last: Vec::new(),
+            live,
+            version,
+        })
     }
 
     /// The shortcuts as the desktop has them (it may have kept or changed the keys
@@ -367,8 +428,18 @@ impl Shared {
 /// Show them like the rest of the app: "Super+Shift+C", "Ctrl+Alt+4". Two shortcuts for one
 /// action are joined with " or " (GNOME) or ", " (KDE), which stays between the two.
 fn tidy_trigger(s: &str) -> String {
-    let list = |s: &str| s.split(", ").map(tidy_combo).filter(|c| !c.is_empty()).collect::<Vec<_>>().join(", ");
-    s.split(" or ").map(list).filter(|c| !c.is_empty()).collect::<Vec<_>>().join(" or ")
+    let list = |s: &str| {
+        s.split(", ")
+            .map(tidy_combo)
+            .filter(|c| !c.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    s.split(" or ")
+        .map(list)
+        .filter(|c| !c.is_empty())
+        .collect::<Vec<_>>()
+        .join(" or ")
 }
 
 /// One shortcut of `tidy_trigger`.
@@ -382,7 +453,9 @@ fn tidy_combo(s: &str) -> String {
     let mut rest = s;
     if s.contains('<') {
         while let Some(start) = rest.find('<') {
-            let Some(end) = rest[start..].find('>') else { break };
+            let Some(end) = rest[start..].find('>') else {
+                break;
+            };
             parts.push(rest[start + 1..start + end].to_string());
             rest = &rest[start + end + 1..];
         }
@@ -409,11 +482,20 @@ fn tidy_combo(s: &str) -> String {
             "Super" | "Meta" => sup = true,
             "" => {}
             // "Page_Up" reads as "Page Up".
-            other => keys.push(if other.chars().count() == 1 { other.to_uppercase() } else { other.replace('_', " ") }),
+            other => keys.push(if other.chars().count() == 1 {
+                other.to_uppercase()
+            } else {
+                other.replace('_', " ")
+            }),
         }
     }
     let mut out = String::new();
-    for (on, name) in [(sup, "Super+"), (ctrl, "Ctrl+"), (alt, "Alt+"), (shift, "Shift+")] {
+    for (on, name) in [
+        (sup, "Super+"),
+        (ctrl, "Ctrl+"),
+        (alt, "Alt+"),
+        (shift, "Shift+"),
+    ] {
         if on {
             out.push_str(name);
         }
@@ -438,17 +520,28 @@ async fn run(rx: std::sync::mpsc::Receiver<Cmd>, shared: Shared) {
         let sh = shared.clone();
         std::thread::spawn(move || {
             pollster::block_on(async move {
-                let Ok(p) = GlobalShortcuts::new().await else { return };
-                let Ok(mut stream) = p.receive_activated().await else { return };
+                let Ok(p) = GlobalShortcuts::new().await else {
+                    return;
+                };
+                let Ok(mut stream) = p.receive_activated().await else {
+                    return;
+                };
                 while let Some(ev) = stream.next().await {
                     let id = ev.shortcut_id().to_string();
                     // The desktop may hand over the right to bring a window to the front.
-                    let token = ev.options().get("activation_token").and_then(|v| <&str>::try_from(&**v).ok().map(str::to_string));
+                    let token = ev
+                        .options()
+                        .get("activation_token")
+                        .and_then(|v| <&str>::try_from(&**v).ok().map(str::to_string));
                     log::debug!(target: "dyosnap", "shortcut {id}, activation token: {}", token.is_some());
                     if let (Some(t), Ok(mut slot)) = (token, ACTIVATION.lock()) {
                         *slot = Some((t, std::time::Instant::now()));
                     }
-                    let known = sh.live.lock().map(|l| l.as_ref().is_some_and(|m| m.contains_key(&id))).unwrap_or(false);
+                    let known = sh
+                        .live
+                        .lock()
+                        .map(|l| l.as_ref().is_some_and(|m| m.contains_key(&id)))
+                        .unwrap_or(false);
                     if known && !sh.muted.load(Ordering::SeqCst) {
                         (sh.sink)(id);
                     }
@@ -458,8 +551,12 @@ async fn run(rx: std::sync::mpsc::Receiver<Cmd>, shared: Shared) {
         let sh = shared.clone();
         std::thread::spawn(move || {
             pollster::block_on(async move {
-                let Ok(p) = GlobalShortcuts::new().await else { return };
-                let Ok(mut stream) = p.receive_shortcuts_changed().await else { return };
+                let Ok(p) = GlobalShortcuts::new().await else {
+                    return;
+                };
+                let Ok(mut stream) = p.receive_shortcuts_changed().await else {
+                    return;
+                };
                 while let Some(ev) = stream.next().await {
                     sh.set_live(ev.shortcuts());
                 }
@@ -471,7 +568,9 @@ async fn run(rx: std::sync::mpsc::Receiver<Cmd>, shared: Shared) {
         let mut keys = match cmd {
             Cmd::Configure => {
                 if let Some(s) = &session
-                    && let Err(e) = portal.configure_shortcuts(s, None, Default::default()).await
+                    && let Err(e) = portal
+                        .configure_shortcuts(s, None, Default::default())
+                        .await
                 {
                     log::warn!(target: "dyosnap", "configure shortcuts: {e}");
                 }
@@ -486,7 +585,9 @@ async fn run(rx: std::sync::mpsc::Receiver<Cmd>, shared: Shared) {
         if let Some(s) = session.take() {
             let _ = s.close().await;
         }
-        let Ok(s) = portal.create_session(Default::default()).await else { continue };
+        let Ok(s) = portal.create_session(Default::default()).await else {
+            continue;
+        };
         let shortcuts: Vec<NewShortcut> = keys
             .iter()
             .map(|(id, description, k)| {
@@ -497,7 +598,11 @@ async fn run(rx: std::sync::mpsc::Receiver<Cmd>, shared: Shared) {
                 }
             })
             .collect();
-        match portal.bind_shortcuts(&s, &shortcuts, None, Default::default()).await.and_then(|r| r.response()) {
+        match portal
+            .bind_shortcuts(&s, &shortcuts, None, Default::default())
+            .await
+            .and_then(|r| r.response())
+        {
             Ok(r) => shared.set_live(r.shortcuts()),
             Err(e) => log::warn!(target: "dyosnap", "global shortcuts: {e}"),
         }
@@ -564,7 +669,10 @@ mod tests {
     fn tidies_gnome_triggers() {
         assert_eq!(super::tidy_trigger("Press <Control><Alt>4"), "Ctrl+Alt+4");
         assert_eq!(super::tidy_trigger("<Shift><Super>s"), "Super+Shift+S");
-        assert_eq!(super::tidy_trigger("Press <Shift><Super>c"), "Super+Shift+C");
+        assert_eq!(
+            super::tidy_trigger("Press <Shift><Super>c"),
+            "Super+Shift+C"
+        );
         assert_eq!(super::tidy_trigger("Meta+Shift+C"), "Super+Shift+C");
         assert_eq!(super::tidy_trigger("Ctrl+Alt+Shift+4"), "Ctrl+Alt+Shift+4");
         assert_eq!(super::tidy_trigger("Ctrl+Alt+6"), "Ctrl+Alt+6");
@@ -573,9 +681,18 @@ mod tests {
 
     #[test]
     fn tidies_two_shortcuts_of_one_action() {
-        assert_eq!(super::tidy_trigger("Press <Shift><Super>g or Print"), "Super+Shift+G or Print");
-        assert_eq!(super::tidy_trigger("Print or <Control>g"), "Print or Ctrl+G");
-        assert_eq!(super::tidy_trigger("Ctrl+Alt+P, Meta+Shift+G"), "Ctrl+Alt+P, Super+Shift+G");
+        assert_eq!(
+            super::tidy_trigger("Press <Shift><Super>g or Print"),
+            "Super+Shift+G or Print"
+        );
+        assert_eq!(
+            super::tidy_trigger("Print or <Control>g"),
+            "Print or Ctrl+G"
+        );
+        assert_eq!(
+            super::tidy_trigger("Ctrl+Alt+P, Meta+Shift+G"),
+            "Ctrl+Alt+P, Super+Shift+G"
+        );
         // The comma as the key itself.
         assert_eq!(super::tidy_trigger("Ctrl+,"), "Ctrl+,");
         assert_eq!(super::tidy_trigger("Ctrl+,, Meta+G"), "Ctrl+,, Super+G");

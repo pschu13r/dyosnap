@@ -11,7 +11,11 @@ use egui::Pos2;
 use egui::{Rect, Vec2, pos2, vec2};
 
 // The Mac's bar has the new design (app/capture/mac/bar.rs).
-pub const BAR_H: f32 = if cfg!(target_os = "macos") { 44.0 } else { 40.0 };
+pub const BAR_H: f32 = if cfg!(target_os = "macos") {
+    44.0
+} else {
+    40.0
+};
 /// The collapsed bar.
 #[cfg(target_os = "linux")]
 pub const PILL: Vec2 = vec2(80.0, 28.0);
@@ -44,7 +48,10 @@ pub fn bar_size(can_pause: bool) -> Vec2 {
         // Dot and timer, then Pause, Stop and Cancel as icons.
         return vec2(if can_pause { 188.0 } else { 152.0 }, BAR_H);
     }
-    vec2(if can_pause { 256.0 } else { 214.0 } + COLLAPSE_W + COLLAPSE_GAP, BAR_H)
+    vec2(
+        if can_pause { 256.0 } else { 214.0 } + COLLAPSE_W + COLLAPSE_GAP,
+        BAR_H,
+    )
 }
 
 #[cfg(target_os = "linux")]
@@ -68,8 +75,14 @@ pub fn is_full_screen(area: Rect, screen: Rect) -> bool {
 pub fn clamp_to_screen(r: Rect, screen: Rect) -> Rect {
     let min_x = screen.min.x + EDGE;
     let min_y = screen.min.y + EDGE;
-    let x = r.min.x.clamp(min_x, (screen.max.x - r.width() - EDGE).max(min_x));
-    let y = r.min.y.clamp(min_y, (screen.max.y - r.height() - EDGE).max(min_y));
+    let x = r
+        .min
+        .x
+        .clamp(min_x, (screen.max.x - r.width() - EDGE).max(min_x));
+    let y = r
+        .min
+        .y
+        .clamp(min_y, (screen.max.y - r.height() - EDGE).max(min_y));
     Rect::from_min_size(pos2(x, y), r.size())
 }
 
@@ -90,7 +103,10 @@ pub fn initial_rect(area: Rect, screen: Rect, usable: Rect, can_pause: bool) -> 
 
 /// `initial_rect` for a bar of `size`: the Mac's grows with the time.
 pub fn place(area: Rect, screen: Rect, usable: Rect, size: Vec2) -> Rect {
-    let corner = pos2(usable.max.x - FULL_INSET - size.x, usable.max.y - FULL_INSET - size.y);
+    let corner = pos2(
+        usable.max.x - FULL_INSET - size.x,
+        usable.max.y - FULL_INSET - size.y,
+    );
     if is_full_screen(area, screen) {
         return clamp_to_screen(Rect::from_min_size(corner, size), usable);
     }
@@ -104,7 +120,10 @@ pub fn place(area: Rect, screen: Rect, usable: Rect, size: Vec2) -> Rect {
     } else {
         corner.y
     };
-    clamp_to_screen(Rect::from_min_size(pos2(area.center().x - size.x / 2.0, y), size), usable)
+    clamp_to_screen(
+        Rect::from_min_size(pos2(area.center().x - size.x / 2.0, y), size),
+        usable,
+    )
 }
 
 /// macOS: whether the bar `bar` sits closer below or above the area than usual, so that the
@@ -118,7 +137,11 @@ pub fn gap_shrunk(bar: Rect, area: Rect) -> bool {
 /// The bar `cur` with another size (collapsing or expanding; on the Mac a longer time). The edge nearest to the
 /// screen edge stays where it is, and so does the vertical middle: the pill does not jump.
 pub fn resized(cur: Rect, new_size: Vec2, screen: Rect) -> Rect {
-    let x = if cur.center().x > screen.center().x { cur.max.x - new_size.x } else { cur.min.x };
+    let x = if cur.center().x > screen.center().x {
+        cur.max.x - new_size.x
+    } else {
+        cur.min.x
+    };
     let y = cur.center().y - new_size.y / 2.0;
     clamp_to_screen(Rect::from_min_size(pos2(x, y), new_size), screen)
 }
@@ -140,7 +163,10 @@ pub fn is_drag(press: Pos2, now: Pos2) -> bool {
 #[cfg(target_os = "linux")]
 pub fn collapse_button(first_x: f32) -> Rect {
     let h = 26.0;
-    Rect::from_min_size(pos2(first_x - COLLAPSE_GAP - COLLAPSE_W, (BAR_H - h) / 2.0), vec2(COLLAPSE_W, h))
+    Rect::from_min_size(
+        pos2(first_x - COLLAPSE_GAP - COLLAPSE_W, (BAR_H - h) / 2.0),
+        vec2(COLLAPSE_W, h),
+    )
 }
 
 #[cfg(test)]
@@ -159,10 +185,20 @@ mod tests {
         assert!(!b.intersects(mid));
         // No room below: above.
         let low = Rect::from_min_size(pos2(500.0, 700.0), vec2(400.0, 360.0));
-        assert!(initial_rect(low, screen(), usable_guess(screen()), true).max.y <= low.min.y);
+        assert!(
+            initial_rect(low, screen(), usable_guess(screen()), true)
+                .max
+                .y
+                <= low.min.y
+        );
         // Nearly the whole screen: at the bottom, on screen.
         let tall = Rect::from_min_size(pos2(500.0, 10.0), vec2(400.0, 1060.0));
-        assert!(screen().contains_rect(initial_rect(tall, screen(), usable_guess(screen()), false)));
+        assert!(screen().contains_rect(initial_rect(
+            tall,
+            screen(),
+            usable_guess(screen()),
+            false
+        )));
     }
 
     /// The Mac's bar is 44 points high and needs 48 points below the area, or 74 above it.
@@ -186,7 +222,10 @@ mod tests {
         assert_eq!(place(74.0, 1070.0).min.y, 30.0);
         // One point less: at the bottom.
         let area = Rect::from_min_max(pos2(500.0, 73.0), pos2(900.0, 1070.0));
-        assert_eq!(initial_rect(area, screen(), screen(), true).max.y, 1080.0 - 16.0);
+        assert_eq!(
+            initial_rect(area, screen(), screen(), true).max.y,
+            1080.0 - 16.0
+        );
     }
 
     #[cfg(target_os = "macos")]
@@ -216,7 +255,10 @@ mod tests {
     fn the_pill_is_placed_like_the_bar() {
         let mid = Rect::from_min_size(pos2(500.0, 200.0), vec2(400.0, 300.0));
         let pill = place(mid, screen(), screen(), PILL);
-        assert_eq!((pill.center().x, pill.min.y, pill.size()), (mid.center().x, 512.0, PILL));
+        assert_eq!(
+            (pill.center().x, pill.min.y, pill.size()),
+            (mid.center().x, 512.0, PILL)
+        );
         let full = place(screen(), screen(), screen(), PILL);
         assert_eq!(full.max, pos2(1920.0 - 16.0, 1080.0 - 16.0));
         // Opened it stays on the screen.
@@ -229,7 +271,10 @@ mod tests {
         assert_eq!(b.max.x, 1920.0 - 16.0);
         assert_eq!(b.max.y, 1080.0 - 70.0);
         assert!(is_full_screen(screen(), screen()));
-        assert!(!is_full_screen(Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 1080.0)), screen()));
+        assert!(!is_full_screen(
+            Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 1080.0)),
+            screen()
+        ));
     }
 
     #[test]
@@ -260,7 +305,10 @@ mod tests {
         assert_eq!(r.min, pos2(4.0, 4.0));
         let r = dragged(start, vec2(5000.0, 5000.0), screen());
         assert_eq!(r.max, pos2(1916.0, 1076.0));
-        assert_eq!(dragged(start, vec2(10.0, 20.0), screen()).min, pos2(110.0, 120.0));
+        assert_eq!(
+            dragged(start, vec2(10.0, 20.0), screen()).min,
+            pos2(110.0, 120.0)
+        );
     }
 
     #[test]

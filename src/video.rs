@@ -67,7 +67,14 @@ fn parse_fps(line: &str) -> Option<f32> {
 /// Reads duration and size from ffmpeg's description of the file.
 pub fn probe(ffmpeg: &Path, file: &Path) -> Option<Probe> {
     let out = Command::new(ffmpeg)
-        .args(["-hide_banner", "-protocol_whitelist", "file", "-format_whitelist", INPUT_FORMATS, "-i"])
+        .args([
+            "-hide_banner",
+            "-protocol_whitelist",
+            "file",
+            "-format_whitelist",
+            INPUT_FORMATS,
+            "-i",
+        ])
         .arg(file)
         .stdin(Stdio::null())
         .output()
@@ -94,7 +101,8 @@ pub fn probe(ffmpeg: &Path, file: &Path) -> Option<Probe> {
             for tok in line.split([' ', ',']) {
                 if let Some((a, b)) = tok.split_once('x')
                     && let (Ok(w), Ok(h)) = (a.parse::<u32>(), b.parse::<u32>())
-                    && w > 1 && h > 1
+                    && w > 1
+                    && h > 1
                 {
                     size = Some([w, h]);
                     break;
@@ -102,7 +110,12 @@ pub fn probe(ffmpeg: &Path, file: &Path) -> Option<Probe> {
             }
         }
     }
-    Some(Probe { duration: duration?, size: size?, fps, has_audio })
+    Some(Probe {
+        duration: duration?,
+        size: size?,
+        fps,
+        has_audio,
+    })
 }
 
 pub struct VideoView {
@@ -139,7 +152,12 @@ pub struct VideoView {
 }
 
 impl VideoView {
-    pub fn new(path: PathBuf, ffmpeg: Option<PathBuf>, name: String, fallback_duration: f32) -> Self {
+    pub fn new(
+        path: PathBuf,
+        ffmpeg: Option<PathBuf>,
+        name: String,
+        fallback_duration: f32,
+    ) -> Self {
         let pr = ffmpeg.as_deref().and_then(|f| probe(f, &path));
         let (duration, size, fps, has_audio) = match &pr {
             Some(p) => (p.duration, p.size, p.fps, p.has_audio),
@@ -184,14 +202,22 @@ impl VideoView {
     /// as large in points as that area. The pixels say more than the screen does (a low
     /// quality recording is half as large).
     pub fn set_recorded_area(&mut self, width: f32, scale: f32) {
-        self.ppp = if self.size[0] > 0 && width > 0.0 { self.size[0] as f32 / width } else { scale.max(1.0) };
+        self.ppp = if self.size[0] > 0 && width > 0.0 {
+            self.size[0] as f32 / width
+        } else {
+            scale.max(1.0)
+        };
     }
 
     /// What the video window is sized for, as `EditorWindow::sync` takes it: a number for
     /// this video, its pixels and the pixels per point.
     pub fn window_shape(&self) -> (u64, [u32; 2], f32) {
         // Unknown without ffmpeg: a plain 16 : 9 window.
-        let px = if self.size[0] > 0 { self.size } else { [(800.0 * self.ppp) as u32, (450.0 * self.ppp) as u32] };
+        let px = if self.size[0] > 0 {
+            self.size
+        } else {
+            [(800.0 * self.ppp) as u32, (450.0 * self.ppp) as u32]
+        };
         (self.serial, px, self.ppp)
     }
 
@@ -215,7 +241,11 @@ impl VideoView {
     /// starts the thread that makes them.
     pub fn new_thumbnails(&mut self, ctx: &egui::Context) -> Vec<(usize, ColorImage)> {
         match &self.thumbnails {
-            Some(t) => t.new.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default(),
+            Some(t) => t
+                .new
+                .lock()
+                .map(|mut v| std::mem::take(&mut *v))
+                .unwrap_or_default(),
             None => {
                 self.thumbnails = Some(self.make_thumbnails(ctx));
                 Vec::new()
@@ -225,7 +255,11 @@ impl VideoView {
 
     fn make_thumbnails(&self, ctx: &egui::Context) -> Arc<Thumbnails> {
         let shared = Arc::new(Thumbnails::default());
-        let Some(ffmpeg) = self.ffmpeg.clone().filter(|_| self.can_preview() && self.duration > 0.0) else {
+        let Some(ffmpeg) = self
+            .ffmpeg
+            .clone()
+            .filter(|_| self.can_preview() && self.duration > 0.0)
+        else {
             return shared;
         };
         let out = shared.clone();
@@ -236,15 +270,39 @@ impl VideoView {
             let filter = format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}");
             let grab = |at: f32| {
                 let frame = Command::new(&ffmpeg)
-                    .args(["-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"])
-                    .args(["-format_whitelist", INPUT_FORMATS, "-ss", &format!("{at:.3}"), "-i"])
+                    .args([
+                        "-hide_banner",
+                        "-loglevel",
+                        "error",
+                        "-protocol_whitelist",
+                        "file",
+                    ])
+                    .args([
+                        "-format_whitelist",
+                        INPUT_FORMATS,
+                        "-ss",
+                        &format!("{at:.3}"),
+                        "-i",
+                    ])
                     .arg(&path)
-                    .args(["-frames:v", "1", "-an", "-vf", &filter, "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
+                    .args([
+                        "-frames:v",
+                        "1",
+                        "-an",
+                        "-vf",
+                        &filter,
+                        "-f",
+                        "rawvideo",
+                        "-pix_fmt",
+                        "rgba",
+                        "-",
+                    ])
                     .stdin(Stdio::null())
                     .stderr(Stdio::null())
                     .output()
                     .ok()?;
-                (frame.stdout.len() == w * h * 4).then(|| ColorImage::from_rgba_unmultiplied([w, h], &frame.stdout))
+                (frame.stdout.len() == w * h * 4)
+                    .then(|| ColorImage::from_rgba_unmultiplied([w, h], &frame.stdout))
             };
             // A very short video may have no frame at a later time: the one before stays.
             let mut last = None;
@@ -333,10 +391,22 @@ impl VideoView {
         }
         self.sound = Command::new(ffmpeg)
             // No -re here: the sound card sets the pace (see sound_output_args).
-            .args(["-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file"])
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-protocol_whitelist",
+                "file",
+            ])
             .args(["-format_whitelist", INPUT_FORMATS])
             // Read only up to the end of the trim; the padding after it is silence.
-            .args(["-ss", &format!("{from:.3}"), "-t", &format!("{:.3}", secs.max(0.05)), "-i"])
+            .args([
+                "-ss",
+                &format!("{from:.3}"),
+                "-t",
+                &format!("{:.3}", secs.max(0.05)),
+                "-i",
+            ])
             .arg(&self.path)
             .args(["-t", &format!("{:.3}", secs.max(0.05) + 0.3), "-vn"])
             .args(crate::platform::sound_output_args())
@@ -367,7 +437,9 @@ impl VideoView {
     }
 
     fn decode(&self, ctx: &egui::Context, from: f32, play_for: Option<f32>) {
-        let Some(ffmpeg) = self.ffmpeg.clone() else { return };
+        let Some(ffmpeg) = self.ffmpeg.clone() else {
+            return;
+        };
         let gen_id = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let generation = self.generation.clone();
         let slot = self.frame.clone();
@@ -382,7 +454,16 @@ impl VideoView {
             if play_for.is_some() {
                 cmd.arg("-re");
             }
-            cmd.args(["-protocol_whitelist", "file", "-format_whitelist", INPUT_FORMATS, "-ss", &format!("{from:.3}"), "-i"]).arg(&path);
+            cmd.args([
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                INPUT_FORMATS,
+                "-ss",
+                &format!("{from:.3}"),
+                "-i",
+            ])
+            .arg(&path);
             match play_for {
                 Some(d) => {
                     cmd.args(["-t", &format!("{:.3}", d.max(0.05))]);
@@ -391,10 +472,19 @@ impl VideoView {
                     cmd.args(["-frames:v", "1"]);
                 }
             }
-            cmd.args(["-an", "-vf", &format!("scale={w}:{h}"), "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null());
+            cmd.args([
+                "-an",
+                "-vf",
+                &format!("scale={w}:{h}"),
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgba",
+                "-",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
             // A still picture that never came, and was not replaced by a later request.
             let give_up = |shown: bool| {
                 if play_for.is_none() && !shown && generation.load(Ordering::SeqCst) == gen_id {
@@ -402,8 +492,12 @@ impl VideoView {
                     ctx.request_repaint();
                 }
             };
-            let Ok(mut child) = cmd.spawn() else { return give_up(false) };
-            let Some(mut out) = child.stdout.take() else { return give_up(false) };
+            let Ok(mut child) = cmd.spawn() else {
+                return give_up(false);
+            };
+            let Some(mut out) = child.stdout.take() else {
+                return give_up(false);
+            };
             let mut shown = false;
             let mut buf = vec![0u8; (w * h * 4) as usize];
             loop {
@@ -430,18 +524,34 @@ impl VideoView {
     }
 
     /// Writes the chosen part of the video to `dest` in the chosen format. Blocks; run it on a thread.
-    pub fn export(path: PathBuf, ffmpeg: Option<PathBuf>, o: ExportOptions, dest: PathBuf) -> Result<PathBuf, String> {
+    pub fn export(
+        path: PathBuf,
+        ffmpeg: Option<PathBuf>,
+        o: ExportOptions,
+        dest: PathBuf,
+    ) -> Result<PathBuf, String> {
         if let Some(d) = dest.parent() {
             let _ = std::fs::create_dir_all(d);
         }
         let Some(ff) = ffmpeg else {
-            return std::fs::copy(&path, &dest).map(|_| dest).map_err(|e| format!("Could not save the video: {e}"));
+            return std::fs::copy(&path, &dest)
+                .map(|_| dest)
+                .map_err(|e| format!("Could not save the video: {e}"));
         };
         if o.trim.is_none() && o.same_format {
-            return std::fs::copy(&path, &dest).map(|_| dest).map_err(|e| format!("Could not save the video: {e}"));
+            return std::fs::copy(&path, &dest)
+                .map(|_| dest)
+                .map_err(|e| format!("Could not save the video: {e}"));
         }
         let mut cmd = Command::new(ff);
-        cmd.args(["-hide_banner", "-loglevel", "error", "-y", "-protocol_whitelist", "file"]);
+        cmd.args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-protocol_whitelist",
+            "file",
+        ]);
         cmd.args(["-format_whitelist", INPUT_FORMATS]);
         if let Some((s, _)) = o.trim {
             cmd.args(["-ss", &format!("{s:.3}")]);
@@ -472,7 +582,7 @@ impl VideoView {
                         o.size[1],
                         o.fps,
                     ))
-                        .args(crate::platform::audio_encoder_args());
+                    .args(crate::platform::audio_encoder_args());
                 }
                 if o.format == VideoFormat::Mp4 {
                     cmd.args(["-movflags", "+faststart"]);
@@ -485,7 +595,11 @@ impl VideoView {
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
-        if ok { Ok(dest) } else { Err("Could not save the video.".into()) }
+        if ok {
+            Ok(dest)
+        } else {
+            Err("Could not save the video.".into())
+        }
     }
 }
 
@@ -555,7 +669,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn no_picture_from_ffmpeg_is_not_loading_for_ever() {
-        let mut v = still(if cfg!(target_os = "macos") { "/usr/bin/true" } else { "/bin/true" });
+        let mut v = still(if cfg!(target_os = "macos") {
+            "/usr/bin/true"
+        } else {
+            "/bin/true"
+        });
         v.seek(&egui::Context::default(), 0.0);
         assert!(wait_for(|| v.preview_failed()));
     }
@@ -575,10 +693,16 @@ mod tests {
     fn the_video_window_has_the_higher_strip() {
         let screen = vec2(1600.0, 1000.0);
         // Small enough: the picture at its real size between the bars.
-        assert_eq!(window_for(vec2(900.0, 500.0), screen), (vec2(900.0, 638.0), true));
+        assert_eq!(
+            window_for(vec2(900.0, 500.0), screen),
+            (vec2(900.0, 638.0), true)
+        );
         // Too large: 75% of the screen, the picture keeps its shape.
         let (size, flush) = window_for(vec2(3200.0, 1800.0), screen);
-        assert!(flush && size.y == 750.0 && (size.x - 612.0 * 16.0 / 9.0).abs() < 1.0, "{size}");
+        assert!(
+            flush && size.y == 750.0 && (size.x - 612.0 * 16.0 / 9.0).abs() < 1.0,
+            "{size}"
+        );
         assert_eq!(window_for(vec2(200.0, 120.0), screen), (MIN_WINDOW, false));
     }
 
@@ -593,7 +717,10 @@ mod tests {
     fn fps_is_read_from_the_stream_line() {
         let l = "  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1920x1080, 1200 kb/s, 29.97 fps, 29.97 tbr, 15360 tbn (default)";
         assert_eq!(parse_fps(l), Some(29.97));
-        assert_eq!(parse_fps("Video: h264, 1920x1080, 30 fps, 30 tbr"), Some(30.0));
+        assert_eq!(
+            parse_fps("Video: h264, 1920x1080, 30 fps, 30 tbr"),
+            Some(30.0)
+        );
         assert_eq!(parse_fps("Video: h264, 1920x1080, 30 tbr"), None);
     }
 }

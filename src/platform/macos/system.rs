@@ -20,7 +20,11 @@ pub fn reveal_path(path: &Path) {
 
 /// Opens a file in a given app (an app name like "Preview" or the path of an .app).
 pub fn open_with(app: &str, path: &Path) {
-    let _ = Command::new("/usr/bin/open").arg("-a").arg(app).arg(path).spawn();
+    let _ = Command::new("/usr/bin/open")
+        .arg("-a")
+        .arg(app)
+        .arg(path)
+        .spawn();
 }
 
 /// Shows a system notification. Inside DyoSnap.app it comes from DyoSnap itself (its
@@ -31,8 +35,14 @@ pub fn notify(title: &str, body: &str) {
         return;
     }
     let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-    let script = format!("display notification \"{}\" with title \"DyoSnap\" subtitle \"{}\"", esc(body), esc(title));
-    let _ = Command::new("/usr/bin/osascript").args(["-e", &script]).spawn();
+    let script = format!(
+        "display notification \"{}\" with title \"DyoSnap\" subtitle \"{}\"",
+        esc(body),
+        esc(title)
+    );
+    let _ = Command::new("/usr/bin/osascript")
+        .args(["-e", &script])
+        .spawn();
 }
 
 #[link(name = "UserNotifications", kind = "framework")]
@@ -57,10 +67,14 @@ define_class!(
 /// Sends the notification through UNUserNotificationCenter. False if that is not there.
 fn notify_from_app(title: &str, body: &str) -> bool {
     static DELEGATE: std::sync::Once = std::sync::Once::new();
-    let Some(cls) = AnyClass::get(c"UNUserNotificationCenter") else { return false };
+    let Some(cls) = AnyClass::get(c"UNUserNotificationCenter") else {
+        return false;
+    };
     // SAFETY: The class method takes no arguments and returns the center or nil. It needs an app
     // bundle, which the only caller checks.
-    let Some(center): Option<Retained<AnyObject>> = (unsafe { msg_send![cls, currentNotificationCenter] }) else {
+    let Some(center): Option<Retained<AnyObject>> =
+        (unsafe { msg_send![cls, currentNotificationCenter] })
+    else {
         return false;
     };
     DELEGATE.call_once(|| {
@@ -97,22 +111,26 @@ fn notify_from_app(title: &str, body: &str) -> bool {
             let _: () = msg_send![&*content, setBody: &*NSString::from_str(&body)];
             let id = NSString::from_str(&format!("{:?}", std::time::SystemTime::now()));
             let none: Option<&AnyObject> = None;
-            let Some(request): Option<Retained<AnyObject>> =
-                msg_send![request_cls, requestWithIdentifier: &*id, content: &*content, trigger: none]
+            let Some(request): Option<Retained<AnyObject>> = msg_send![request_cls, requestWithIdentifier: &*id, content: &*content, trigger: none]
             else {
                 return;
             };
-            let Some(center): Option<Retained<AnyObject>> = msg_send![center_cls, currentNotificationCenter] else {
+            let Some(center): Option<Retained<AnyObject>> =
+                msg_send![center_cls, currentNotificationCenter]
+            else {
                 return;
             };
             let done: Option<&Block<dyn Fn(*mut AnyObject)>> = None;
-            let _: () = msg_send![&*center, addNotificationRequest: &*request, withCompletionHandler: done];
+            let _: () =
+                msg_send![&*center, addNotificationRequest: &*request, withCompletionHandler: done];
         }
     });
     // UNAuthorizationOptionAlert
     // SAFETY: The options are an NSUInteger and the block takes (BOOL, NSError *). The center
     // copies the block, and it owns the strings it captured.
-    let _: () = unsafe { msg_send![&*center, requestAuthorizationWithOptions: 1usize << 2, completionHandler: &*send] };
+    let _: () = unsafe {
+        msg_send![&*center, requestAuthorizationWithOptions: 1usize << 2, completionHandler: &*send]
+    };
     true
 }
 
@@ -123,7 +141,10 @@ struct Opened {
     sink: Option<crate::platform::Sink>,
 }
 
-static OPENED: std::sync::Mutex<Opened> = std::sync::Mutex::new(Opened { waiting: Vec::new(), sink: None });
+static OPENED: std::sync::Mutex<Opened> = std::sync::Mutex::new(Opened {
+    waiting: Vec::new(),
+    sink: None,
+});
 
 /// From now on, files opened from the Finder go to `sink` like a file chosen under
 /// "Recent files"; the ones that came before go there now.
@@ -215,7 +236,9 @@ define_class!(
 
 /// Takes over the Finder's "open documents" event (see `OpenHandler`).
 fn listen_for_opened_files() {
-    let Some(cls) = AnyClass::get(c"NSNotificationCenter") else { return };
+    let Some(cls) = AnyClass::get(c"NSNotificationCenter") else {
+        return;
+    };
     // SAFETY: `new` comes from NSObject and returns an instance of the class defined above.
     let handler: Retained<OpenHandler> = unsafe { msg_send![OpenHandler::class(), new] };
     // SAFETY: The class method takes no arguments and returns the default center, never nil.
@@ -239,7 +262,8 @@ fn listen_for_opened_files() {
 pub const THIS_COMPUTER: &str = "this Mac";
 pub const FILE_MANAGER: &str = "Finder";
 pub const VIDEO_PLAYER: &str = "QuickTime Player";
-pub const SCREEN_PERMISSION_HINT: &str = "Allow screen recording in System Settings › Privacy & Security.";
+pub const SCREEN_PERMISSION_HINT: &str =
+    "Allow screen recording in System Settings › Privacy & Security.";
 pub const FFMPEG_HINT: &str = "brew install ffmpeg";
 /// Image editors offered in the settings: (value stored in the settings, label).
 pub const EDITOR_APPS: &[(&str, &str)] = &[("Preview", "Preview"), ("Photos", "Photos")];
@@ -250,7 +274,11 @@ pub const EDITOR_EXT: &str = "app";
 
 /// The name of an image editor as stored in the settings ("Preview" or a path to an .app).
 pub fn editor_label(app: &str) -> String {
-    Path::new(app).file_stem().and_then(|s| s.to_str()).unwrap_or(app).to_string()
+    Path::new(app)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(app)
+        .to_string()
 }
 
 /// Runs once at start. The app bundle tells the system about DyoSnap.
@@ -309,20 +337,35 @@ fn in_app_bundle() -> bool {
 /// those of other apps, and makes it the key window. Since macOS 14 a menu-bar app can't
 /// take the front with winit's "focus" (the old activation call is ignored).
 pub fn raise_window(title: &str) {
-    let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    let Some(cls) = AnyClass::get(c"NSApplication") else {
+        return;
+    };
     // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
     // match AppKit's types, nil results are handled, `i` is below the array's count and no window
     // is closed in the loop. The title's C string is null checked and used while `t` is alive.
     unsafe {
-        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
+        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else {
+            return;
+        };
         let _: () = msg_send![&*app, activate];
-        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else {
+            return;
+        };
         let n: usize = msg_send![&*windows, count];
         for i in 0..n {
-            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
-            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i]
+            else {
+                continue;
+            };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else {
+                continue;
+            };
             let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
-            if s.is_null() || !std::ffi::CStr::from_ptr(s).to_string_lossy().starts_with(title) {
+            if s.is_null()
+                || !std::ffi::CStr::from_ptr(s)
+                    .to_string_lossy()
+                    .starts_with(title)
+            {
                 continue;
             }
             let _: () = msg_send![&*w, orderFrontRegardless];
@@ -340,20 +383,35 @@ pub fn raise_overlay(title: &str) {
     const LEVEL: isize = 1000;
     // canJoinAllSpaces | stationary | fullScreenAuxiliary
     const BEHAVIOR: usize = (1 << 0) | (1 << 4) | (1 << 8);
-    let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    let Some(cls) = AnyClass::get(c"NSApplication") else {
+        return;
+    };
     // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
     // match AppKit's types, nil results are handled, `i` is below the array's count and no window
     // is closed in the loop. The title's C string is null checked and used while `t` is alive. The
     // setters get an NSInteger, an NSUInteger, an NSRect and a BOOL, as declared.
     unsafe {
-        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
-        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
+        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else {
+            return;
+        };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else {
+            return;
+        };
         let n: usize = msg_send![&*windows, count];
         for i in 0..n {
-            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
-            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i]
+            else {
+                continue;
+            };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else {
+                continue;
+            };
             let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
-            if s.is_null() || !std::ffi::CStr::from_ptr(s).to_string_lossy().starts_with(title) {
+            if s.is_null()
+                || !std::ffi::CStr::from_ptr(s)
+                    .to_string_lossy()
+                    .starts_with(title)
+            {
                 continue;
             }
             let level: isize = msg_send![&*w, level];
@@ -380,18 +438,29 @@ pub fn raise_recbar(title: &str) {
     const LEVEL: isize = 101;
     // canJoinAllSpaces | stationary | fullScreenAuxiliary
     const BEHAVIOR: usize = (1 << 0) | (1 << 4) | (1 << 8);
-    let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    let Some(cls) = AnyClass::get(c"NSApplication") else {
+        return;
+    };
     // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
     // match AppKit's types, nil results are handled, `i` is below the array's count and no window
     // is closed in the loop. The title's C string is null checked and used while `t` is alive. The
     // setters get an NSInteger and an NSUInteger, as declared.
     unsafe {
-        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
-        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
+        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else {
+            return;
+        };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else {
+            return;
+        };
         let n: usize = msg_send![&*windows, count];
         for i in 0..n {
-            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
-            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i]
+            else {
+                continue;
+            };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else {
+                continue;
+            };
             let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
             if s.is_null() || std::ffi::CStr::from_ptr(s).to_string_lossy() != title {
                 continue;
@@ -411,19 +480,35 @@ pub fn raise_recbar(title: &str) {
 /// area overlay then has other colours than the live screen (stronger ones on a P3 display),
 /// and they jump when the overlay opens or goes. Changed only once, so it can run every frame.
 pub fn set_overlay_srgb(title: &str) {
-    let (Some(app_cls), Some(space_cls)) = (AnyClass::get(c"NSApplication"), AnyClass::get(c"NSColorSpace")) else { return };
+    let (Some(app_cls), Some(space_cls)) = (
+        AnyClass::get(c"NSApplication"),
+        AnyClass::get(c"NSColorSpace"),
+    ) else {
+        return;
+    };
     // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
     // match AppKit's types, nil results are handled, `i` is below the array's count and no window
     // is closed in the loop. The title's C string is null checked and used while `t` is alive. The
     // color space is a live NSColorSpace object.
     unsafe {
-        let Some(app): Option<Retained<AnyObject>> = msg_send![app_cls, sharedApplication] else { return };
-        let Some(srgb): Option<Retained<AnyObject>> = msg_send![space_cls, sRGBColorSpace] else { return };
-        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
+        let Some(app): Option<Retained<AnyObject>> = msg_send![app_cls, sharedApplication] else {
+            return;
+        };
+        let Some(srgb): Option<Retained<AnyObject>> = msg_send![space_cls, sRGBColorSpace] else {
+            return;
+        };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else {
+            return;
+        };
         let n: usize = msg_send![&*windows, count];
         for i in 0..n {
-            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
-            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i]
+            else {
+                continue;
+            };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else {
+                continue;
+            };
             let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
             if s.is_null() || std::ffi::CStr::from_ptr(s).to_string_lossy() != title {
                 continue;
@@ -444,20 +529,35 @@ pub fn set_overlay_srgb(title: &str) {
 pub fn dismiss_overlays(title: &str) {
     // NSWindowAnimationBehaviorNone
     const NO_ANIMATION: isize = 2;
-    let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    let Some(cls) = AnyClass::get(c"NSApplication") else {
+        return;
+    };
     // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
     // match AppKit's types, nil results are handled, `i` is below the array's count and no window
     // is closed in the loop. The title's C string is null checked and used while `t` is alive. The
     // setters get an NSInteger, a CGFloat and a nil sender, as declared.
     unsafe {
-        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
-        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
+        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else {
+            return;
+        };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else {
+            return;
+        };
         let n: usize = msg_send![&*windows, count];
         for i in 0..n {
-            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
-            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i]
+            else {
+                continue;
+            };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else {
+                continue;
+            };
             let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
-            if s.is_null() || !std::ffi::CStr::from_ptr(s).to_string_lossy().starts_with(title) {
+            if s.is_null()
+                || !std::ffi::CStr::from_ptr(s)
+                    .to_string_lossy()
+                    .starts_with(title)
+            {
                 continue;
             }
             let visible: Bool = msg_send![&*w, isVisible];
@@ -481,18 +581,29 @@ pub fn dismiss_overlays(title: &str) {
 /// are as asked already are left alone, so it can run every frame.
 pub fn set_overlay_visible(title: &str, visible: bool) {
     let alpha: f64 = if visible { 1.0 } else { 0.0 };
-    let Some(cls) = AnyClass::get(c"NSApplication") else { return };
+    let Some(cls) = AnyClass::get(c"NSApplication") else {
+        return;
+    };
     // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
     // match AppKit's types, nil results are handled, `i` is below the array's count and no window
     // is closed in the loop. The title's C string is null checked and used while `t` is alive.
     // `alphaValue` is a CGFloat, which is f64.
     unsafe {
-        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return };
-        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return };
+        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else {
+            return;
+        };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else {
+            return;
+        };
         let n: usize = msg_send![&*windows, count];
         for i in 0..n {
-            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
-            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i]
+            else {
+                continue;
+            };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else {
+                continue;
+            };
             let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
             if s.is_null() || std::ffi::CStr::from_ptr(s).to_string_lossy() != title {
                 continue;
@@ -508,17 +619,28 @@ pub fn set_overlay_visible(title: &str, visible: bool) {
 /// Whether a window with exactly this title is on screen. The main window can be shown
 /// without the app knowing (macOS restores it); this asks AppKit itself.
 pub fn window_visible(title: &str) -> bool {
-    let Some(cls) = AnyClass::get(c"NSApplication") else { return false };
+    let Some(cls) = AnyClass::get(c"NSApplication") else {
+        return false;
+    };
     // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
     // match AppKit's types, nil results are handled, `i` is below the array's count and no window
     // is closed in the loop. The title's C string is null checked and used while `t` is alive.
     unsafe {
-        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return false };
-        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return false };
+        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else {
+            return false;
+        };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else {
+            return false;
+        };
         let n: usize = msg_send![&*windows, count];
         for i in 0..n {
-            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
-            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i]
+            else {
+                continue;
+            };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else {
+                continue;
+            };
             let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
             if s.is_null() || std::ffi::CStr::from_ptr(s).to_string_lossy() != title {
                 continue;
@@ -541,7 +663,9 @@ fn main_app_service() -> Option<Retained<AnyObject>> {
 
 pub fn login_item_enabled() -> bool {
     if in_app_bundle() {
-        let Some(svc) = main_app_service() else { return false };
+        let Some(svc) = main_app_service() else {
+            return false;
+        };
         // SAFETY: `svc` is a live SMAppService and `status` returns an NSInteger.
         let status: isize = unsafe { msg_send![&*svc, status] };
         // 1 = enabled, 2 = waiting for approval in System Settings.
@@ -557,7 +681,9 @@ pub fn set_login_item(on: bool) {
         if let Some(p) = agent_path() {
             let _ = std::fs::remove_file(p);
         }
-        let Some(svc) = main_app_service() else { return };
+        let Some(svc) = main_app_service() else {
+            return;
+        };
         let no_error: *mut *mut AnyObject = std::ptr::null_mut();
         // SAFETY: `svc` is a live SMAppService. Both methods return a BOOL and accept a null error
         // pointer.
@@ -576,7 +702,10 @@ pub fn set_login_item(on: bool) {
 const AGENT_LABEL: &str = "io.github.pschu13r.dyosnap.login";
 
 fn agent_path() -> Option<PathBuf> {
-    dirs::home_dir().map(|h| h.join("Library/LaunchAgents").join(format!("{AGENT_LABEL}.plist")))
+    dirs::home_dir().map(|h| {
+        h.join("Library/LaunchAgents")
+            .join(format!("{AGENT_LABEL}.plist"))
+    })
 }
 
 fn set_launch_agent(on: bool) {
@@ -585,8 +714,14 @@ fn set_launch_agent(on: bool) {
         let _ = std::fs::remove_file(&path);
         return;
     }
-    let Ok(exe) = std::env::current_exe() else { return };
-    let exe = exe.display().to_string().replace('&', "&amp;").replace('<', "&lt;");
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let exe = exe
+        .display()
+        .to_string()
+        .replace('&', "&amp;")
+        .replace('<', "&lt;");
     let plist = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

@@ -16,20 +16,36 @@ use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1::{self, Xd
 /// seconds. Without one (shortcuts on KDE) KWin is asked through a script; elsewhere
 /// nothing happens.
 pub fn activate(window: &winit::window::Window) {
-    use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+    use winit::raw_window_handle::{
+        HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle,
+    };
     let Some(token) = super::take_activation_token() else {
         super::kwin_activate_main();
         return;
     };
-    let (Ok(d), Ok(w)) = (window.display_handle(), window.window_handle()) else { return };
-    let (RawDisplayHandle::Wayland(d), RawWindowHandle::Wayland(w)) = (d.as_raw(), w.as_raw()) else { return };
+    let (Ok(d), Ok(w)) = (window.display_handle(), window.window_handle()) else {
+        return;
+    };
+    let (RawDisplayHandle::Wayland(d), RawWindowHandle::Wayland(w)) = (d.as_raw(), w.as_raw())
+    else {
+        return;
+    };
     // SAFETY: display and surface belong to winit's window, which lives for this call.
-    let conn = Connection::from_backend(unsafe { Backend::from_foreign_display(d.display.as_ptr().cast()) });
+    let conn = Connection::from_backend(unsafe {
+        Backend::from_foreign_display(d.display.as_ptr().cast())
+    });
     // SAFETY: The pointer is the wl_surface of `window`, which is borrowed for this whole function,
     // so the surface outlives `id` and its use.
-    let Ok(id) = (unsafe { ObjectId::from_ptr(WlSurface::interface(), w.surface.as_ptr().cast()) }) else { return };
-    let Ok(surface) = WlSurface::from_id(&conn, id) else { return };
-    let Ok((globals, queue)) = registry_queue_init::<Activate>(&conn) else { return };
+    let Ok(id) = (unsafe { ObjectId::from_ptr(WlSurface::interface(), w.surface.as_ptr().cast()) })
+    else {
+        return;
+    };
+    let Ok(surface) = WlSurface::from_id(&conn, id) else {
+        return;
+    };
+    let Ok((globals, queue)) = registry_queue_init::<Activate>(&conn) else {
+        return;
+    };
     let Ok(activation) = globals.bind::<XdgActivationV1, _, _>(&queue.handle(), 1..=1, ()) else {
         log::info!(target: "dyosnap", "no xdg-activation on this desktop");
         return;
@@ -43,9 +59,25 @@ pub fn activate(window: &winit::window::Window) {
 struct Activate;
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Activate {
-    fn event(_: &mut Self, _: &wl_registry::WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &wl_registry::WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<XdgActivationV1, ()> for Activate {
-    fn event(_: &mut Self, _: &XdgActivationV1, _: xdg_activation_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &XdgActivationV1,
+        _: xdg_activation_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }

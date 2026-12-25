@@ -8,8 +8,8 @@ use super::home_art::{self, ART, Art};
 #[cfg(target_os = "macos")]
 use super::widgets::drag_area;
 use super::widgets::{
-    Button, MORE, Tone, begin_style, control, end_style, feedback, focus_ring, menu, raised, row, separator,
-    system_dark, text_width,
+    Button, MORE, Tone, begin_style, control, end_style, feedback, focus_ring, menu, raised, row,
+    separator, system_dark, text_width,
 };
 use super::*;
 use egui::Response;
@@ -69,7 +69,13 @@ fn reveal(ui: &Ui, resp: &Response) {
 }
 
 /// Text on one line, cut off with "…" at `width`.
-fn line(p: &egui::Painter, text: &str, font: FontId, color: Color32, width: f32) -> Arc<egui::Galley> {
+fn line(
+    p: &egui::Painter,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    width: f32,
+) -> Arc<egui::Galley> {
     let mut job = LayoutJob::simple_singleline(text.to_string(), font, color);
     job.wrap = TextWrapping::truncate_at_width(width);
     p.layout_job(job)
@@ -88,7 +94,9 @@ fn is_video(p: &Path) -> bool {
 }
 
 fn stamp(p: &Path) -> (Option<std::time::SystemTime>, u64) {
-    p.metadata().map(|m| (m.modified().ok(), m.len())).unwrap_or((None, 0))
+    p.metadata()
+        .map(|m| (m.modified().ok(), m.len()))
+        .unwrap_or((None, 0))
 }
 
 /// The middle of the picture, or of a video's first frame, in `THUMB_PX`.
@@ -99,23 +107,53 @@ fn load_thumb(path: &Path, ffmpeg: Option<&Path>) -> Option<ColorImage> {
         let fill = format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}");
         let out = std::process::Command::new(ffmpeg?)
             // Only this file, read as what its name says (see `video`).
-            .args(["-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-format_whitelist", "mov", "-i"])
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                "mov",
+                "-i",
+            ])
             .arg(path)
-            .args(["-frames:v", "1", "-an", "-vf", &fill, "-f", "rawvideo", "-pix_fmt", "rgba", "-"])
+            .args([
+                "-frames:v",
+                "1",
+                "-an",
+                "-vf",
+                &fill,
+                "-f",
+                "rawvideo",
+                "-pix_fmt",
+                "rgba",
+                "-",
+            ])
             .stdin(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .output()
             .ok()?;
-        return (out.stdout.len() == size[0] * size[1] * 4).then(|| ColorImage::from_rgba_unmultiplied(size, &out.stdout));
+        return (out.stdout.len() == size[0] * size[1] * 4)
+            .then(|| ColorImage::from_rgba_unmultiplied(size, &out.stdout));
     }
     let img = image::open(path).ok()?;
     let (iw, ih) = (img.width(), img.height());
     let (cw, ch) = if u64::from(iw) * u64::from(h) > u64::from(ih) * u64::from(w) {
-        ((u64::from(ih) * u64::from(w) / u64::from(h)).max(1) as u32, ih)
+        (
+            (u64::from(ih) * u64::from(w) / u64::from(h)).max(1) as u32,
+            ih,
+        )
     } else {
-        (iw, (u64::from(iw) * u64::from(h) / u64::from(w)).max(1) as u32)
+        (
+            iw,
+            (u64::from(iw) * u64::from(h) / u64::from(w)).max(1) as u32,
+        )
     };
-    let small = img.crop_imm((iw - cw) / 2, (ih - ch) / 2, cw, ch).thumbnail_exact(w, h).to_rgba8();
+    let small = img
+        .crop_imm((iw - cw) / 2, (ih - ch) / 2, cw, ch)
+        .thumbnail_exact(w, h)
+        .to_rgba8();
     Some(ColorImage::from_rgba_unmultiplied(size, small.as_raw()))
 }
 
@@ -126,7 +164,10 @@ impl DyoSnap {
     pub(super) fn sync_home_window(&mut self, frame: &eframe::Frame) {
         use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
         if self.home_ui.window.is_none()
-            && let Some(RawWindowHandle::AppKit(h)) = frame.winit_window().and_then(|w| w.window_handle().ok()).map(|h| h.as_raw())
+            && let Some(RawWindowHandle::AppKit(h)) = frame
+                .winit_window()
+                .and_then(|w| w.window_handle().ok())
+                .map(|h| h.as_raw())
         {
             // SAFETY: winit's view of the main window, on the main thread.
             self.home_ui.window = unsafe { platform::HomeWindow::new(h.ns_view) };
@@ -162,16 +203,22 @@ impl DyoSnap {
                 platform::title_bar_double_click(w);
             }
             // The first in the Tab order, as it is at the top.
-            let r = Rect::from_min_size(pos2(all.max.x - 14.0 - 36.0, all.min.y + 12.0), vec2(36.0, 36.0));
+            let r = Rect::from_min_size(
+                pos2(all.max.x - 14.0 - 36.0, all.min.y + 12.0),
+                vec2(36.0, 36.0),
+            );
             self.more_button(ui, &look, r, &mut action);
         }
 
         let body = Rect::from_min_max(header.left_bottom(), all.max);
         let mut open = None;
         ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
-            egui::ScrollArea::vertical().id_salt("home").auto_shrink(false).show(ui, |ui| {
-                open = self.page(ui, &look, &mut action);
-            });
+            egui::ScrollArea::vertical()
+                .id_salt("home")
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    open = self.page(ui, &look, &mut action);
+                });
         });
         if let Some(p) = open {
             let ctx = ui.ctx().clone();
@@ -199,11 +246,24 @@ impl DyoSnap {
 
         let mut heading = LayoutJob::default();
         // The design asks for bold; 650 is the heaviest weight `family` has.
-        let format = TextFormat { font_id: font(27.0, 650), color: look.fg, extra_letter_spacing: -0.5, ..Default::default() };
+        let format = TextFormat {
+            font_id: font(27.0, 650),
+            color: look.fg,
+            extra_letter_spacing: -0.5,
+            ..Default::default()
+        };
         heading.append("Capture something", 0.0, format);
         put(&p, x, y + 16.0, p.layout_job(heading));
-        let sub = format!("Screenshots and screen recordings stay on {}. Nothing is uploaded.", platform::THIS_COMPUTER);
-        put(&p, x, y + 44.5, line(&p, &sub, font(14.0, 400), look.dim, width));
+        let sub = format!(
+            "Screenshots and screen recordings stay on {}. Nothing is uploaded.",
+            platform::THIS_COMPUTER
+        );
+        put(
+            &p,
+            x,
+            y + 44.5,
+            line(&p, &sub, font(14.0, 400), look.dim, width),
+        );
 
         // The four tiles.
         let enabled = !self.busy();
@@ -211,9 +271,24 @@ impl DyoSnap {
         let tile_w = (width - 3.0 * GAP) / 4.0;
         let pic_h = ((tile_w - 16.0) * ART.y / ART.x).round();
         let tiles = [
-            (Art::Area, "Capture Area", "area", Action::Capture(CaptureKind::Area)),
-            (Art::FullScreen, "Capture Full Screen", "full", Action::Capture(CaptureKind::FullScreen)),
-            (Art::Window, "Capture Window", "window", Action::Capture(CaptureKind::Window)),
+            (
+                Art::Area,
+                "Capture Area",
+                "area",
+                Action::Capture(CaptureKind::Area),
+            ),
+            (
+                Art::FullScreen,
+                "Capture Full Screen",
+                "full",
+                Action::Capture(CaptureKind::FullScreen),
+            ),
+            (
+                Art::Window,
+                "Capture Window",
+                "window",
+                Action::Capture(CaptureKind::Window),
+            ),
             (Art::Record, "Record Video", "record", Action::Record),
         ];
         let keys = tiles.map(|(_, _, id, _)| self.settings.hotkey_short(id));
@@ -222,7 +297,10 @@ impl DyoSnap {
         let two_lines = cfg!(target_os = "linux") && keys.iter().any(|k| !k.is_empty());
         let tile_h = pic_h + if two_lines { 66.0 } else { 48.0 };
         for (i, ((art, label, _, a), key)) in tiles.into_iter().zip(keys).enumerate() {
-            let r = Rect::from_min_size(pos2(x + i as f32 * (tile_w + GAP), top), vec2(tile_w, tile_h));
+            let r = Rect::from_min_size(
+                pos2(x + i as f32 * (tile_w + GAP), top),
+                vec2(tile_w, tile_h),
+            );
             if self.tile(ui, look, r, art, label, &key, enabled).clicked() && enabled {
                 *action = Some(a);
             }
@@ -233,7 +311,10 @@ impl DyoSnap {
         let delay = self.settings.delay_secs;
         let key = self.settings.hotkey_short("timed");
         let label = format!("Timed Capture ({delay} s)");
-        let mut timed = Button::new(&label).tone(Tone::Card).enabled(enabled).id(Id::new(("home", "timed")));
+        let mut timed = Button::new(&label)
+            .tone(Tone::Card)
+            .enabled(enabled)
+            .id(Id::new(("home", "timed")));
         if !key.is_empty() {
             timed = timed.hint(&key);
         }
@@ -243,7 +324,9 @@ impl DyoSnap {
         if timed.clicked() {
             *action = Some(Action::Capture(CaptureKind::Timed(delay)));
         }
-        let picture = Button::new("Open Picture…").tone(Tone::Card).id(Id::new(("home", "open")));
+        let picture = Button::new("Open Picture…")
+            .tone(Tone::Card)
+            .id(Id::new(("home", "open")));
         let r = Rect::from_min_size(pos2(r.max.x + 10.0, top), picture.size(ui));
         let picture = picture.at(ui, look, r);
         reveal(ui, &picture);
@@ -257,10 +340,19 @@ impl DyoSnap {
 
         // Recent.
         let top = top + 26.0;
-        put(&p, x, top + 9.0, line(&p, "Recent", font(15.0, 650), look.fg, width));
+        put(
+            &p,
+            x,
+            top + 9.0,
+            line(&p, "Recent", font(15.0, 650), look.fg, width),
+        );
         let link = line(&p, "Open folder", font(13.0, 510), look.link, width);
-        let r = Rect::from_min_size(pos2(x + width - link.size().x, top + 1.0), vec2(link.size().x, 17.0));
-        let resp = control(ui, Id::new(("home", "folder")), r, true).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let r = Rect::from_min_size(
+            pos2(x + width - link.size().x, top + 1.0),
+            vec2(link.size().x, 17.0),
+        );
+        let resp = control(ui, Id::new(("home", "folder")), r, true)
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         reveal(ui, &resp);
         feedback(&p, look, r.expand2(vec2(4.0, 1.0)), 6.0, &resp);
         put(&p, r.min.x, r.center().y, link);
@@ -272,23 +364,43 @@ impl DyoSnap {
         let top = top + 28.0;
         let mut open = None;
         if self.recent.is_empty() {
-            put(&p, x, top + 9.0, line(&p, "Nothing saved yet.", font(13.0, 400), look.dim, width));
+            put(
+                &p,
+                x,
+                top + 9.0,
+                line(&p, "Nothing saved yet.", font(13.0, 400), look.dim, width),
+            );
         }
         let thumb_w = (width - 2.0 * GAP) / 3.0;
         for (i, path) in self.recent.clone().into_iter().enumerate() {
-            let r = Rect::from_min_size(pos2(x + i as f32 * (thumb_w + GAP), top), vec2(thumb_w, THUMB_H + 25.0));
+            let r = Rect::from_min_size(
+                pos2(x + i as f32 * (thumb_w + GAP), top),
+                vec2(thumb_w, THUMB_H + 25.0),
+            );
             if self.thumb(ui, look, r, &path).clicked() {
                 open = Some(path);
             }
         }
 
         let end = top + THUMB_H + 25.0 + 16.0;
-        ui.allocate_rect(Rect::from_min_max(origin, pos2(origin.x + 1.0, end)), Sense::hover());
+        ui.allocate_rect(
+            Rect::from_min_max(origin, pos2(origin.x + 1.0, end)),
+            Sense::hover(),
+        );
         open
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn tile(&mut self, ui: &mut Ui, look: &Look, r: Rect, art: Art, label: &str, key: &str, enabled: bool) -> Response {
+    fn tile(
+        &mut self,
+        ui: &mut Ui,
+        look: &Look,
+        r: Rect,
+        art: Art,
+        label: &str,
+        key: &str,
+        enabled: bool,
+    ) -> Response {
         let resp = control(ui, Id::new(("home", label)), r, enabled);
         reveal(ui, &resp);
         let p = ui.painter().clone();
@@ -305,15 +417,28 @@ impl DyoSnap {
         let tex = match self.home_ui.art.get(&art) {
             Some((w, d, tex)) if (*w, *d) == (px, dark) => tex.clone(),
             _ => {
-                let tex = ui.ctx().load_texture(format!("home-{art:?}"), home_art::draw(art, px, dark), TextureOptions::LINEAR);
+                let tex = ui.ctx().load_texture(
+                    format!("home-{art:?}"),
+                    home_art::draw(art, px, dark),
+                    TextureOptions::LINEAR,
+                );
                 self.home_ui.art.insert(art, (px, dark, tex.clone()));
                 tex
             }
         };
         let size = tex.size_vec2() / ppp;
         let pic = Rect::from_min_size(pos2(snap(r.min.x + 8.0), snap(r.min.y + 8.0)), size);
-        let tint = if enabled { Color32::WHITE } else { Color32::from_white_alpha(110) };
-        p.image(tex.id(), pic, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), tint);
+        let tint = if enabled {
+            Color32::WHITE
+        } else {
+            Color32::from_white_alpha(110)
+        };
+        p.image(
+            tex.id(),
+            pic,
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            tint,
+        );
 
         let fg = if enabled { look.fg } else { look.disabled };
         let dim = if enabled { look.dim } else { look.disabled };
@@ -321,7 +446,12 @@ impl DyoSnap {
         if cfg!(target_os = "linux") {
             // Name and key on two lines, both from the left.
             let room = r.width() - 28.0;
-            put(&p, r.min.x + 16.0, y, line(&p, label, font(14.0, 600), fg, room));
+            put(
+                &p,
+                r.min.x + 16.0,
+                y,
+                line(&p, label, font(14.0, 600), fg, room),
+            );
             if !key.is_empty() {
                 // A long one ("Super+Ctrl+Alt+Shift+BackSpace") gets smaller letters and more
                 // room before it is cut off: its end is the key itself.
@@ -340,8 +470,21 @@ impl DyoSnap {
         let key_w = key.size().x;
         // In a narrow window the two move closer to the edges before the name is cut off.
         let name_w = line(&p, label, font(14.0, 600), fg, f32::INFINITY).size().x;
-        let side = ((r.width() - name_w - key_w - 4.0) / 2.0).clamp(10.0, 16.0).floor();
-        put(&p, r.min.x + side, y, line(&p, label, font(14.0, 600), fg, r.width() - 2.0 * side - 4.0 - key_w));
+        let side = ((r.width() - name_w - key_w - 4.0) / 2.0)
+            .clamp(10.0, 16.0)
+            .floor();
+        put(
+            &p,
+            r.min.x + side,
+            y,
+            line(
+                &p,
+                label,
+                font(14.0, 600),
+                fg,
+                r.width() - 2.0 * side - 4.0 - key_w,
+            ),
+        );
         put(&p, r.max.x - side - key_w, y, key);
         if enabled {
             focus_ring(&p, look, r, 22.0, &resp);
@@ -357,20 +500,38 @@ impl DyoSnap {
         feedback(&p, look, r, 14.0, &resp);
         // The line around a thumbnail and its shadow, as the design has them.
         let (edge, drop) = if look.dark {
-            (Color32::from_white_alpha(41), Color32::from_black_alpha(102))
+            (
+                Color32::from_white_alpha(41),
+                Color32::from_black_alpha(102),
+            )
         } else {
-            (Color32::from_black_alpha(51), Color32::from_rgba_unmultiplied(20, 24, 40, 41))
+            (
+                Color32::from_black_alpha(51),
+                Color32::from_rgba_unmultiplied(20, 24, 40, 41),
+            )
         };
         let pic = Rect::from_min_size(r.min, vec2(r.width(), THUMB_H));
-        let shadow = Shadow { offset: [0, 4], blur: 14, spread: 0, color: drop };
+        let shadow = Shadow {
+            offset: [0, 4],
+            blur: 14,
+            spread: 0,
+            color: drop,
+        };
         p.add(shadow.as_shape(pic, 14.0));
         p.rect_filled(pic, 14.0, look.card);
         let video = is_video(path);
         let thumb = self.home_ui.thumbs.iter().find(|t| t.path == path);
         if let Some(tex) = thumb.and_then(|t| t.tex.as_ref()) {
             // Fills the box; what is over is cut off on both sides.
-            let (have, want) = (tex.size_vec2().x / tex.size_vec2().y, pic.width() / pic.height());
-            let cut = if want < have { vec2(want / have, 1.0) } else { vec2(1.0, have / want) };
+            let (have, want) = (
+                tex.size_vec2().x / tex.size_vec2().y,
+                pic.width() / pic.height(),
+            );
+            let cut = if want < have {
+                vec2(want / have, 1.0)
+            } else {
+                vec2(1.0, have / want)
+            };
             let uv = Rect::from_center_size(pos2(0.5, 0.5), cut);
             p.add(RectShape::filled(pic, 14.0, Color32::WHITE).with_texture(tex.id(), uv));
         } else if !video && thumb.is_some_and(|t| t.loading.is_none()) {
@@ -381,12 +542,25 @@ impl DyoSnap {
         if video {
             let c = pic.center();
             p.circle_filled(c, 18.0, Color32::from_black_alpha(150));
-            let tri = vec![c + vec2(-5.0, -8.0), c + vec2(9.0, 0.0), c + vec2(-5.0, 8.0)];
-            p.add(egui::Shape::convex_polygon(tri, Color32::WHITE, Stroke::NONE));
+            let tri = vec![
+                c + vec2(-5.0, -8.0),
+                c + vec2(9.0, 0.0),
+                c + vec2(-5.0, 8.0),
+            ];
+            p.add(egui::Shape::convex_polygon(
+                tri,
+                Color32::WHITE,
+                Stroke::NONE,
+            ));
         }
         p.rect_stroke(pic, 14.0, Stroke::new(0.5, edge), StrokeKind::Outside);
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        put(&p, r.min.x + 4.0, pic.max.y + 16.0, line(&p, name, font(13.0, 400), look.sub, r.width() - 8.0));
+        put(
+            &p,
+            r.min.x + 4.0,
+            pic.max.y + 16.0,
+            line(&p, name, font(13.0, 400), look.sub, r.width() - 8.0),
+        );
         focus_ring(&p, look, r, 14.0, &resp);
         resp
     }
@@ -406,7 +580,12 @@ impl DyoSnap {
                 let _ = tx.send(load_thumb(&file, ffmpeg.as_deref()));
                 crate::wake(&ctx);
             });
-            self.home_ui.thumbs.push(Thumb { path: path.clone(), stamp: now, loading: Some(rx), tex: None });
+            self.home_ui.thumbs.push(Thumb {
+                path: path.clone(),
+                stamp: now,
+                loading: Some(rx),
+                tex: None,
+            });
         }
     }
 
@@ -416,7 +595,13 @@ impl DyoSnap {
             let Some(rx) = &t.loading else { continue };
             match rx.try_recv() {
                 Ok(img) => {
-                    t.tex = img.map(|i| ctx.load_texture(format!("thumb-{}", t.path.display()), i, TextureOptions::LINEAR));
+                    t.tex = img.map(|i| {
+                        ctx.load_texture(
+                            format!("thumb-{}", t.path.display()),
+                            i,
+                            TextureOptions::LINEAR,
+                        )
+                    });
                     t.loading = None;
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => t.loading = None,
@@ -427,17 +612,26 @@ impl DyoSnap {
 
     /// The "…" button and its menu: everything that has no button of its own on the page.
     fn more_button(&mut self, ui: &mut Ui, look: &Look, r: Rect, action: &mut Option<Action>) {
-        let button = Button::new("").icon(&MORE).tone(Tone::Card).id(Id::new(("home", "more"))).at(ui, look, r);
+        let button = Button::new("")
+            .icon(&MORE)
+            .tone(Tone::Card)
+            .id(Id::new(("home", "more")))
+            .at(ui, look, r);
         // Linux: it scrolls with the page, so the keyboard scrolls back to it.
         if cfg!(target_os = "linux") {
             reveal(ui, &button);
         }
         let button = button.on_hover_text("More");
         // Wider for long shortcuts, which Linux spells out, so a name and its key never meet.
-        let keyed = [("Capture Previous Area", "previous"), ("Open from Clipboard", "clipboard"), ("Open Latest Image", "latest")];
+        let keyed = [
+            ("Capture Previous Area", "previous"),
+            ("Open from Clipboard", "clipboard"),
+            ("Open Latest Image", "latest"),
+        ];
         let widest = keyed.iter().map(|(label, id)| {
             let p = ui.painter();
-            text_width(p, label, font(13.0, 400)) + text_width(p, &self.settings.hotkey_short(id), font(13.0, 400))
+            text_width(p, label, font(13.0, 400))
+                + text_width(p, &self.settings.hotkey_short(id), font(13.0, 400))
         });
         // 12 on each side of a row, 24 between the two.
         let width = (widest.fold(0.0, f32::max) + 48.0).ceil().max(MENU_W);
@@ -462,7 +656,11 @@ impl DyoSnap {
                 }
             }
             separator(ui, look);
-            let key = self.settings.settings_key().map(|k| k.short()).unwrap_or_default();
+            let key = self
+                .settings
+                .settings_key()
+                .map(|k| k.short())
+                .unwrap_or_default();
             if row(ui, look, "Settings…", &key) {
                 *action = Some(Action::Settings);
             }
@@ -488,7 +686,10 @@ impl DyoSnap {
             .into_iter()
             .map(|(label, click, main)| {
                 let tone = if main { Tone::Blue } else { Tone::Soft };
-                let button = Button::new(label).tone(tone).enabled(!hint.busy).id(Id::new(("home", "tray", label)));
+                let button = Button::new(label)
+                    .tone(tone)
+                    .enabled(!hint.busy)
+                    .id(Id::new(("home", "tray", label)));
                 (button, click)
             })
             .collect();
@@ -504,7 +705,11 @@ impl DyoSnap {
             rows.push(text(command, FontId::monospace(12.0), look.fg));
         }
         if let Some(error) = hint.error {
-            let red = if look.dark { Color32::from_rgb(0xff, 0x8a, 0x85) } else { Color32::from_rgb(0xb3, 0x1d, 0x16) };
+            let red = if look.dark {
+                Color32::from_rgb(0xff, 0x8a, 0x85)
+            } else {
+                Color32::from_rgb(0xb3, 0x1d, 0x16)
+            };
             rows.push(text(error, font(13.0, 400), red));
         }
         let rows_h: f32 = rows.iter().map(|g| g.size().y + 4.0).sum();
@@ -543,6 +748,18 @@ impl DyoSnap {
 fn disabled_row(ui: &mut Ui, look: &Look, label: &str, key: &str) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::hover());
     let p = ui.painter();
-    p.text(pos2(r.min.x + 12.0, r.center().y), Align2::LEFT_CENTER, label, font(13.0, 400), look.disabled);
-    p.text(pos2(r.max.x - 12.0, r.center().y), Align2::RIGHT_CENTER, key, font(13.0, 400), look.disabled);
+    p.text(
+        pos2(r.min.x + 12.0, r.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        font(13.0, 400),
+        look.disabled,
+    );
+    p.text(
+        pos2(r.max.x - 12.0, r.center().y),
+        Align2::RIGHT_CENTER,
+        key,
+        font(13.0, 400),
+        look.disabled,
+    );
 }

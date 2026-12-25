@@ -34,7 +34,8 @@ impl DyoSnap {
             }
         }
         for (i, img) in v.new_thumbnails(&ctx) {
-            v.thumbs[i] = Some(ctx.load_texture(format!("thumbnail-{i}"), img, TextureOptions::LINEAR));
+            v.thumbs[i] =
+                Some(ctx.load_texture(format!("thumbnail-{i}"), img, TextureOptions::LINEAR));
         }
         if v.tick() {
             ctx.request_repaint_after(Duration::from_millis(33));
@@ -52,8 +53,18 @@ impl DyoSnap {
         // Tab goes through these from left to right, then to the timeline.
         let bar = bar_look(look);
         // The editor's button stands right of its undo capsule, which the video window has not.
-        self.new_capture_button(ui, &bar, top.translate(vec2(-NEW_CAPTURE_X, 0.0)), &mut out.action);
-        top_light(ui.painter(), Rect::from_min_size(top.min + vec2(BAR_LEFT, 12.0), Vec2::splat(36.0)), 0.5, 56);
+        self.new_capture_button(
+            ui,
+            &bar,
+            top.translate(vec2(-NEW_CAPTURE_X, 0.0)),
+            &mut out.action,
+        );
+        top_light(
+            ui.painter(),
+            Rect::from_min_size(top.min + vec2(BAR_LEFT, 12.0), Vec2::splat(36.0)),
+            0.5,
+            56,
+        );
         self.video_name(ui, look, top);
         self.video_buttons(ui, &bar, top, &mut out.action);
         self.video_picture(ui, look, mid);
@@ -73,7 +84,11 @@ impl DyoSnap {
         let mut job = LayoutJob::simple_singleline(v.name.clone(), font(13.5, 650), look.fg);
         job.wrap = TextWrapping::truncate_at_width(room);
         let galley = p.layout_job(job);
-        let name_w = if v.naming { (galley.size().x + 40.0).max(180.0).min(room) } else { galley.size().x.max(16.0).ceil() };
+        let name_w = if v.naming {
+            (galley.size().x + 40.0).max(180.0).min(room)
+        } else {
+            galley.size().x.max(16.0).ceil()
+        };
         let y = top.center().y;
         let left = (top.center().x - (name_w + 6.0 + chip_w) / 2.0).round();
         let name_rect = Rect::from_min_size(pos2(left, y - 9.0), vec2(name_w, 18.0));
@@ -101,9 +116,15 @@ impl DyoSnap {
                 });
             }
         } else {
-            let resp = widgets::control(ui, id("name"), name_rect, true).on_hover_text("File name").on_hover_cursor(egui::CursorIcon::Text);
+            let resp = widgets::control(ui, id("name"), name_rect, true)
+                .on_hover_text("File name")
+                .on_hover_cursor(egui::CursorIcon::Text);
             widgets::focus_ring(&p, look, name_rect, 5.0, &resp);
-            p.galley(pos2(name_rect.min.x, y - galley.size().y / 2.0), galley, look.fg);
+            p.galley(
+                pos2(name_rect.min.x, y - galley.size().y / 2.0),
+                galley,
+                look.fg,
+            );
             if resp.clicked() {
                 v.naming = true;
                 v.focus_name = true;
@@ -112,7 +133,13 @@ impl DyoSnap {
         }
         let chip = Rect::from_min_size(pos2(name_rect.max.x + 6.0, y - 9.0), vec2(chip_w, 18.0));
         p.rect_filled(chip, 6.0, look.well);
-        widgets::text_at(&p, chip.center(), ext, font(11.0, 600), Color32::from_rgb(0xb3, 0xb6, 0xbd));
+        widgets::text_at(
+            &p,
+            chip.center(),
+            ext,
+            font(11.0, 600),
+            Color32::from_rgb(0xb3, 0xb6, 0xbd),
+        );
     }
 
     /// "Save as …", "Copy" and the menu, at the right end of the top bar.
@@ -120,63 +147,91 @@ impl DyoSnap {
         let saving = self.video_saving.is_some();
         let Some(v) = &self.video else { return };
         // "Save as GIF" says what the video becomes: the format is set in Settings.
-        let label = if saving { "Saving…".to_string() } else { format!("Save as {}", video_save_ext(v, self.settings.video_format).to_uppercase()) };
+        let label = if saving {
+            "Saving…".to_string()
+        } else {
+            format!(
+                "Save as {}",
+                video_save_ext(v, self.settings.video_format).to_uppercase()
+            )
+        };
         let y = top.min.y + 12.0;
         let more = Rect::from_min_size(pos2(top.max.x - 14.0 - 36.0, y), Vec2::splat(36.0));
-        let copy_button = Button::new("Copy").tone(Tone::Blue).padding(19.0).id(id("copy"));
-        let save_button = Button::new(&label).padding(17.0).enabled(!saving).id(id("save"));
+        let copy_button = Button::new("Copy")
+            .tone(Tone::Blue)
+            .padding(19.0)
+            .id(id("copy"));
+        let save_button = Button::new(&label)
+            .padding(17.0)
+            .enabled(!saving)
+            .id(id("save"));
         let copy_size = copy_button.size(ui);
         let copy = Rect::from_min_size(pos2(more.min.x - 10.0 - copy_size.x, y), copy_size);
         let save_size = save_button.size(ui);
         let save = Rect::from_min_size(pos2(copy.min.x - 10.0 - save_size.x, y), save_size);
 
-        let tip = format!("Save to {} ({})", short_path(&self.settings.video_dir), crate::settings::keys_text(false, "S"));
+        let tip = format!(
+            "Save to {} ({})",
+            short_path(&self.settings.video_dir),
+            crate::settings::keys_text(false, "S")
+        );
         let clicked = save_button.at(ui, look, save).on_hover_text(tip).clicked();
         top_light(ui.painter(), save, 0.5, 56);
         if clicked {
             self.save_video(false);
         }
-        let tip = format!("Copy to the clipboard ({}). Nothing is uploaded.", crate::settings::keys_text(false, "C"));
+        let tip = format!(
+            "Copy to the clipboard ({}). Nothing is uploaded.",
+            crate::settings::keys_text(false, "C")
+        );
         if copy_button.at(ui, look, copy).on_hover_text(tip).clicked() {
             self.save_video(true);
         }
-        let button = widgets::round_button(ui, look, id("more"), more, &MORE, true).on_hover_text("More");
+        let button =
+            widgets::round_button(ui, look, id("more"), more, &MORE, true).on_hover_text("More");
         top_light(ui.painter(), more, 0.5, 56);
-        widgets::menu(look, &button, more, egui::RectAlign::BOTTOM_END, 250.0, |ui| {
-            // Save or Copy just above may have closed the video.
-            let Some(v) = &self.video else { return };
-            let saved = v.saved.clone();
-            let file = saved.clone().unwrap_or_else(|| v.path.clone());
-            if let Some(path) = saved {
-                if widgets::row(ui, look, &format!("Show in {}", platform::FILE_MANAGER), "") {
-                    platform::reveal_path(&path);
+        widgets::menu(
+            look,
+            &button,
+            more,
+            egui::RectAlign::BOTTOM_END,
+            250.0,
+            |ui| {
+                // Save or Copy just above may have closed the video.
+                let Some(v) = &self.video else { return };
+                let saved = v.saved.clone();
+                let file = saved.clone().unwrap_or_else(|| v.path.clone());
+                if let Some(path) = saved {
+                    if widgets::row(ui, look, &format!("Show in {}", platform::FILE_MANAGER), "") {
+                        platform::reveal_path(&path);
+                    }
+                    if widgets::row(ui, look, "Copy File Path", "") {
+                        platform::copy_text(&path.display().to_string());
+                        self.toast("Copied the file path", None);
+                    }
                 }
-                if widgets::row(ui, look, "Copy File Path", "") {
-                    platform::copy_text(&path.display().to_string());
-                    self.toast("Copied the file path", None);
+                if widgets::row(ui, look, &format!("Open in {}", platform::VIDEO_PLAYER), "") {
+                    platform::open_path(&file);
                 }
-            }
-            if widgets::row(ui, look, &format!("Open in {}", platform::VIDEO_PLAYER), "") {
-                platform::open_path(&file);
-            }
-            if widgets::row(ui, look, "Close", &crate::settings::keys_text(false, "W")) {
-                self.close_document(ui.ctx());
-            }
-            widgets::separator(ui, look);
-            if widgets::row(ui, look, "Open Picture…", "") {
-                *action = Some(Action::OpenImage);
-            }
-            if widgets::row(ui, look, "Open Saved Snaps Folder", "") {
-                *action = Some(Action::OpenFolder);
-            }
-            if widgets::row(ui, look, "Settings…", &self.settings.settings_hint()) {
-                *action = Some(Action::Settings);
-            }
-            widgets::separator(ui, look);
-            if widgets::row(ui, look, "Quit DyoSnap", "") {
-                *action = Some(Action::Quit);
-            }
-        });
+                if widgets::row(ui, look, "Close", &crate::settings::keys_text(false, "W")) {
+                    self.close_document(ui.ctx());
+                }
+                widgets::separator(ui, look);
+                if widgets::row(ui, look, "Open Picture…", "") {
+                    *action = Some(Action::OpenImage);
+                }
+                if widgets::row(ui, look, "Open Saved Snaps Folder", "") {
+                    *action = Some(Action::OpenFolder);
+                }
+                if widgets::row(ui, look, "Settings…", &self.settings.settings_hint()) {
+                    *action = Some(Action::Settings);
+                }
+                widgets::separator(ui, look);
+                if widgets::row(ui, look, "Quit DyoSnap", "") {
+                    *action = Some(Action::Quit);
+                }
+            },
+        );
     }
 
     /// The picture between the bars: never larger than the area it shows was.
@@ -195,10 +250,18 @@ impl DyoSnap {
             let ppp = ui.ctx().pixels_per_point();
             let r = Rect::from_center_size(mid.center(), natural * k);
             let min = pos2((r.min.x * ppp).round() / ppp, (r.min.y * ppp).round() / ppp);
-            p.image(t.id(), Rect::from_min_size(min, r.size()), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            p.image(
+                t.id(),
+                Rect::from_min_size(min, r.size()),
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
         } else {
             let text = if v.preview_failed() {
-                format!("The preview could not be made. You can still save the video or open it in {}.", platform::VIDEO_PLAYER)
+                format!(
+                    "The preview could not be made. You can still save the video or open it in {}.",
+                    platform::VIDEO_PLAYER
+                )
             } else if v.can_preview() {
                 "Loading preview…".to_string()
             } else {
@@ -211,10 +274,18 @@ impl DyoSnap {
             let mut job = LayoutJob::simple(text, font(15.0, 400), look.dim, mid.width() - 80.0);
             job.halign = Align::Center;
             let galley = p.layout_job(job);
-            p.galley(pos2(mid.center().x, mid.center().y - galley.size().y / 2.0), galley, look.dim);
+            p.galley(
+                pos2(mid.center().x, mid.center().y - galley.size().y / 2.0),
+                galley,
+                look.dim,
+            );
         }
         for y in [mid.min.y, mid.max.y] {
-            ui.painter().hline(mid.x_range(), y, Stroke::new(0.5, Color32::from_black_alpha(128)));
+            ui.painter().hline(
+                mid.x_range(),
+                y,
+                Stroke::new(0.5, Color32::from_black_alpha(128)),
+            );
         }
     }
 
@@ -224,7 +295,10 @@ impl DyoSnap {
         let Some(v) = &mut self.video else { return };
         let can = v.can_preview();
         let pill = Rect::from_min_max(
-            pos2(strip.min.x + PILL_MARGIN, strip.max.y - PILL_MARGIN - PILL_H),
+            pos2(
+                strip.min.x + PILL_MARGIN,
+                strip.max.y - PILL_MARGIN - PILL_H,
+            ),
             strip.max - Vec2::splat(PILL_MARGIN),
         );
         widgets::control(ui, id("pill"), pill, false);
@@ -233,9 +307,17 @@ impl DyoSnap {
         let cy = pill.center().y;
 
         let play = Rect::from_center_size(pos2(pill.min.x + 8.0 + 24.0, cy), Vec2::splat(48.0));
-        let tip = if v.is_playing() { "Pause (Space)" } else { "Play (Space)" };
+        let tip = if v.is_playing() {
+            "Pause (Space)"
+        } else {
+            "Play (Space)"
+        };
         let resp = widgets::control(ui, id("play"), play, can);
-        let fill = if can { Color32::WHITE } else { Color32::from_white_alpha(90) };
+        let fill = if can {
+            Color32::WHITE
+        } else {
+            Color32::from_white_alpha(90)
+        };
         p.circle_filled(play.center(), 24.0, fill);
         if can {
             if resp.is_pointer_button_down_on() {
@@ -260,19 +342,30 @@ impl DyoSnap {
         widgets::paint_icon(&p, play.center(), icon, Color32::from_rgb(0x17, 0x18, 0x1c));
 
         // The time, relative to the chosen part once it is trimmed.
-        let (now, len) = if v.is_trimmed() { ((v.pos - v.trim.0).max(0.0), v.trim.1 - v.trim.0) } else { (v.pos, v.duration) };
+        let (now, len) = if v.is_trimmed() {
+            ((v.pos - v.trim.0).max(0.0), v.trim.1 - v.trim.0)
+        } else {
+            (v.pos, v.duration)
+        };
         let time = |s: f32| record::format_elapsed(Duration::from_secs_f32(s.max(0.0)));
         let now = p.layout_no_wrap(time(now), font(15.0, 600), look.fg);
         let len = p.layout_no_wrap(format!(" / {}", time(len)), font(15.0, 400), look.dim);
         let time_w = (now.size().x + len.size().x).ceil().max(104.0);
         let right = pill.max.x - 20.0;
         let len_x = right - len.size().x;
-        p.galley(pos2(len_x - now.size().x, cy - now.size().y / 2.0), now, look.fg);
+        p.galley(
+            pos2(len_x - now.size().x, cy - now.size().y / 2.0),
+            now,
+            look.fg,
+        );
         p.galley(pos2(len_x, cy - len.size().y / 2.0), len, look.dim);
 
         // Without a preview there is nothing to trim or to seek in: no timeline.
         if can {
-            let track = Rect::from_min_max(pos2(play.max.x + 14.0, cy - 28.0), pos2(right - time_w - 14.0, cy + 28.0));
+            let track = Rect::from_min_max(
+                pos2(play.max.x + 14.0, cy - 28.0),
+                pos2(right - time_w - 14.0, cy + 28.0),
+            );
             track_input(ui, v, track);
             draw_track(&p, v, track);
         }
@@ -296,17 +389,37 @@ fn bar_look(look: &Look) -> Look {
 fn top_light(p: &egui::Painter, r: Rect, width: f32, alpha: u8) {
     let radius = r.height() / 2.0;
     let top = Rect::from_min_size(r.min, vec2(r.width(), radius / 2.0));
-    p.with_clip_rect(top).rect_stroke(r, radius, Stroke::new(width, Color32::from_white_alpha(alpha)), StrokeKind::Inside);
+    p.with_clip_rect(top).rect_stroke(
+        r,
+        radius,
+        Stroke::new(width, Color32::from_white_alpha(alpha)),
+        StrokeKind::Inside,
+    );
 }
 
 /// The dark glass of the timeline's pill, mixed with the stage.
 fn draw_pill(p: &egui::Painter, r: Rect) {
     let radius = r.height() / 2.0;
-    let shadow = egui::epaint::Shadow { offset: [0, 12], blur: 36, spread: 0, color: Color32::from_black_alpha(89) };
+    let shadow = egui::epaint::Shadow {
+        offset: [0, 12],
+        blur: 36,
+        spread: 0,
+        color: Color32::from_black_alpha(89),
+    };
     p.add(shadow.as_shape(r, radius));
     p.rect_filled(r, radius, Color32::from_rgb(47, 49, 57));
-    p.rect_stroke(r, radius, Stroke::new(0.5, Color32::from_black_alpha(128)), StrokeKind::Outside);
-    p.rect_stroke(r, radius, Stroke::new(0.5, Color32::from_white_alpha(46)), StrokeKind::Inside);
+    p.rect_stroke(
+        r,
+        radius,
+        Stroke::new(0.5, Color32::from_black_alpha(128)),
+        StrokeKind::Outside,
+    );
+    p.rect_stroke(
+        r,
+        radius,
+        Stroke::new(0.5, Color32::from_white_alpha(46)),
+        StrokeKind::Inside,
+    );
     top_light(p, r, 1.0, 38);
 }
 
@@ -323,7 +436,9 @@ const HANDLE_W: f32 = 13.0;
 fn handle_edges(v: &VideoView, track: Rect) -> (f32, f32) {
     let (a, b) = (x_of(v, track, v.trim.0), x_of(v, track, v.trim.1));
     let width = (b - a).max(2.0 * HANDLE_W);
-    let left = (a - (width - (b - a)) / 2.0).min(track.max.x - width).max(track.min.x);
+    let left = (a - (width - (b - a)) / 2.0)
+        .min(track.max.x - width)
+        .max(track.min.x);
     (left, left + width)
 }
 
@@ -348,9 +463,15 @@ fn track_input(ui: &mut Ui, v: &mut VideoView, track: Rect) {
         let on_start = (a - 8.0..=a + 15.0).contains(&px);
         let on_end = (b - 15.0..=b + 8.0).contains(&px);
         let grab = if on_start && (!on_end || (px - a).abs() <= (px - b).abs()) {
-            Grab { which: 1, offset: x_of(v, track, v.trim.0) - px }
+            Grab {
+                which: 1,
+                offset: x_of(v, track, v.trim.0) - px,
+            }
         } else if on_end {
-            Grab { which: 2, offset: x_of(v, track, v.trim.1) - px }
+            Grab {
+                which: 2,
+                offset: x_of(v, track, v.trim.1) - px,
+            }
         } else {
             Grab::default()
         };
@@ -359,7 +480,11 @@ fn track_input(ui: &mut Ui, v: &mut VideoView, track: Rect) {
     if (resp.dragged() || resp.clicked())
         && let Some(q) = resp.interact_pointer_pos()
     {
-        let grab = if resp.clicked() { Grab::default() } else { ui.data(|d| d.get_temp::<Grab>(id("grab")).unwrap_or_default()) };
+        let grab = if resp.clicked() {
+            Grab::default()
+        } else {
+            ui.data(|d| d.get_temp::<Grab>(id("grab")).unwrap_or_default())
+        };
         let t = ((q.x + grab.offset - track.min.x) / track.width()).clamp(0.0, 1.0) * dur;
         match grab.which {
             1 => {
@@ -376,7 +501,8 @@ fn track_input(ui: &mut Ui, v: &mut VideoView, track: Rect) {
             }
         }
     }
-    resp.on_hover_cursor(egui::CursorIcon::ResizeHorizontal).on_hover_text("Drag the handles to choose where the video starts and ends");
+    resp.on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+        .on_hover_text("Drag the handles to choose where the video starts and ends");
 }
 
 /// The small pictures, the dimmed parts outside the trim, its frame and the playhead.
@@ -384,9 +510,20 @@ fn draw_track(p: &egui::Painter, v: &VideoView, track: Rect) {
     let film = Rect::from_min_size(track.min + vec2(0.0, 4.0), vec2(track.width(), 48.0));
     let cell_w = film.width() / THUMBNAILS as f32;
     for (i, tex) in v.thumbs.iter().enumerate() {
-        let cell = Rect::from_min_size(film.min + vec2(i as f32 * cell_w, 0.0), vec2(cell_w, film.height()));
-        let (start, end) = (if i == 0 { 10 } else { 0 }, if i + 1 == THUMBNAILS { 10 } else { 0 });
-        let corners = CornerRadius { nw: start, sw: start, ne: end, se: end };
+        let cell = Rect::from_min_size(
+            film.min + vec2(i as f32 * cell_w, 0.0),
+            vec2(cell_w, film.height()),
+        );
+        let (start, end) = (
+            if i == 0 { 10 } else { 0 },
+            if i + 1 == THUMBNAILS { 10 } else { 0 },
+        );
+        let corners = CornerRadius {
+            nw: start,
+            sw: start,
+            ne: end,
+            se: end,
+        };
         match tex {
             Some(t) => {
                 // Fills the cell, cut at the sides or at top and bottom.
@@ -394,14 +531,21 @@ fn draw_track(p: &egui::Painter, v: &VideoView, track: Rect) {
                 let k = (cell.width() / size.x).max(cell.height() / size.y);
                 let part = cell.size() / (size * k);
                 let uv = Rect::from_center_size(pos2(0.5, 0.5), part);
-                p.add(egui::epaint::RectShape::filled(cell, corners, Color32::WHITE).with_texture(t.id(), uv));
+                p.add(
+                    egui::epaint::RectShape::filled(cell, corners, Color32::WHITE)
+                        .with_texture(t.id(), uv),
+                );
             }
             None => {
                 p.rect_filled(cell, corners, Color32::from_rgb(29, 33, 41));
             }
         }
         if i + 1 < THUMBNAILS {
-            p.vline(cell.max.x - 0.25, cell.y_range(), Stroke::new(0.5, Color32::from_black_alpha(128)));
+            p.vline(
+                cell.max.x - 0.25,
+                cell.y_range(),
+                Stroke::new(0.5, Color32::from_black_alpha(128)),
+            );
         }
     }
 
@@ -409,32 +553,81 @@ fn draw_track(p: &egui::Painter, v: &VideoView, track: Rect) {
     let shade = Color32::from_rgba_unmultiplied(18, 19, 24, 184);
     if a > film.min.x {
         let r = Rect::from_min_max(film.min, pos2(a, film.max.y));
-        p.rect_filled(r, CornerRadius { nw: 10, sw: 10, ne: 0, se: 0 }, shade);
+        p.rect_filled(
+            r,
+            CornerRadius {
+                nw: 10,
+                sw: 10,
+                ne: 0,
+                se: 0,
+            },
+            shade,
+        );
     }
     if b < film.max.x {
         let r = Rect::from_min_max(pos2(b, film.min.y), film.max);
-        p.rect_filled(r, CornerRadius { nw: 0, sw: 0, ne: 10, se: 10 }, shade);
+        p.rect_filled(
+            r,
+            CornerRadius {
+                nw: 0,
+                sw: 0,
+                ne: 10,
+                se: 10,
+            },
+            shade,
+        );
     }
 
     // The frame around the chosen part; its thick sides are the handles.
     let (top, bottom) = (track.min.y + 1.0, track.min.y + 55.0);
     let start = Rect::from_min_max(pos2(a, top), pos2(a + HANDLE_W, bottom));
     let end = Rect::from_min_max(pos2(b - HANDLE_W, top), pos2(b, bottom));
-    p.rect_filled(start, CornerRadius { nw: 12, sw: 12, ne: 0, se: 0 }, Color32::WHITE);
-    p.rect_filled(end, CornerRadius { nw: 0, sw: 0, ne: 12, se: 12 }, Color32::WHITE);
+    p.rect_filled(
+        start,
+        CornerRadius {
+            nw: 12,
+            sw: 12,
+            ne: 0,
+            se: 0,
+        },
+        Color32::WHITE,
+    );
+    p.rect_filled(
+        end,
+        CornerRadius {
+            nw: 0,
+            sw: 0,
+            ne: 12,
+            se: 12,
+        },
+        Color32::WHITE,
+    );
     if end.min.x > start.max.x {
         for y in [top, bottom - 3.0] {
-            p.rect_filled(Rect::from_min_max(pos2(start.max.x, y), pos2(end.min.x, y + 3.0)), 0.0, Color32::WHITE);
+            p.rect_filled(
+                Rect::from_min_max(pos2(start.max.x, y), pos2(end.min.x, y + 3.0)),
+                0.0,
+                Color32::WHITE,
+            );
         }
     }
     let grip = Color32::from_rgb(0x6b, 0x70, 0x79);
     for x in [a + 5.0, b - 7.5] {
-        p.rect_filled(Rect::from_min_size(pos2(x, track.center().y - 10.0), vec2(2.5, 20.0)), 2.0, grip);
+        p.rect_filled(
+            Rect::from_min_size(pos2(x, track.center().y - 10.0), vec2(2.5, 20.0)),
+            2.0,
+            grip,
+        );
     }
 
     let x = x_of(v, track, v.pos);
     let head = Rect::from_min_size(pos2(x - 2.0, track.min.y - 1.0), vec2(4.0, 58.0));
-    p.rect_stroke(head, 2.0, Stroke::new(1.0, Color32::from_black_alpha(89)), StrokeKind::Outside);
+    p.rect_stroke(
+        head,
+        2.0,
+        Stroke::new(1.0, Color32::from_black_alpha(89)),
+        StrokeKind::Outside,
+    );
     p.rect_filled(head, 2.0, Color32::from_rgb(0xff, 0x3b, 0x30));
 }
 

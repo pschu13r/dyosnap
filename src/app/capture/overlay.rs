@@ -10,7 +10,10 @@ const OVERLAY_TITLE: &str = "Select area to record";
 /// How the frozen picture is sampled: smooth when it is shrunk, but crisp squares when it is
 /// magnified, as in the loupe.
 fn loupe_options() -> TextureOptions {
-    TextureOptions { magnification: egui::TextureFilter::Nearest, ..TextureOptions::LINEAR }
+    TextureOptions {
+        magnification: egui::TextureFilter::Nearest,
+        ..TextureOptions::LINEAR
+    }
 }
 
 /// macOS: takes the overlay windows off the screen, all at once (see `platform::dismiss_overlays`).
@@ -24,12 +27,40 @@ impl DyoSnap {
     /// compositor opened it); every other screen gets one more full-screen window on its monitor.
     /// Wayland can neither place windows nor reliably put a new one in front, but a window made
     /// full screen on a monitor lands there. No window moves: the gray follows the pointer.
-    pub(in crate::app) fn select_overlay(&mut self, ctx: &egui::Context, mut root: Option<&mut Ui>) -> SelectOut {
-        let Some(sel) = &mut self.select else { return SelectOut::None };
+    pub(in crate::app) fn select_overlay(
+        &mut self,
+        ctx: &egui::Context,
+        mut root: Option<&mut Ui>,
+    ) -> SelectOut {
+        let Some(sel) = &mut self.select else {
+            return SelectOut::None;
+        };
         let settings = &mut self.settings;
         let devices = &self.devices;
         let has_ff = self.ffmpeg.is_some();
-        let Select { screens, rect, before_full, drag, settings_open, focus, #[cfg(target_os = "linux")] countdown, shot, shown, instant, placed, windows, started, logged, painted, monitor_idx, extra_opened, hover_screen, touched, .. } = sel;
+        let Select {
+            screens,
+            rect,
+            before_full,
+            drag,
+            settings_open,
+            focus,
+            #[cfg(target_os = "linux")]
+            countdown,
+            shot,
+            shown,
+            instant,
+            placed,
+            windows,
+            started,
+            logged,
+            painted,
+            monitor_idx,
+            extra_opened,
+            hover_screen,
+            touched,
+            ..
+        } = sel;
         let (instant, placed) = (*instant, *placed);
         let windows: &[Rect] = windows;
         let shown = *shown;
@@ -42,11 +73,18 @@ impl DyoSnap {
         let started = *started;
         // The screen that holds `c`, or the nearest one.
         let screen_at = |c: Pos2| {
-            bounds_list.iter().position(|b| b.contains(c)).unwrap_or_else(|| {
-                (0..bounds_list.len())
-                    .min_by(|a, b| bounds_list[*a].distance_sq_to_pos(c).total_cmp(&bounds_list[*b].distance_sq_to_pos(c)))
-                    .unwrap_or(0)
-            })
+            bounds_list
+                .iter()
+                .position(|b| b.contains(c))
+                .unwrap_or_else(|| {
+                    (0..bounds_list.len())
+                        .min_by(|a, b| {
+                            bounds_list[*a]
+                                .distance_sq_to_pos(c)
+                                .total_cmp(&bounds_list[*b].distance_sq_to_pos(c))
+                        })
+                        .unwrap_or(0)
+                })
         };
         // The screen that holds the middle of the area gets the Record button.
         let main_i = rect.map(|r| screen_at(r.center())).unwrap_or(0);
@@ -61,7 +99,11 @@ impl DyoSnap {
         let real_mouse = platform::mouse_position();
         let mouse_i = real_mouse
             .and_then(|m| bounds_list.iter().position(|b| b.contains(m)))
-            .unwrap_or_else(|| hover_screen.unwrap_or(shown).min(bounds_list.len().saturating_sub(1)));
+            .unwrap_or_else(|| {
+                hover_screen
+                    .unwrap_or(shown)
+                    .min(bounds_list.len().saturating_sub(1))
+            });
         // macOS: while dragging, follow the mouse itself, not the events of the window where
         // the drag began. That window can stop getting them once the mouse is on another
         // screen, and the window on that screen has to be drawn again as well.
@@ -81,8 +123,15 @@ impl DyoSnap {
             // One window per physical screen, not per place in the list: after a switch between
             // screenshot and recording a screen keeps its window, and a window never jumps
             // to another screen.
-            let vp_id = ViewportId::from_hash_of(("dyosnap_select", scr.bounds.min.x as i32, scr.bounds.min.y as i32));
-            let title = format!("{OVERLAY_TITLE} {},{}", scr.bounds.min.x as i32, scr.bounds.min.y as i32);
+            let vp_id = ViewportId::from_hash_of((
+                "dyosnap_select",
+                scr.bounds.min.x as i32,
+                scr.bounds.min.y as i32,
+            ));
+            let title = format!(
+                "{OVERLAY_TITLE} {},{}",
+                scr.bounds.min.x as i32, scr.bounds.min.y as i32
+            );
             let builder = ViewportBuilder::default()
                 .with_app_id(crate::platform::APP_ID)
                 .with_title(title.clone())
@@ -93,7 +142,9 @@ impl DyoSnap {
                 .with_has_shadow(false);
             // macOS: placed on the screen. Linux: full screen; Wayland takes no position.
             let builder = match root.is_some() {
-                false => builder.with_position(scr.bounds.min).with_inner_size(scr.bounds.size()),
+                false => builder
+                    .with_position(scr.bounds.min)
+                    .with_inner_size(scr.bounds.size()),
                 true => builder.with_fullscreen(true),
             };
             let body = |ui: &mut Ui, _class: egui::ViewportClass| {
@@ -101,8 +152,14 @@ impl DyoSnap {
                 // Linux: the screen of the window that gets pointer events has the pointer. Only real
                 // events count: on GNOME the other window keeps its old position as `hover_pos`.
                 #[cfg(target_os = "linux")]
-                if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. })))
-                    && *hover_screen != Some(si)
+                if ctx.input(|i| {
+                    i.events.iter().any(|e| {
+                        matches!(
+                            e,
+                            egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. }
+                        )
+                    })
+                }) && *hover_screen != Some(si)
                 {
                     log::info!(target: "dyosnap", "select: pointer on screen {si} (was {hover_screen:?})");
                     let first = hover_screen.is_none();
@@ -110,8 +167,16 @@ impl DyoSnap {
                     // As on macOS, the area starts on the screen with the pointer. The main window
                     // may have opened on another one (KDE), so the first pointer event decides.
                     // After that the frame stays where it is.
-                    if first && !shot_mode && !*touched && before_full.is_none() && countdown.is_none() {
-                        *rect = Some(Rect::from_center_size(scr.bounds.center(), scr.bounds.size() * 0.75));
+                    if first
+                        && !shot_mode
+                        && !*touched
+                        && before_full.is_none()
+                        && countdown.is_none()
+                    {
+                        *rect = Some(Rect::from_center_size(
+                            scr.bounds.center(),
+                            scr.bounds.size() * 0.75,
+                        ));
                     }
                     // The gray moves; the other windows are drawn with this one.
                     ctx.request_repaint_of(ViewportId::ROOT);
@@ -143,7 +208,11 @@ impl DyoSnap {
                     return SelectOut::None;
                 }
                 if let (None, Some(img)) = (&scr.tex, &scr.img) {
-                    scr.tex = Some(ctx.load_texture(format!("select_snapshot_{si}"), img.clone(), loupe_options()));
+                    scr.tex = Some(ctx.load_texture(
+                        format!("select_snapshot_{si}"),
+                        img.clone(),
+                        loupe_options(),
+                    ));
                 }
                 let offset = ctx
                     .input(|i| i.viewport().inner_rect.map(|r| r.min.to_vec2()))
@@ -152,7 +221,12 @@ impl DyoSnap {
                 let painter = ui.painter_at(full);
                 let screen_rect = scr.bounds.translate(-offset);
                 if let Some(t) = &scr.tex {
-                    painter.image(t.id(), screen_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    painter.image(
+                        t.id(),
+                        screen_rect,
+                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
                     if !*painted {
                         *painted = true;
                         log::info!(target: "dyosnap", "select: frozen picture painted after {} ms", started.elapsed().as_millis());
@@ -175,7 +249,15 @@ impl DyoSnap {
                 }
                 #[cfg(target_os = "linux")]
                 if let (Some(t0), Some(r)) = (*countdown, *rect) {
-                    return look::countdown(ui, &painter, full, r.translate(-offset), t0, r, si == main_i);
+                    return look::countdown(
+                        ui,
+                        &painter,
+                        full,
+                        r.translate(-offset),
+                        t0,
+                        r,
+                        si == main_i,
+                    );
                 }
                 // The keyboard goes to the panel's buttons only, not to the picture.
                 let resp = ui.interact(full, Id::new(("sel_bg", si)), Sense::CLICK | Sense::DRAG);
@@ -208,29 +290,53 @@ impl DyoSnap {
                 {
                     // Linux: the window's pointer stops on the last pixel, short of the right
                     // and bottom edge of the screen.
-                    let to_edges = |r: Rect, screen: Rect| if cfg!(target_os = "linux") { snap_to_edges(r, screen) } else { r };
+                    let to_edges = |r: Rect, screen: Rect| {
+                        if cfg!(target_os = "linux") {
+                            snap_to_edges(r, screen)
+                        } else {
+                            r
+                        }
+                    };
                     *rect = Some(match d {
                         // A screenshot area is whole pixels of the screen where it began.
                         SelDrag::New(s) if shot_mode => {
                             let grid = grid_at(s);
-                            let reach = |p: Pos2| if cfg!(target_os = "linux") { grid.reach_edges(p) } else { p };
+                            let reach = |p: Pos2| {
+                                if cfg!(target_os = "linux") {
+                                    grid.reach_edges(p)
+                                } else {
+                                    p
+                                }
+                            };
                             grid.drag_rect(reach(s), reach(p))
                         }
-                        SelDrag::New(s) => to_edges(Rect::from_two_pos(s, p).intersect(limit(s)), limit(s)),
+                        SelDrag::New(s) => {
+                            to_edges(Rect::from_two_pos(s, p).intersect(limit(s)), limit(s))
+                        }
                         SelDrag::Move(s, r) => {
                             let area = limit(r.center());
                             let mut nr = r.translate(p - s);
-                            let dx = (area.min.x - nr.min.x).max(0.0) + (area.max.x - nr.max.x).min(0.0);
-                            let dy = (area.min.y - nr.min.y).max(0.0) + (area.max.y - nr.max.y).min(0.0);
+                            let dx =
+                                (area.min.x - nr.min.x).max(0.0) + (area.max.x - nr.max.x).min(0.0);
+                            let dy =
+                                (area.min.y - nr.min.y).max(0.0) + (area.max.y - nr.max.y).min(0.0);
                             nr = nr.translate(vec2(dx, dy));
                             nr
                         }
                         SelDrag::Resize(e, r) => {
                             let mut nr = r;
-                            if e & 1 != 0 { nr.min.x = p.x.min(nr.max.x - 20.0); }
-                            if e & 2 != 0 { nr.max.x = p.x.max(nr.min.x + 20.0); }
-                            if e & 4 != 0 { nr.min.y = p.y.min(nr.max.y - 20.0); }
-                            if e & 8 != 0 { nr.max.y = p.y.max(nr.min.y + 20.0); }
+                            if e & 1 != 0 {
+                                nr.min.x = p.x.min(nr.max.x - 20.0);
+                            }
+                            if e & 2 != 0 {
+                                nr.max.x = p.x.max(nr.min.x + 20.0);
+                            }
+                            if e & 4 != 0 {
+                                nr.min.y = p.y.min(nr.max.y - 20.0);
+                            }
+                            if e & 8 != 0 {
+                                nr.max.y = p.y.max(nr.min.y + 20.0);
+                            }
                             to_edges(nr.intersect(limit(r.center())), limit(r.center()))
                         }
                     });
@@ -256,7 +362,9 @@ impl DyoSnap {
                     log::info!(target: "dyosnap", "select: drag stopped on screen {si}, area {rect:?}");
                     // Too small: 3 pixels for a screenshot, 16 points for a recording.
                     let too_small = |r: Rect| match shot_mode {
-                        true => grid_at(r.center()).rect_pixels(r).is_none_or(|p| p[2] - p[0] < 3 || p[3] - p[1] < 3),
+                        true => grid_at(r.center())
+                            .rect_pixels(r)
+                            .is_none_or(|p| p[2] - p[0] < 3 || p[3] - p[1] < 3),
                         false => r.width() < 16.0 || r.height() < 16.0,
                     };
                     if rect.is_some_and(too_small) {
@@ -282,35 +390,41 @@ impl DyoSnap {
                     ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
                 }
 
-                let Some(img) = &scr.img else { return SelectOut::None };
+                let Some(img) = &scr.img else {
+                    return SelectOut::None;
+                };
                 let local_mouse = ctx.input(|i| i.pointer.latest_pos()).map(|p| p + offset);
-                look::overlay(ui, &painter, look::Overlay {
-                    si,
-                    rect: &mut *rect,
-                    before_full: &mut *before_full,
-                    options_open: &mut *settings_open,
-                    settings: &mut *settings,
-                    devices,
-                    has_ff,
-                    save: true,
-                    drag: *drag,
-                    shot: shot_mode,
-                    windows: shot_mode && !windows.is_empty(),
-                    window: hovered_window,
-                    bounds: scr.bounds,
-                    offset,
-                    scale: scr.scale,
-                    grid: grids[si],
-                    img,
-                    tex: scr.tex.as_ref(),
-                    has_area: si == main_i,
-                    has_mouse: si == mouse_i,
-                    mouse_screen: bounds_list[mouse_i],
-                    local_mouse,
-                    drag_mouse: global,
-                    real_mouse,
-                    shot_taken,
-                })
+                look::overlay(
+                    ui,
+                    &painter,
+                    look::Overlay {
+                        si,
+                        rect: &mut *rect,
+                        before_full: &mut *before_full,
+                        options_open: &mut *settings_open,
+                        settings: &mut *settings,
+                        devices,
+                        has_ff,
+                        save: true,
+                        drag: *drag,
+                        shot: shot_mode,
+                        windows: shot_mode && !windows.is_empty(),
+                        window: hovered_window,
+                        bounds: scr.bounds,
+                        offset,
+                        scale: scr.scale,
+                        grid: grids[si],
+                        img,
+                        tex: scr.tex.as_ref(),
+                        has_area: si == main_i,
+                        has_mouse: si == mouse_i,
+                        mouse_screen: bounds_list[mouse_i],
+                        local_mouse,
+                        drag_mouse: global,
+                        real_mouse,
+                        shot_taken,
+                    },
+                )
             };
             let res = match root.as_deref_mut() {
                 Some(ui) if si == shown => {
@@ -319,9 +433,15 @@ impl DyoSnap {
                 }
                 // Linux: one more full-screen window on the monitor of this screen, once the
                 // main window is placed. Not for an instant shot: it needs no choosing.
-                Some(_) => match (placed && instant.is_none(), monitor_idx.get(si).copied().flatten()) {
+                Some(_) => match (
+                    placed && instant.is_none(),
+                    monitor_idx.get(si).copied().flatten(),
+                ) {
                     (true, Some(idx)) => {
-                        if extra_opened.get_mut(si).is_some_and(|o| !std::mem::replace(o, true)) {
+                        if extra_opened
+                            .get_mut(si)
+                            .is_some_and(|o| !std::mem::replace(o, true))
+                        {
                             log::info!(target: "dyosnap", "select: extra window on screen {si} (monitor {idx})");
                         }
                         crate::show_immediate(ctx, vp_id, builder.with_monitor(idx), body)

@@ -11,7 +11,8 @@ use std::time::Duration;
 
 /// Whether this desktop can list its windows (KDE Plasma).
 pub fn can_list_windows() -> bool {
-    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|p| p.eq_ignore_ascii_case("KDE")))
+    std::env::var("XDG_CURRENT_DESKTOP")
+        .is_ok_and(|d| d.split(':').any(|p| p.eq_ignore_ascii_case("KDE")))
 }
 
 /// The visible windows of the current desktop, top-most first, in points on the desktop
@@ -50,10 +51,15 @@ struct Win {
 }
 
 async fn list() -> Result<Vec<Rect>, String> {
-    let conn = zbus::Connection::session().await.map_err(|e| e.to_string())?;
+    let conn = zbus::Connection::session()
+        .await
+        .map_err(|e| e.to_string())?;
     let me = conn.unique_name().ok_or("no D-Bus name")?.to_string();
     let (tx, rx) = mpsc::sync_channel(1);
-    conn.object_server().at(PATH, Receiver(tx)).await.map_err(|e| e.to_string())?;
+    conn.object_server()
+        .at(PATH, Receiver(tx))
+        .await
+        .map_err(|e| e.to_string())?;
 
     // Bottom to top, as KWin stacks them. Only normal windows and dialogs that are shown
     // on the current virtual desktop.
@@ -88,12 +94,24 @@ async fn run_script(conn: &zbus::Connection, what: &str, script: &str) -> Result
     let file = crate::platform::temp_file(what, "js");
     std::fs::write(&file, script).map_err(|e| e.to_string())?;
     let name = format!("dyosnap-{what}-{}", std::process::id());
-    let scripting = zbus::Proxy::new(conn, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting").await.map_err(|e| e.to_string())?;
+    let scripting = zbus::Proxy::new(conn, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting")
+        .await
+        .map_err(|e| e.to_string())?;
     // A script of the same name left from before would block loading.
     let _: Result<bool, _> = scripting.call("unloadScript", &(name.as_str(),)).await;
-    let id: i32 = scripting.call("loadScript", &(file.display().to_string(), name.as_str())).await.map_err(|e| e.to_string())?;
+    let id: i32 = scripting
+        .call("loadScript", &(file.display().to_string(), name.as_str()))
+        .await
+        .map_err(|e| e.to_string())?;
     let script_path = format!("/Scripting/Script{id}");
-    let script_obj = zbus::Proxy::new(conn, "org.kde.KWin", script_path.as_str(), "org.kde.kwin.Script").await.map_err(|e| e.to_string())?;
+    let script_obj = zbus::Proxy::new(
+        conn,
+        "org.kde.KWin",
+        script_path.as_str(),
+        "org.kde.kwin.Script",
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     let run: Result<(), _> = script_obj.call("run", &()).await;
     let _: Result<bool, _> = scripting.call("unloadScript", &(name.as_str(),)).await;
     let _ = std::fs::remove_file(&file);
@@ -120,7 +138,9 @@ if (main) {{
     );
     std::thread::spawn(move || {
         let res = pollster::block_on(async {
-            let conn = zbus::Connection::session().await.map_err(|e| e.to_string())?;
+            let conn = zbus::Connection::session()
+                .await
+                .map_err(|e| e.to_string())?;
             run_script(&conn, "activate", &script).await
         });
         match res {

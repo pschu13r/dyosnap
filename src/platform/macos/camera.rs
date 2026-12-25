@@ -39,9 +39,19 @@ fn arc(pb: &mut PathBuilder, to: (f32, f32), r: f32) {
     let (dx, dy) = (to.x - from.x, to.y - from.y);
     let chord = dx.hypot(dy);
     let h = (r * r - chord * chord / 4.0).max(0.0).sqrt();
-    let c = Point::from_xy((from.x + to.x) / 2.0 - h * dy / chord, (from.y + to.y) / 2.0 + h * dx / chord);
+    let c = Point::from_xy(
+        (from.x + to.x) / 2.0 - h * dy / chord,
+        (from.y + to.y) / 2.0 + h * dx / chord,
+    );
     let a0 = (from.y - c.y).atan2(from.x - c.x);
     let a1 = (to.y - c.y).atan2(to.x - c.x);
     let k = 4.0 / 3.0 * ((a1 - a0).rem_euclid(std::f32::consts::TAU) / 4.0).tan() * r;
-    pb.cubic_to(from.x - k * a0.sin(), from.y + k * a0.cos(), to.x + k * a1.sin(), to.y - k * a1.cos(), to.x, to.y);
+    pb.cubic_to(
+        from.x - k * a0.sin(),
+        from.y + k * a0.cos(),
+        to.x + k * a1.sin(),
+        to.y - k * a1.cos(),
+        to.x,
+        to.y,
+    );
 }

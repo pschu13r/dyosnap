@@ -41,7 +41,9 @@ fn main() -> eframe::Result<()> {
         .iter()
         .enumerate()
         .skip(1)
-        .filter(|(i, a)| !a.starts_with("--") && args.get(i - 1).is_none_or(|p| p != "--screenshot"))
+        .filter(|(i, a)| {
+            !a.starts_with("--") && args.get(i - 1).is_none_or(|p| p != "--screenshot")
+        })
         .map(|(_, a)| PathBuf::from(a))
         .find(|p| p.is_file())
         // Absolute, so ffmpeg never reads a name like "x:y.mov" as a protocol.
@@ -50,7 +52,9 @@ fn main() -> eframe::Result<()> {
     // Linux: a second start hands over to the running DyoSnap and exits. Check runs
     // (`--screenshot`, `--no-focus`) are not counted. macOS keeps one instance itself.
     #[cfg(target_os = "linux")]
-    if !quiet && platform::single_instance(open.as_deref(), args.iter().any(|a| a == "--background")) {
+    if !quiet
+        && platform::single_instance(open.as_deref(), args.iter().any(|a| a == "--background"))
+    {
         return Ok(());
     }
 
@@ -95,7 +99,15 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "DyoSnap",
         make_options(),
-        Box::new(move |cc| Ok(Box::new(app::DyoSnap::new(&cc.egui_ctx, screenshot, open, quiet, background)))),
+        Box::new(move |cc| {
+            Ok(Box::new(app::DyoSnap::new(
+                &cc.egui_ctx,
+                screenshot,
+                open,
+                quiet,
+                background,
+            )))
+        }),
     )
 }
 
@@ -117,25 +129,35 @@ fn run_linux(
     // and up to two passes per frame.
     let ctx = egui::Context::default();
     ctx.set_embed_viewports(false);
-    ctx.options_mut(|o| o.max_passes = std::num::NonZeroUsize::new(2).unwrap_or(std::num::NonZeroUsize::MIN));
-    let state: Rc<RefCell<app::DyoSnap>> =
-        Rc::new(RefCell::new(app::DyoSnap::new(&ctx, screenshot, open, quiet, background)));
+    ctx.options_mut(|o| {
+        o.max_passes = std::num::NonZeroUsize::new(2).unwrap_or(std::num::NonZeroUsize::MIN)
+    });
+    let state: Rc<RefCell<app::DyoSnap>> = Rc::new(RefCell::new(app::DyoSnap::new(
+        &ctx, screenshot, open, quiet, background,
+    )));
     let mut first = true;
     loop {
         if !(first && background && !state.borrow().no_tray()) {
             let mut options = make_options();
             options.run_and_return = true;
-            options.viewport = options.viewport.with_visible(true).with_inner_size(state.borrow().open_size());
+            options.viewport = options
+                .viewport
+                .with_visible(true)
+                .with_inner_size(state.borrow().open_size());
             if state.borrow().has_document() {
                 // The editor and video windows can be smaller than the start page.
                 options.viewport.min_inner_size = Some(editor::MIN_WINDOW);
             }
             // Also the minimum: a small screen may not have room for it.
             let usable = state.borrow().usable_screen();
-            options.viewport.min_inner_size = options.viewport.min_inner_size.map(|m| m.min(usable));
+            options.viewport.min_inner_size =
+                options.viewport.min_inner_size.map(|m| m.min(usable));
             if state.borrow().selecting() {
                 // The record area is chosen in this window, over the whole screen.
-                options.viewport = options.viewport.with_fullscreen(true).with_decorations(false);
+                options.viewport = options
+                    .viewport
+                    .with_fullscreen(true)
+                    .with_decorations(false);
             }
             if let Some((size, title)) = state.borrow_mut().window_opening() {
                 // Only Preferences is wanted: a window like Preferences' own.
@@ -202,7 +224,11 @@ fn install_crash_log() {
                 std::backtrace::Backtrace::force_capture()
             );
             use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("crash.log")) {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(dir.join("crash.log"))
+            {
                 let _ = f.write_all(text.as_bytes());
             }
         }
@@ -217,13 +243,16 @@ struct WarningLog(std::sync::Mutex<Option<std::fs::File>>);
 
 impl log::Log for WarningLog {
     fn enabled(&self, m: &log::Metadata) -> bool {
-        m.level() <= log::Level::Warn || (m.level() <= log::Level::Info && m.target().starts_with("dyosnap"))
+        m.level() <= log::Level::Warn
+            || (m.level() <= log::Level::Info && m.target().starts_with("dyosnap"))
     }
     fn log(&self, r: &log::Record) {
         if !self.enabled(r.metadata()) {
             return;
         }
-        if let Ok(mut f) = self.0.lock() && let Some(f) = f.as_mut() {
+        if let Ok(mut f) = self.0.lock()
+            && let Some(f) = f.as_mut()
+        {
             use std::io::Write;
             let _ = writeln!(
                 f,
@@ -239,13 +268,22 @@ impl log::Log for WarningLog {
 }
 
 fn install_warning_log() {
-    let Some(dir) = platform::log_dir() else { return };
+    let Some(dir) = platform::log_dir() else {
+        return;
+    };
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join("dyosnap.log");
-    if std::fs::metadata(&path).map(|m| m.len() > 1_000_000).unwrap_or(false) {
+    if std::fs::metadata(&path)
+        .map(|m| m.len() > 1_000_000)
+        .unwrap_or(false)
+    {
         let _ = std::fs::remove_file(&path);
     }
-    let file = std::fs::OpenOptions::new().create(true).append(true).open(&path).ok();
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .ok();
     if log::set_boxed_logger(Box::new(WarningLog(std::sync::Mutex::new(file)))).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
     }
@@ -253,12 +291,15 @@ fn install_warning_log() {
 
 /// macOS: the main window, so other threads can wake it (see `wake`).
 #[cfg(target_os = "macos")]
-static ROOT_WINDOW: std::sync::Mutex<Option<std::sync::Arc<winit::window::Window>>> = std::sync::Mutex::new(None);
+static ROOT_WINDOW: std::sync::Mutex<Option<std::sync::Arc<winit::window::Window>>> =
+    std::sync::Mutex::new(None);
 
 /// macOS: remembers the main window for `wake`. Cheap; called every frame.
 #[cfg(target_os = "macos")]
 pub fn remember_root_window(w: &std::sync::Arc<winit::window::Window>) {
-    if let Ok(mut r) = ROOT_WINDOW.lock() && !r.as_ref().is_some_and(|o| std::sync::Arc::ptr_eq(o, w)) {
+    if let Ok(mut r) = ROOT_WINDOW.lock()
+        && !r.as_ref().is_some_and(|o| std::sync::Arc::ptr_eq(o, w))
+    {
         *r = Some(w.clone());
     }
 }

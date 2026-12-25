@@ -10,7 +10,10 @@ use objc2::rc::Retained;
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::{CGDataProvider, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo};
 use objc2_foundation::{NSArray, NSError};
-use objc2_screen_capture_kit::{SCContentFilter, SCDisplay, SCRunningApplication, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow};
+use objc2_screen_capture_kit::{
+    SCContentFilter, SCDisplay, SCRunningApplication, SCScreenshotManager, SCShareableContent,
+    SCStreamConfiguration, SCWindow,
+};
 use std::ptr::NonNull;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Mutex, MutexGuard};
@@ -44,7 +47,10 @@ fn cache() -> MutexGuard<'static, Option<SendPtr<Content>>> {
 
 fn error_text(e: *mut NSError) -> String {
     // SAFETY: ScreenCaptureKit passes a valid NSError or null.
-    unsafe { e.as_ref() }.map_or_else(|| "no reason given".to_string(), |e| e.localizedDescription().to_string())
+    unsafe { e.as_ref() }.map_or_else(
+        || "no reason given".to_string(),
+        |e| e.localizedDescription().to_string(),
+    )
 }
 
 /// Asks ScreenCaptureKit for the screens and applications. Blocks, at most `TIMEOUT`.
@@ -59,8 +65,13 @@ fn fetch_content() -> Result<Content, String> {
         let _ = tx.send(r);
     });
     // SAFETY: the block has the signature the method expects.
-    unsafe { SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(true, false, &block) };
-    let content = rx.recv_timeout(TIMEOUT).map_err(|_| "ScreenCaptureKit did not answer".to_string())??.0;
+    unsafe {
+        SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(true, false, &block)
+    };
+    let content = rx
+        .recv_timeout(TIMEOUT)
+        .map_err(|_| "ScreenCaptureKit did not answer".to_string())??
+        .0;
     // SAFETY: plain getters of the object just received.
     unsafe {
         let apps = content.applications();
@@ -68,24 +79,37 @@ fn fetch_content() -> Result<Content, String> {
         let own = (0..apps.count())
             .map(|i| apps.objectAtIndex(i))
             .find(|a| a.processID() == pid);
-        Ok(Content { displays: content.displays(), own })
+        Ok(Content {
+            displays: content.displays(),
+            own,
+        })
     }
 }
 
 /// The ScreenCaptureKit screen for the CoreGraphics id `id`, and DyoSnap's own application.
 /// From the cache if it still describes that screen, else asked for again.
-fn find_display(id: u32, need_own: bool) -> Result<(Retained<SCDisplay>, Option<Retained<SCRunningApplication>>), String> {
+fn find_display(
+    id: u32,
+    need_own: bool,
+) -> Result<(Retained<SCDisplay>, Option<Retained<SCRunningApplication>>), String> {
     let (w, h) = super::display_point_size(id);
     let look = |c: &Content| {
         // SAFETY: plain getters.
         unsafe {
             (0..c.displays.count())
                 .map(|i| c.displays.objectAtIndex(i))
-                .find(|d| d.displayID() == id && (d.width() as f64 - w).abs() < 1.0 && (d.height() as f64 - h).abs() < 1.0)
+                .find(|d| {
+                    d.displayID() == id
+                        && (d.width() as f64 - w).abs() < 1.0
+                        && (d.height() as f64 - h).abs() < 1.0
+                })
         }
     };
     // A cache that does not know DyoSnap is no good: it may have windows now.
-    if let Some(c) = cache().as_ref() && (c.0.own.is_some() || !need_own) && let Some(d) = look(&c.0) {
+    if let Some(c) = cache().as_ref()
+        && (c.0.own.is_some() || !need_own)
+        && let Some(d) = look(&c.0)
+    {
         return Ok((d, c.0.own.clone()));
     }
     let t0 = Instant::now();
@@ -121,7 +145,12 @@ fn start(id: u32, need_own: bool) -> Result<Pending, String> {
     unsafe {
         let own = NSArray::from_retained_slice(&own.into_iter().collect::<Vec<_>>());
         let none = NSArray::<SCWindow>::new();
-        let filter = SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(SCContentFilter::alloc(), &display, &own, &none);
+        let filter = SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(
+            SCContentFilter::alloc(),
+            &display,
+            &own,
+            &none,
+        );
         let config = SCStreamConfiguration::new();
         config.setWidth(w);
         config.setHeight(h);
@@ -131,7 +160,11 @@ fn start(id: u32, need_own: bool) -> Result<Pending, String> {
         // sRGB, as the BMP of `screencapture` is: without it the pictures are in the screen's
         // own colour space and look different where they were cut out.
         config.setColorSpaceName(objc2_core_graphics::kCGColorSpaceSRGB);
-        SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(&filter, &config, Some(&block));
+        SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(
+            &filter,
+            &config,
+            Some(&block),
+        );
     }
     Ok(rx)
 }
@@ -147,9 +180,17 @@ fn to_image(img: &CGImage) -> Result<ColorImage, String> {
     let bgra = CGImage::bits_per_pixel(Some(img)) == 32
         && CGImage::bits_per_component(Some(img)) == 8
         && order == CGImageByteOrderInfo::Order32Little
-        && matches!(alpha, CGImageAlphaInfo::PremultipliedFirst | CGImageAlphaInfo::NoneSkipFirst | CGImageAlphaInfo::First);
+        && matches!(
+            alpha,
+            CGImageAlphaInfo::PremultipliedFirst
+                | CGImageAlphaInfo::NoneSkipFirst
+                | CGImageAlphaInfo::First
+        );
     if !bgra || w == 0 || h == 0 || stride < w * 4 {
-        return Err(format!("unexpected picture format: {w}x{h}, stride {stride}, bitmap info {:#x}", info.0));
+        return Err(format!(
+            "unexpected picture format: {w}x{h}, stride {stride}, bitmap info {:#x}",
+            info.0
+        ));
     }
     let provider = CGImage::data_provider(Some(img)).ok_or("the picture has no data")?;
     let data = CGDataProvider::data(Some(&provider)).ok_or("the picture has no data")?;
@@ -160,7 +201,13 @@ fn to_image(img: &CGImage) -> Result<ColorImage, String> {
     }
     let mut pixels = Vec::with_capacity(w * h);
     for row in bytes.chunks(stride).take(h) {
-        pixels.extend(row[..w * 4].as_chunks::<4>().0.iter().map(|p| egui::Color32::from_rgb(p[2], p[1], p[0])));
+        pixels.extend(
+            row[..w * 4]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| egui::Color32::from_rgb(p[2], p[1], p[0])),
+        );
     }
     Ok(ColorImage::new([w, h], pixels))
 }
@@ -175,15 +222,27 @@ pub fn capture_images_each(indices: &[usize], each: impl FnMut(usize, Result<Col
 
 /// `capture_images_each`; `need_own`: fail if DyoSnap is not among the applications, as its
 /// windows could not be left out then (a test has no windows).
-fn capture_each(indices: &[usize], need_own: bool, mut each: impl FnMut(usize, Result<ColorImage, String>)) {
+fn capture_each(
+    indices: &[usize],
+    need_own: bool,
+    mut each: impl FnMut(usize, Result<ColorImage, String>),
+) {
     let ids = super::display_ids();
     let jobs: Vec<Result<Pending, String>> = indices
         .iter()
-        .map(|&i| ids.get(i).copied().ok_or_else(|| format!("no screen {i}")).and_then(|id| start(id, need_own)))
+        .map(|&i| {
+            ids.get(i)
+                .copied()
+                .ok_or_else(|| format!("no screen {i}"))
+                .and_then(|id| start(id, need_own))
+        })
         .collect();
     for (k, job) in jobs.into_iter().enumerate() {
         let picture = job.and_then(|rx| {
-            let img = rx.recv_timeout(TIMEOUT).map_err(|_| "ScreenCaptureKit gave no picture".to_string())??.0;
+            let img = rx
+                .recv_timeout(TIMEOUT)
+                .map_err(|_| "ScreenCaptureKit gave no picture".to_string())??
+                .0;
             to_image(&img)
         });
         each(k, picture);
@@ -211,24 +270,44 @@ mod tests {
     fn sck_matches_bmp() {
         let t0 = Instant::now();
         let content = fetch_content().unwrap();
-        println!("screens fetched first time: {} ms (own app listed: {})", t0.elapsed().as_millis(), content.own.is_some());
+        println!(
+            "screens fetched first time: {} ms (own app listed: {})",
+            t0.elapsed().as_millis(),
+            content.own.is_some()
+        );
         let t0 = Instant::now();
         let first = capture(&[0], false);
-        println!("first picture (with screens): {} ms", t0.elapsed().as_millis());
-        let img = first.expect("ScreenCaptureKit failed: no Screen Recording permission for the terminal?");
+        println!(
+            "first picture (with screens): {} ms",
+            t0.elapsed().as_millis()
+        );
+        let img = first
+            .expect("ScreenCaptureKit failed: no Screen Recording permission for the terminal?");
         for _ in 0..3 {
             let t = Instant::now();
             let again = capture(&[0], false).unwrap();
-            println!("next picture (cached screens): {} ms", t.elapsed().as_millis());
+            println!(
+                "next picture (cached screens): {} ms",
+                t.elapsed().as_millis()
+            );
             assert_eq!(again[0].resolution(), img[0].resolution());
         }
         let t = Instant::now();
         let content = fetch_content().unwrap();
-        println!("screens fetched again: {} ms ({} screens)", t.elapsed().as_millis(), content.displays.count());
+        println!(
+            "screens fetched again: {} ms ({} screens)",
+            t.elapsed().as_millis(),
+            content.displays.count()
+        );
         let bmp = |name: &str| {
             let file = std::env::temp_dir().join(name);
             let t = Instant::now();
-            let ok = std::process::Command::new("/usr/sbin/screencapture").args(["-x", "-t", "bmp", "-D", "1"]).arg(&file).status().unwrap().success();
+            let ok = std::process::Command::new("/usr/sbin/screencapture")
+                .args(["-x", "-t", "bmp", "-D", "1"])
+                .arg(&file)
+                .status()
+                .unwrap()
+                .success();
             println!("screencapture + file: {} ms", t.elapsed().as_millis());
             assert!(ok);
             let img = image::open(&file).unwrap().to_rgba8();
@@ -240,13 +319,26 @@ mod tests {
         let img = capture(&[0], false).unwrap();
         let second = bmp("dyosnap-test-sck2.bmp");
         let sck = &img[0];
-        assert_eq!([reference.width() as usize, reference.height() as usize], sck.resolution(), "different size");
+        assert_eq!(
+            [reference.width() as usize, reference.height() as usize],
+            sck.resolution(),
+            "different size"
+        );
         let [w, h] = sck.resolution();
         // Mean and median difference per colour value, below the menu bar (it is blurred, so it
         // changes with the wallpaper behind it). The BMP against a second BMP is the noise.
-        let s = |x: usize, y: usize| { let p = sck.pixels()[y * w + x].to_srgba_unmultiplied(); [p[0], p[1], p[2]] };
-        let r = |x: usize, y: usize| { let p = reference.get_pixel(x as u32, y as u32).0; [p[0], p[1], p[2]] };
-        let n = |x: usize, y: usize| { let p = second.get_pixel(x as u32, y as u32).0; [p[0], p[1], p[2]] };
+        let s = |x: usize, y: usize| {
+            let p = sck.pixels()[y * w + x].to_srgba_unmultiplied();
+            [p[0], p[1], p[2]]
+        };
+        let r = |x: usize, y: usize| {
+            let p = reference.get_pixel(x as u32, y as u32).0;
+            [p[0], p[1], p[2]]
+        };
+        let n = |x: usize, y: usize| {
+            let p = second.get_pixel(x as u32, y as u32).0;
+            [p[0], p[1], p[2]]
+        };
         let stats = |a: &dyn Fn(usize, usize) -> [u8; 3], b: &dyn Fn(usize, usize) -> [u8; 3]| {
             let mut diffs = Vec::new();
             for y in (120..h).step_by(5) {
@@ -260,14 +352,32 @@ mod tests {
                 }
             }
             diffs.sort_unstable();
-            (diffs.iter().map(|d| *d as f64).sum::<f64>() / diffs.len() as f64, diffs[diffs.len() / 2], diffs[diffs.len() * 99 / 100])
+            (
+                diffs.iter().map(|d| *d as f64).sum::<f64>() / diffs.len() as f64,
+                diffs[diffs.len() / 2],
+                diffs[diffs.len() * 99 / 100],
+            )
         };
         let (noise, sck_diff) = (stats(&r, &n), stats(&s, &r));
-        println!("bmp vs bmp: mean {:.2} median {} p99 {}", noise.0, noise.1, noise.2);
-        println!("sck vs bmp: mean {:.2} median {} p99 {}", sck_diff.0, sck_diff.1, sck_diff.2);
-        for (x, y) in [(w - 1, h - 1), (w / 2, h / 2), (w / 4, h / 3), (w / 3, h * 3 / 4)] {
+        println!(
+            "bmp vs bmp: mean {:.2} median {} p99 {}",
+            noise.0, noise.1, noise.2
+        );
+        println!(
+            "sck vs bmp: mean {:.2} median {} p99 {}",
+            sck_diff.0, sck_diff.1, sck_diff.2
+        );
+        for (x, y) in [
+            (w - 1, h - 1),
+            (w / 2, h / 2),
+            (w / 4, h / 3),
+            (w / 3, h * 3 / 4),
+        ] {
             println!("{x},{y}: sck {:?} bmp {:?}", s(x, y), r(x, y));
         }
-        assert!(sck_diff.0 < noise.0 + 2.0 && sck_diff.1 <= noise.1 + 2, "colours differ");
+        assert!(
+            sck_diff.0 < noise.0 + 2.0 && sck_diff.1 <= noise.1 + 2,
+            "colours differ"
+        );
     }
 }

@@ -71,7 +71,10 @@ pub fn display_pixel_size(id: u32) -> Option<(usize, usize)> {
         if mode.is_null() {
             return None;
         }
-        let size = (CGDisplayModeGetPixelWidth(mode), CGDisplayModeGetPixelHeight(mode));
+        let size = (
+            CGDisplayModeGetPixelWidth(mode),
+            CGDisplayModeGetPixelHeight(mode),
+        );
         CGDisplayModeRelease(mode);
         (size.0 > 0 && size.1 > 0).then_some(size)
     }
@@ -138,16 +141,23 @@ pub fn visible_frame(screen: Rect) -> Rect {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject};
     use objc2_foundation::NSRect;
-    let Some(cls) = AnyClass::get(c"NSScreen") else { return screen };
+    let Some(cls) = AnyClass::get(c"NSScreen") else {
+        return screen;
+    };
     // SAFETY: +[NSScreen screens] returns an NSArray of NSScreen; frame and visibleFrame
     // return NSRects. AppKit counts y upwards from the bottom of the first (menu bar) screen.
     unsafe {
-        let Some(list): Option<Retained<AnyObject>> = msg_send![cls, screens] else { return screen };
+        let Some(list): Option<Retained<AnyObject>> = msg_send![cls, screens] else {
+            return screen;
+        };
         let n: usize = msg_send![&*list, count];
         if n == 0 {
             return screen;
         }
-        let Some(first): Option<Retained<AnyObject>> = msg_send![&*list, objectAtIndex: 0usize] else { return screen };
+        let Some(first): Option<Retained<AnyObject>> = msg_send![&*list, objectAtIndex: 0usize]
+        else {
+            return screen;
+        };
         let first: NSRect = msg_send![&*first, frame];
         let top = first.origin.y + first.size.height;
         let to_global = |r: NSRect| {
@@ -157,7 +167,9 @@ pub fn visible_frame(screen: Rect) -> Rect {
             )
         };
         for i in 0..n {
-            let Some(s): Option<Retained<AnyObject>> = msg_send![&*list, objectAtIndex: i] else { continue };
+            let Some(s): Option<Retained<AnyObject>> = msg_send![&*list, objectAtIndex: i] else {
+                continue;
+            };
             let frame: NSRect = msg_send![&*s, frame];
             let f = to_global(frame);
             if (f.min - screen.min).length() < 1.0 && (f.size() - screen.size()).length() < 1.0 {

@@ -15,7 +15,9 @@ const BUTTON_STEP: f64 = 23.0;
 /// Call every frame for the window with exactly this title; does nothing until it exists,
 /// and nothing when all is in place already.
 pub fn dress_settings_window(title: &str) {
-    let Some(mtm) = MainThreadMarker::new() else { return };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
     for window in NSApplication::sharedApplication(mtm).windows().iter() {
         if window.title().to_string() != title {
             continue;
@@ -31,18 +33,34 @@ fn place_buttons(window: &NSWindow) {
     if window.styleMask().contains(NSWindowStyleMask::FullScreen) {
         return;
     }
-    let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) else { return };
+    let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) else {
+        return;
+    };
     // SAFETY: the title bar view and its container stay as long as the window.
-    let Some(container) = (unsafe { close.superview().and_then(|v| v.superview()) }) else { return };
+    let Some(container) = (unsafe { close.superview().and_then(|v| v.superview()) }) else {
+        return;
+    };
     let frame = window.frame();
-    let want = NSRect::new(NSPoint::new(0.0, frame.size.height - TITLE_H), NSSize::new(frame.size.width, TITLE_H));
+    let want = NSRect::new(
+        NSPoint::new(0.0, frame.size.height - TITLE_H),
+        NSSize::new(frame.size.width, TITLE_H),
+    );
     if container.frame() != want {
         container.setFrame(want);
     }
-    let kinds = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton];
+    let kinds = [
+        NSWindowButton::CloseButton,
+        NSWindowButton::MiniaturizeButton,
+        NSWindowButton::ZoomButton,
+    ];
     for (i, kind) in kinds.into_iter().enumerate() {
-        let Some(button) = window.standardWindowButton(kind) else { continue };
-        let at = NSPoint::new(BUTTON_X + i as f64 * BUTTON_STEP, (TITLE_H - button.frame().size.height) / 2.0);
+        let Some(button) = window.standardWindowButton(kind) else {
+            continue;
+        };
+        let at = NSPoint::new(
+            BUTTON_X + i as f64 * BUTTON_STEP,
+            (TITLE_H - button.frame().size.height) / 2.0,
+        );
         if button.frame().origin != at {
             button.setFrameOrigin(at);
         }

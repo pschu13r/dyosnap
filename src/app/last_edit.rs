@@ -36,7 +36,10 @@ struct Running<'a>(&'a Writes);
 
 impl Writes {
     const fn new() -> Self {
-        Self { count: Mutex::new(0), done: Condvar::new() }
+        Self {
+            count: Mutex::new(0),
+            done: Condvar::new(),
+        }
     }
 
     fn start(&self) -> Running<'_> {
@@ -47,7 +50,10 @@ impl Writes {
     /// Returns false if writes are still running after `limit`.
     fn wait(&self, limit: Duration) -> bool {
         let count = self.count.lock().unwrap_or_else(|e| e.into_inner());
-        let (_count, res) = self.done.wait_timeout_while(count, limit, |n| *n > 0).unwrap_or_else(|e| e.into_inner());
+        let (_count, res) = self
+            .done
+            .wait_timeout_while(count, limit, |n| *n > 0)
+            .unwrap_or_else(|e| e.into_inner());
         !res.timed_out()
     }
 }
@@ -140,7 +146,11 @@ pub(super) fn save(ed: &Editor) {
         saved_name: ed.saved_name.clone(),
         ppp: ed.ppp,
         dpi: ed.dpi,
-        base: if ed.base_is_latest() { BaseRef::Latest } else { BaseRef::Own },
+        base: if ed.base_is_latest() {
+            BaseRef::Latest
+        } else {
+            BaseRef::Own
+        },
         shapes: ed.doc.shapes.clone(),
     };
     let base = ed.doc.base.clone();
@@ -152,7 +162,9 @@ pub(super) fn save(ed: &Editor) {
         if generation != GENERATION.load(Ordering::SeqCst) {
             return;
         }
-        let (Some(json), Some(png)) = (json_path(), png_path()) else { return };
+        let (Some(json), Some(png)) = (json_path(), png_path()) else {
+            return;
+        };
         if let Some(d) = json.parent() {
             let _ = std::fs::create_dir_all(d);
         }
@@ -162,7 +174,9 @@ pub(super) fn save(ed: &Editor) {
         }
         if file.base == BaseRef::Own {
             let tmp = png.with_extension("png.tmp");
-            let ok = encode_image(&base, &png, 100, file.dpi).ok().is_some_and(|b| std::fs::write(&tmp, b).is_ok())
+            let ok = encode_image(&base, &png, 100, file.dpi)
+                .ok()
+                .is_some_and(|b| std::fs::write(&tmp, b).is_ok())
                 && std::fs::rename(&tmp, &png).is_ok();
             if !ok {
                 let _ = std::fs::remove_file(&tmp);
@@ -171,7 +185,9 @@ pub(super) fn save(ed: &Editor) {
         } else {
             let _ = std::fs::remove_file(&png);
         }
-        let Ok(text) = serde_json::to_vec(&file) else { return };
+        let Ok(text) = serde_json::to_vec(&file) else {
+            return;
+        };
         let tmp = json.with_extension("json.tmp");
         if std::fs::write(&tmp, text).is_err() || std::fs::rename(&tmp, &json).is_err() {
             let _ = std::fs::remove_file(&tmp);
@@ -192,7 +208,15 @@ pub(super) fn load(native_ppp: f32) -> Option<Editor> {
         BaseRef::Latest => image::open(latest_capture_path()?).ok()?,
         BaseRef::Own => image::open(png_path()?).ok()?,
     };
-    let mut ed = Editor::new(img.to_rgba8(), file.name, if file.ppp.is_finite() { file.ppp } else { native_ppp });
+    let mut ed = Editor::new(
+        img.to_rgba8(),
+        file.name,
+        if file.ppp.is_finite() {
+            file.ppp
+        } else {
+            native_ppp
+        },
+    );
     ed.doc.shapes = file.shapes;
     ed.dpi = file.dpi;
     // A file that was saved and is gone since is saved again under a new name.
@@ -255,7 +279,9 @@ mod tests {
     impl Model {
         /// `keep_edit`.
         fn close(&mut self) -> bool {
-            let Some(ed) = self.ed.take() else { return false };
+            let Some(ed) = self.ed.take() else {
+                return false;
+            };
             let keep = ed.goes_into_slot(self.slot.is_some());
             if keep {
                 self.slot = Some(ed.name);
@@ -273,7 +299,10 @@ mod tests {
 
         fn edit(&mut self) {
             let ed = self.ed.as_mut().unwrap();
-            ed.crop = Some(egui::Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(10.0, 10.0)));
+            ed.crop = Some(egui::Rect::from_min_size(
+                pos2(0.0, 0.0),
+                egui::vec2(10.0, 10.0),
+            ));
             ed.apply_crop();
             assert!(ed.can_undo());
         }
@@ -380,18 +409,59 @@ mod tests {
 
     #[test]
     fn edit_file_round_trips_every_shape() {
-        let st = Style { color: Color32::from_rgba_unmultiplied(235, 51, 36, 200), width: 4.5 };
+        let st = Style {
+            color: Color32::from_rgba_unmultiplied(235, 51, 36, 200),
+            width: 4.5,
+        };
         let shapes = vec![
-            Shape::Arrow { a: pos2(1.0, 2.0), b: pos2(3.5, 4.0), style: st },
-            Shape::Line { a: pos2(1.0, 2.0), b: pos2(3.5, 4.0), style: st },
-            Shape::Rect { a: pos2(1.0, 2.0), b: pos2(3.5, 4.0), style: st },
-            Shape::Ellipse { a: pos2(1.0, 2.0), b: pos2(3.5, 4.0), style: st },
-            Shape::Pen { pts: vec![pos2(0.0, 0.0), pos2(5.0, 6.0)], style: st },
-            Shape::Text { pos: pos2(7.0, 8.0), text: "Hi \"there\"\nä€".into(), style: st },
-            Shape::Callout { tip: pos2(1.0, 1.0), pos: pos2(9.0, 9.0), text: "Look".into(), style: st },
-            Shape::Blur { a: pos2(0.0, 0.0), b: pos2(10.0, 10.0) },
-            Shape::Step { pos: pos2(2.0, 3.0), n: 12, style: st },
-            Shape::Highlight { pts: vec![pos2(0.0, 1.0), pos2(2.0, 1.0)], style: st },
+            Shape::Arrow {
+                a: pos2(1.0, 2.0),
+                b: pos2(3.5, 4.0),
+                style: st,
+            },
+            Shape::Line {
+                a: pos2(1.0, 2.0),
+                b: pos2(3.5, 4.0),
+                style: st,
+            },
+            Shape::Rect {
+                a: pos2(1.0, 2.0),
+                b: pos2(3.5, 4.0),
+                style: st,
+            },
+            Shape::Ellipse {
+                a: pos2(1.0, 2.0),
+                b: pos2(3.5, 4.0),
+                style: st,
+            },
+            Shape::Pen {
+                pts: vec![pos2(0.0, 0.0), pos2(5.0, 6.0)],
+                style: st,
+            },
+            Shape::Text {
+                pos: pos2(7.0, 8.0),
+                text: "Hi \"there\"\nä€".into(),
+                style: st,
+            },
+            Shape::Callout {
+                tip: pos2(1.0, 1.0),
+                pos: pos2(9.0, 9.0),
+                text: "Look".into(),
+                style: st,
+            },
+            Shape::Blur {
+                a: pos2(0.0, 0.0),
+                b: pos2(10.0, 10.0),
+            },
+            Shape::Step {
+                pos: pos2(2.0, 3.0),
+                n: 12,
+                style: st,
+            },
+            Shape::Highlight {
+                pts: vec![pos2(0.0, 1.0), pos2(2.0, 1.0)],
+                style: st,
+            },
         ];
         let file = EditFile {
             version: FORMAT_VERSION,

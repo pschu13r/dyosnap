@@ -69,7 +69,9 @@ impl DyoSnap {
             (ExtClick::TurnOn, Case::LoginNeeded(uuid)) => {
                 hint.busy = true;
                 hint.error = None;
-                self.ext_thread(ctx, move || ExtEvent::LoginSet(gnome_ext::enable_at_login(&uuid)));
+                self.ext_thread(ctx, move || {
+                    ExtEvent::LoginSet(gnome_ext::enable_at_login(&uuid))
+                });
             }
             (ExtClick::LogOut, Case::LogOut) => {
                 hint.busy = true;
@@ -103,7 +105,9 @@ impl DyoSnap {
         out.text = match &hint.case {
             Case::Off(_) => {
                 out.buttons.push(("Turn on", ExtClick::TurnOn, true));
-                format!("The tray icon needs the GNOME extension {NAME}. It is installed. Turn it on to see the tray icon.")
+                format!(
+                    "The tray icon needs the GNOME extension {NAME}. It is installed. Turn it on to see the tray icon."
+                )
             }
             Case::LoginNeeded(_) => {
                 out.buttons.push(("Turn on", ExtClick::TurnOn, true));
@@ -117,17 +121,21 @@ impl DyoSnap {
                 out.buttons.push(("Later", ExtClick::Later, false));
                 "The extension is turned on. Log in again to load it.".into()
             }
-            Case::LoginLater => "The extension is turned on. The tray icon appears after your next login.".into(),
+            Case::LoginLater => {
+                "The extension is turned on. The tray icon appears after your next login.".into()
+            }
             Case::Broken => format!(
                 "The GNOME extension {NAME} is installed, but GNOME reports an error or the extension does \
                  not support this GNOME version. {note}"
             ),
             Case::Missing => {
-                let text = format!("The tray icon needs the GNOME extension {NAME}. It is not installed.");
+                let text =
+                    format!("The tray icon needs the GNOME extension {NAME}. It is not installed.");
                 match gnome_ext::install_hint() {
                     Some(cmd) => {
                         out.command = Some(cmd.to_string());
-                        out.buttons.push(("Copy", ExtClick::Copy(cmd.to_string()), false));
+                        out.buttons
+                            .push(("Copy", ExtClick::Copy(cmd.to_string()), false));
                         text
                     }
                     None => format!("{text} Install it with your package manager."),
@@ -140,7 +148,11 @@ impl DyoSnap {
     /// Linux: a thread of the hint is done.
     pub(super) fn ext_event(&mut self, ev: ExtEvent) {
         if let ExtEvent::Detected(case) = ev {
-            self.ext = case.map(|case| ExtHint { case, busy: false, error: None });
+            self.ext = case.map(|case| ExtHint {
+                case,
+                busy: false,
+                error: None,
+            });
             return;
         }
         let Some(hint) = &mut self.ext else { return };
@@ -149,7 +161,9 @@ impl DyoSnap {
             // The icon follows by itself (`tray-online` clears the hint).
             ExtEvent::Enabled(Ok(())) | ExtEvent::LoggedOut(Ok(())) => hint.busy = true,
             ExtEvent::LoginSet(Ok(())) => hint.case = Case::LogOut,
-            ExtEvent::Enabled(Err(e)) | ExtEvent::LoginSet(Err(e)) | ExtEvent::LoggedOut(Err(e)) => {
+            ExtEvent::Enabled(Err(e))
+            | ExtEvent::LoginSet(Err(e))
+            | ExtEvent::LoggedOut(Err(e)) => {
                 log::warn!(target: "dyosnap", "tray: GNOME extension step failed: {e}");
                 hint.error = Some(e);
             }
@@ -186,7 +200,10 @@ impl DyoSnap {
         if self.root_prefs {
             // There is no main window whose focus there is to wait for.
             self.prefs.skip_wait();
-            Some((self.prefs.window_size(self.monitor), self.prefs.window_title()))
+            Some((
+                self.prefs.window_size(self.monitor),
+                self.prefs.window_title(),
+            ))
         } else {
             None
         }
@@ -234,7 +251,9 @@ impl DyoSnap {
     /// Never larger than the screen has room for.
     #[cfg(target_os = "linux")]
     pub fn open_size(&self) -> Vec2 {
-        self.pending_size.unwrap_or_else(|| self.window_size()).min(self.usable_screen())
+        self.pending_size
+            .unwrap_or_else(|| self.window_size())
+            .min(self.usable_screen())
     }
 
     /// Linux: the largest window content the screen has room for. Wayland tells no app what
@@ -304,12 +323,16 @@ impl DyoSnap {
     #[cfg(target_os = "linux")]
     pub(super) fn place_selection(&mut self, frame: &eframe::Frame) {
         let Some(sel) = &mut self.select else { return };
-        let Some(win) = frame.winit_window() else { return };
+        let Some(win) = frame.winit_window() else {
+            return;
+        };
         if sel.placed {
             return;
         }
         // Until the window is on a screen, the compositor has not chosen one yet.
-        let Some(current) = win.current_monitor() else { return };
+        let Some(current) = win.current_monitor() else {
+            return;
+        };
         sel.placed = true;
         // The winit monitor of every screen, for the extra windows (see `select_overlay`).
         let monitors: Vec<_> = win.available_monitors().collect();
@@ -318,7 +341,9 @@ impl DyoSnap {
             .iter()
             .map(|s| {
                 monitors.iter().position(|m| {
-                    m.name().and_then(|n| platform::output_bounds(&n)).is_some_and(|b| b.min == s.bounds.min)
+                    m.name()
+                        .and_then(|n| platform::output_bounds(&n))
+                        .is_some_and(|b| b.min == s.bounds.min)
                 })
             })
             .collect();
@@ -334,7 +359,9 @@ impl DyoSnap {
             }
             return;
         }
-        let Some(first) = sel.screens.first() else { return };
+        let Some(first) = sel.screens.first() else {
+            return;
+        };
         Self::move_window(win, first.bounds.min);
     }
 
@@ -344,8 +371,13 @@ impl DyoSnap {
     /// not shared.
     #[cfg(target_os = "linux")]
     fn move_window(win: &winit::window::Window, at: Pos2) {
-        let Some(target) = platform::output_name_at(at) else { return };
-        let Some(m) = win.available_monitors().find(|m| m.name().as_deref() == Some(target.as_str())) else {
+        let Some(target) = platform::output_name_at(at) else {
+            return;
+        };
+        let Some(m) = win
+            .available_monitors()
+            .find(|m| m.name().as_deref() == Some(target.as_str()))
+        else {
             return;
         };
         log::info!(target: "dyosnap", "selection moves to {target}");

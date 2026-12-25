@@ -13,7 +13,11 @@ pub const SCREEN_MARGIN: f32 = 80.0;
 /// save, if somebody chose it: a change within one window, and not to `opens_in`, the size the
 /// app opens it in, which a small screen limits. A window's first size is not a change: the
 /// screen it was limited by may not be the one it came up on. Maximized sizes don't get here.
-pub(super) fn chosen_size(before: &mut Option<Vec2>, size: Vec2, opens_in: Vec2) -> Option<[f32; 2]> {
+pub(super) fn chosen_size(
+    before: &mut Option<Vec2>,
+    size: Vec2,
+    opens_in: Vec2,
+) -> Option<[f32; 2]> {
     let before = before.replace(size)?;
     let limited = (size - opens_in).abs().max_elem() <= 1.0;
     (before != size && !limited).then_some([size.x, size.y])
@@ -94,7 +98,10 @@ impl DyoSnap {
         // From the start, not with the first picture: the start page may go to full screen
         // before, and the frame it had then has to be noted.
         if self.mac_window.is_none()
-            && let Some(RawWindowHandle::AppKit(h)) = frame.winit_window().and_then(|w| w.window_handle().ok()).map(|h| h.as_raw())
+            && let Some(RawWindowHandle::AppKit(h)) = frame
+                .winit_window()
+                .and_then(|w| w.window_handle().ok())
+                .map(|h| h.as_raw())
         {
             // SAFETY: winit's view of the main window, on the main thread.
             self.mac_window = unsafe { platform::EditorWindow::new(h.ns_view) };
@@ -108,7 +115,13 @@ impl DyoSnap {
             w.set_video(self.video.is_some());
             let open = match &self.video {
                 Some(v) => Some(v.window_shape()),
-                None => self.ed.as_ref().map(|e| (self.ed_serial, [e.doc.base.width(), e.doc.base.height()], e.ppp)),
+                None => self.ed.as_ref().map(|e| {
+                    (
+                        self.ed_serial,
+                        [e.doc.base.width(), e.doc.base.height()],
+                        e.ppp,
+                    )
+                }),
             };
             w.sync(open, self.open_on.take());
         }
@@ -134,22 +147,39 @@ impl DyoSnap {
         {
             use widgets::{Button, Look, Tone, font};
             let look = Look::new(self.window_theme() == egui::Theme::Dark);
-            egui::Modal::new(id).frame(look.popup_frame(18, 20)).show(ctx, |ui| {
-                let style = look.style(ui.style());
-                ui.set_style(style);
-                ui.set_width(380.0);
-                ui.label(egui::RichText::new(TITLE).font(font(16.0, 600)).color(look.fg));
-                ui.add_space(6.0);
-                ui.label(egui::RichText::new(TEXT_BODY).font(font(13.0, 400)).color(look.sub));
-                ui.add_space(16.0);
-                let ask = Button::new("Allow…").tone(Tone::Blue).enabled(!self.perm_asking);
-                let no = Button::new("Later").tone(Tone::Soft);
-                let (ask_w, no_w) = (ask.size(ui).x, no.size(ui).x);
-                let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
-                let at = |right: f32, w: f32| Rect::from_min_size(pos2(right - w, row.min.y), vec2(w, row.height()));
-                later = no.at(ui, &look, at(row.max.x - ask_w - 8.0, no_w)).clicked();
-                allow = ask.at(ui, &look, at(row.max.x, ask_w)).clicked();
-            });
+            egui::Modal::new(id)
+                .frame(look.popup_frame(18, 20))
+                .show(ctx, |ui| {
+                    let style = look.style(ui.style());
+                    ui.set_style(style);
+                    ui.set_width(380.0);
+                    ui.label(
+                        egui::RichText::new(TITLE)
+                            .font(font(16.0, 600))
+                            .color(look.fg),
+                    );
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(TEXT_BODY)
+                            .font(font(13.0, 400))
+                            .color(look.sub),
+                    );
+                    ui.add_space(16.0);
+                    let ask = Button::new("Allow…")
+                        .tone(Tone::Blue)
+                        .enabled(!self.perm_asking);
+                    let no = Button::new("Later").tone(Tone::Soft);
+                    let (ask_w, no_w) = (ask.size(ui).x, no.size(ui).x);
+                    let (row, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
+                    let at = |right: f32, w: f32| {
+                        Rect::from_min_size(pos2(right - w, row.min.y), vec2(w, row.height()))
+                    };
+                    later = no
+                        .at(ui, &look, at(row.max.x - ask_w - 8.0, no_w))
+                        .clicked();
+                    allow = ask.at(ui, &look, at(row.max.x, ask_w)).clicked();
+                });
         }
 
         #[cfg(not(target_os = "linux"))]
@@ -163,7 +193,9 @@ impl DyoSnap {
                 ui.label(TEXT_BODY);
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    let ask = egui::Button::new(egui::RichText::new("Allow…").color(Color32::WHITE)).fill(BLUE);
+                    let ask =
+                        egui::Button::new(egui::RichText::new("Allow…").color(Color32::WHITE))
+                            .fill(BLUE);
                     allow = ui.add_enabled(!self.perm_asking, ask).clicked();
                     later = ui.button("Later").clicked();
                 });
@@ -222,7 +254,9 @@ impl DyoSnap {
 
     /// What the Preferences window asked for.
     pub(super) fn handle_prefs_out(&mut self, ctx: &egui::Context, out: crate::prefs::PrefsOut) {
-        if out.configure_keys && let Some(h) = &self.hotkeys {
+        if out.configure_keys
+            && let Some(h) = &self.hotkeys
+        {
             h.configure();
         }
         if out.capture_started {
@@ -282,7 +316,10 @@ impl DyoSnap {
         {
             return size.max(crate::editor::MIN_WINDOW);
         }
-        self.settings.window_size.map(|[w, h]| vec2(w, h).max(START_MIN)).unwrap_or(vec2(980.0, 620.0))
+        self.settings
+            .window_size
+            .map(|[w, h]| vec2(w, h).max(START_MIN))
+            .unwrap_or(vec2(980.0, 620.0))
     }
 
     /// Whether a picture or video is open.
@@ -293,7 +330,10 @@ impl DyoSnap {
     /// Linux: take the screen size and scale from the system. While the window is closed,
     /// egui knows neither, and the defaults are the Mac's (a Retina screen).
     pub(super) fn refresh_screen(&mut self) {
-        if cfg!(target_os = "linux") && let Some(d) = platform::displays().first() && d.bounds.width() > 100.0 {
+        if cfg!(target_os = "linux")
+            && let Some(d) = platform::displays().first()
+            && d.bounds.width() > 100.0
+        {
             self.monitor = d.bounds.size();
             self.native_ppp = d.scale.max(1.0);
         }
@@ -337,10 +377,19 @@ mod tests {
         let mut before = None;
         // A new window, also one limited by another screen than the one now known.
         assert_eq!(chosen_size(&mut before, opens_in, opens_in), None);
-        assert_eq!(chosen_size(&mut before, opens_in, vec2(1400.0, 800.0)), None);
+        assert_eq!(
+            chosen_size(&mut before, opens_in, vec2(1400.0, 800.0)),
+            None
+        );
         // Resized by hand.
-        assert_eq!(chosen_size(&mut before, vec2(940.0, 450.0), opens_in), Some([940.0, 450.0]));
-        assert_eq!(chosen_size(&mut before, vec2(940.0, 450.0), vec2(880.0, 450.0)), None);
+        assert_eq!(
+            chosen_size(&mut before, vec2(940.0, 450.0), opens_in),
+            Some([940.0, 450.0])
+        );
+        assert_eq!(
+            chosen_size(&mut before, vec2(940.0, 450.0), vec2(880.0, 450.0)),
+            None
+        );
         // The app put it back to the limited size.
         assert_eq!(chosen_size(&mut before, opens_in, opens_in), None);
     }

@@ -1,25 +1,36 @@
 //! Round corners and tooltips for the window of the recording bar.
 
+use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool};
-use objc2::msg_send;
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use std::cell::RefCell;
 
 /// The windows with exactly this title.
 fn windows_titled(title: &str) -> Vec<Retained<AnyObject>> {
     let mut found = Vec::new();
-    let Some(cls) = AnyClass::get(c"NSApplication") else { return found };
+    let Some(cls) = AnyClass::get(c"NSApplication") else {
+        return found;
+    };
     // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
     // match AppKit's types, nil results are handled, `i` is below the array's count and no window
     // is closed in the loop. The title's C string is null checked and used while `t` is alive.
     unsafe {
-        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else { return found };
-        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else { return found };
+        let Some(app): Option<Retained<AnyObject>> = msg_send![cls, sharedApplication] else {
+            return found;
+        };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else {
+            return found;
+        };
         let n: usize = msg_send![&*windows, count];
         for i in 0..n {
-            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i] else { continue };
-            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else { continue };
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i]
+            else {
+                continue;
+            };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else {
+                continue;
+            };
             let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
             if !s.is_null() && std::ffi::CStr::from_ptr(s).to_string_lossy() == title {
                 found.push(w);
@@ -34,7 +45,9 @@ fn windows_titled(title: &str) -> Vec<Retained<AnyObject>> {
 /// that holds the drawing is cut to the shape. Only a window not rounded yet is changed, so it
 /// can run every frame.
 pub(super) fn round_window(title: &str, radius: f64) {
-    let Some(color) = AnyClass::get(c"NSColor") else { return };
+    let Some(color) = AnyClass::get(c"NSColor") else {
+        return;
+    };
     for w in windows_titled(title) {
         // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. `w` and
         // the objects read from it are retained and null checked, and each selector gets the types
@@ -44,12 +57,18 @@ pub(super) fn round_window(title: &str, radius: f64) {
             if !opaque.as_bool() {
                 continue;
             }
-            let Some(view): Option<Retained<AnyObject>> = msg_send![&*w, contentView] else { continue };
+            let Some(view): Option<Retained<AnyObject>> = msg_send![&*w, contentView] else {
+                continue;
+            };
             let _: () = msg_send![&*view, setWantsLayer: true];
-            let Some(layer): Option<Retained<AnyObject>> = msg_send![&*view, layer] else { continue };
+            let Some(layer): Option<Retained<AnyObject>> = msg_send![&*view, layer] else {
+                continue;
+            };
             let _: () = msg_send![&*layer, setCornerRadius: radius];
             let _: () = msg_send![&*layer, setMasksToBounds: true];
-            let Some(clear): Option<Retained<AnyObject>> = msg_send![color, clearColor] else { continue };
+            let Some(clear): Option<Retained<AnyObject>> = msg_send![color, clearColor] else {
+                continue;
+            };
             let _: () = msg_send![&*w, setBackgroundColor: &*clear];
             let _: () = msg_send![&*w, setOpaque: false];
             let _: () = msg_send![&*w, invalidateShadow];
@@ -81,7 +100,9 @@ pub(super) fn window_tips(title: &str, tips: &[(egui::Rect, String)]) {
         // tooltip's owner: the strings are kept in `TIPS` until the tooltips are removed and
         // replaced (there is only one recording bar window).
         unsafe {
-            let Some(view): Option<Retained<AnyObject>> = msg_send![&*w, contentView] else { continue };
+            let Some(view): Option<Retained<AnyObject>> = msg_send![&*w, contentView] else {
+                continue;
+            };
             let id = Retained::as_ptr(&view) as usize;
             if TIPS.with_borrow(|t| t.view == id && t.tips == tips) {
                 continue;
@@ -100,7 +121,11 @@ pub(super) fn window_tips(title: &str, tips: &[(egui::Rect, String)]) {
                     owner
                 })
                 .collect();
-            TIPS.set(Tips { view: id, tips: tips.to_vec(), owners });
+            TIPS.set(Tips {
+                view: id,
+                tips: tips.to_vec(),
+                owners,
+            });
         }
     }
 }

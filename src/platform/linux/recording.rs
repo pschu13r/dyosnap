@@ -78,7 +78,9 @@ fn old_token_path() -> Option<PathBuf> {
 
 /// The saved shares: (layout, token).
 fn read_shares() -> Vec<(String, String)> {
-    let text = shares_path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+    let text = shares_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default();
     text.lines()
         .filter_map(|l| l.split_once('\t'))
         .map(|(layout, token)| (layout.to_string(), token.trim().to_string()))
@@ -138,8 +140,15 @@ fn start_cast(cursor: bool) -> Result<(), String> {
         let res: Result<_, ashpd::Error> = pollster::block_on(async {
             let proxy = Screencast::new().await?;
             let session = proxy.create_session(Default::default()).await?;
-            let modes = proxy.available_cursor_modes().await.unwrap_or(CursorMode::HIDDEN);
-            let cursor_mode = if cursor && modes.contains(CursorMode::EMBEDDED) { CursorMode::EMBEDDED } else { CursorMode::HIDDEN };
+            let modes = proxy
+                .available_cursor_modes()
+                .await
+                .unwrap_or(CursorMode::HIDDEN);
+            let cursor_mode = if cursor && modes.contains(CursorMode::EMBEDDED) {
+                CursorMode::EMBEDDED
+            } else {
+                CursorMode::HIDDEN
+            };
             proxy
                 .select_sources(
                     &session,
@@ -152,11 +161,18 @@ fn start_cast(cursor: bool) -> Result<(), String> {
                 )
                 .await?
                 .response()?;
-            let streams = proxy.start(&session, None, Default::default()).await?.response()?;
+            let streams = proxy
+                .start(&session, None, Default::default())
+                .await?
+                .response()?;
             // One PipeWire connection per stream: each runs in its own thread.
             let mut fds = Vec::new();
             for _ in streams.streams() {
-                fds.push(proxy.open_pipe_wire_remote(&session, Default::default()).await?);
+                fds.push(
+                    proxy
+                        .open_pipe_wire_remote(&session, Default::default())
+                        .await?,
+                );
             }
             Ok((session, streams, fds))
         });
@@ -165,7 +181,11 @@ fn start_cast(cursor: bool) -> Result<(), String> {
             Err(e) => return Err(format!("{e}")),
         };
         // The old share may cover fewer screens than now. Drop it and ask once without a token.
-        let screens = if from_old_file { super::output_count() } else { 0 };
+        let screens = if from_old_file {
+            super::output_count()
+        } else {
+            0
+        };
         if !use_restored_share(from_old_file, streams.streams().len(), screens) {
             log::info!(
                 target: "dyosnap",
@@ -208,7 +228,12 @@ fn start_cast(cursor: bool) -> Result<(), String> {
                 }
             })
             .map_err(|e| e.to_string())?;
-        sources.push(Source { frame, stop, thread: Some(thread), rect });
+        sources.push(Source {
+            frame,
+            stop,
+            thread: Some(thread),
+            rect,
+        });
     }
     let frames: Vec<_> = sources.iter().map(|s| s.frame.clone()).collect();
     CLOSED_AT_SEQ.store(0, Ordering::Relaxed);
@@ -216,7 +241,10 @@ fn start_cast(cursor: bool) -> Result<(), String> {
     // The compositor sends a frame right away.
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
-        if frames.iter().all(|f| f.lock().map(|f| f.is_some()).unwrap_or(false)) {
+        if frames
+            .iter()
+            .all(|f| f.lock().map(|f| f.is_some()).unwrap_or(false))
+        {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -253,7 +281,9 @@ pub fn main_window_open(open: bool) {
 /// every running stream costs the compositor and DyoSnap a copy of each frame. The
 /// screens stay listed (`shared_rects`) so the recording still finds its screen.
 pub fn keep_only_screen(bounds: egui::Rect) {
-    let Some(cut) = locate(bounds, &super::displays()) else { return };
+    let Some(cut) = locate(bounds, &super::displays()) else {
+        return;
+    };
     let mut stopped = Vec::new();
     if let Ok(mut cast) = CAST.lock() {
         let Some(c) = cast.as_mut() else { return };
@@ -283,18 +313,33 @@ pub fn keep_only_screen(bounds: egui::Rect) {
 /// What the shared streams show, in points on the desktop. Empty while nothing is shared,
 /// and when the portal did not say (then the one stream is the first screen).
 pub(super) fn shared_rects() -> Vec<egui::Rect> {
-    let Ok(cast) = CAST.lock() else { return Vec::new() };
-    let Some(c) = cast.as_ref() else { return Vec::new() };
+    let Ok(cast) = CAST.lock() else {
+        return Vec::new();
+    };
+    let Some(c) = cast.as_ref() else {
+        return Vec::new();
+    };
     c.sources
         .iter()
         .filter_map(|s| s.rect)
-        .map(|(x, y, w, h)| egui::Rect::from_min_size(egui::pos2(x as f32, y as f32), egui::vec2(w as f32, h as f32)))
+        .map(|(x, y, w, h)| {
+            egui::Rect::from_min_size(
+                egui::pos2(x as f32, y as f32),
+                egui::vec2(w as f32, h as f32),
+            )
+        })
         .collect()
 }
 
 fn latest_frame(source: usize) -> Option<Frame> {
     let cast = CAST.lock().ok()?;
-    cast.as_ref()?.sources.get(source)?.frame.lock().ok()?.clone()
+    cast.as_ref()?
+        .sources
+        .get(source)?
+        .frame
+        .lock()
+        .ok()?
+        .clone()
 }
 
 /// The pixels of a screen inside one stream's frames.
@@ -310,13 +355,22 @@ struct Cut {
 /// Where the screen `bounds` (points) is in the shared streams, if one shows it.
 /// `screens` are all screens, as `displays()` lists them.
 fn locate(bounds: egui::Rect, screens: &[crate::platform::Display]) -> Option<Cut> {
-    let desktop = screens.iter().fold(egui::Rect::NOTHING, |a, d| a.union(d.bounds));
+    let desktop = screens
+        .iter()
+        .fold(egui::Rect::NOTHING, |a, d| a.union(d.bounds));
     let rects: Vec<Option<egui::Rect>> = {
         let cast = CAST.lock().ok()?;
         let c = cast.as_ref()?;
         c.sources
             .iter()
-            .map(|s| s.rect.map(|(x, y, w, h)| egui::Rect::from_min_size(egui::pos2(x as f32, y as f32), egui::vec2(w as f32, h as f32))))
+            .map(|s| {
+                s.rect.map(|(x, y, w, h)| {
+                    egui::Rect::from_min_size(
+                        egui::pos2(x as f32, y as f32),
+                        egui::vec2(w as f32, h as f32),
+                    )
+                })
+            })
             .collect()
     };
     for (i, r) in rects.iter().enumerate() {
@@ -328,7 +382,9 @@ fn locate(bounds: egui::Rect, screens: &[crate::platform::Display]) -> Option<Cu
             // the whole desktop (KDE's "full workspace"); else the only stream is the first screen.
             None => {
                 let ratio = f.width as f32 / f.height.max(1) as f32;
-                let fits = |r: egui::Rect| r.height() > 0.0 && (r.width() / r.height() - ratio).abs() < 0.01;
+                let fits = |r: egui::Rect| {
+                    r.height() > 0.0 && (r.width() / r.height() - ratio).abs() < 0.01
+                };
                 if fits(desktop) {
                     desktop
                 } else if rects.len() == 1 && screens.first().is_some_and(|d| d.bounds == bounds) {
@@ -352,9 +408,18 @@ fn cut_in(bounds: egui::Rect, stream: egui::Rect, fw: u32, fh: u32) -> Option<Cu
     }
     let s = fw as f32 / stream.width();
     let px = |v: f32, max: u32| (v * s).round().clamp(0.0, max as f32) as u32;
-    let (x, y) = (px(bounds.min.x - stream.min.x, fw), px(bounds.min.y - stream.min.y, fh));
+    let (x, y) = (
+        px(bounds.min.x - stream.min.x, fw),
+        px(bounds.min.y - stream.min.y, fh),
+    );
     let (w, h) = (px(bounds.width(), fw - x), px(bounds.height(), fh - y));
-    (w > 0 && h > 0).then_some(Cut { source: 0, x, y, w, h })
+    (w > 0 && h > 0).then_some(Cut {
+        source: 0,
+        x,
+        y,
+        w,
+        h,
+    })
 }
 
 /// The cut's rows out of a frame, packed.
@@ -375,7 +440,12 @@ fn cut_rows(f: &Frame, c: Cut) -> Option<Vec<u8>> {
 }
 
 /// The PipeWire side: connect to the portal's remote and keep the newest frame.
-fn run_stream(fd: OwnedFd, node: u32, frame: Arc<Mutex<Option<Frame>>>, stop: pw::channel::Receiver<()>) -> Result<(), String> {
+fn run_stream(
+    fd: OwnedFd,
+    node: u32,
+    frame: Arc<Mutex<Option<Frame>>>,
+    stop: pw::channel::Receiver<()>,
+) -> Result<(), String> {
     use pw::spa;
     use pw::spa::param::video::VideoFormat;
     pw::init();
@@ -399,7 +469,9 @@ fn run_stream(fd: OwnedFd, node: u32, frame: Arc<Mutex<Option<Frame>>>, stop: pw
     )
     .map_err(|e| e.to_string())?;
     let _listener = stream
-        .add_local_listener_with_user_data(Format { info: Default::default() })
+        .add_local_listener_with_user_data(Format {
+            info: Default::default(),
+        })
         .param_changed(|_, fmt, id, param| {
             let Some(param) = param else { return };
             if id != pw::spa::param::ParamType::Format.as_raw() {
@@ -409,7 +481,9 @@ fn run_stream(fd: OwnedFd, node: u32, frame: Arc<Mutex<Option<Frame>>>, stop: pw
         })
         .process(move |stream, fmt| {
             let seq = SEQ.fetch_add(1, Ordering::Relaxed) + 1;
-            let Some(mut buffer) = stream.dequeue_buffer() else { return };
+            let Some(mut buffer) = stream.dequeue_buffer() else {
+                return;
+            };
             let datas = buffer.datas_mut();
             let Some(d) = datas.first_mut() else { return };
             let (w, h) = (fmt.info.size().width, fmt.info.size().height);
@@ -426,7 +500,11 @@ fn run_stream(fd: OwnedFd, node: u32, frame: Arc<Mutex<Option<Frame>>>, stop: pw
             let Some(bytes) = d.data() else { return };
             let row = w as usize * 4;
             let stride = if stride == 0 { row } else { stride };
-            if w == 0 || h == 0 || size == 0 || bytes.len() < offset + stride * (h as usize - 1) + row {
+            if w == 0
+                || h == 0
+                || size == 0
+                || bytes.len() < offset + stride * (h as usize - 1) + row
+            {
                 return; // an empty or partial buffer (for example only the cursor moved)
             }
             let mut packed = Vec::with_capacity(row * h as usize);
@@ -435,7 +513,13 @@ fn run_stream(fd: OwnedFd, node: u32, frame: Arc<Mutex<Option<Frame>>>, stop: pw
                 packed.extend_from_slice(&bytes[start..start + row]);
             }
             if let Ok(mut f) = frame.lock() {
-                *f = Some(Frame { width: w, height: h, pix_fmt, data: Arc::new(packed), seq });
+                *f = Some(Frame {
+                    width: w,
+                    height: h,
+                    pix_fmt,
+                    data: Arc::new(packed),
+                    seq,
+                });
             }
         })
         .register()
@@ -444,8 +528,16 @@ fn run_stream(fd: OwnedFd, node: u32, frame: Arc<Mutex<Option<Frame>>>, stop: pw
     let obj = pw::spa::pod::object!(
         pw::spa::utils::SpaTypes::ObjectParamFormat,
         pw::spa::param::ParamType::EnumFormat,
-        pw::spa::pod::property!(pw::spa::param::format::FormatProperties::MediaType, Id, pw::spa::param::format::MediaType::Video),
-        pw::spa::pod::property!(pw::spa::param::format::FormatProperties::MediaSubtype, Id, pw::spa::param::format::MediaSubtype::Raw),
+        pw::spa::pod::property!(
+            pw::spa::param::format::FormatProperties::MediaType,
+            Id,
+            pw::spa::param::format::MediaType::Video
+        ),
+        pw::spa::pod::property!(
+            pw::spa::param::format::FormatProperties::MediaSubtype,
+            Id,
+            pw::spa::param::format::MediaSubtype::Raw
+        ),
         pw::spa::pod::property!(
             pw::spa::param::format::FormatProperties::VideoFormat,
             Choice,
@@ -462,9 +554,18 @@ fn run_stream(fd: OwnedFd, node: u32, frame: Arc<Mutex<Option<Frame>>>, stop: pw
             Choice,
             Range,
             Rectangle,
-            pw::spa::utils::Rectangle { width: 1920, height: 1080 },
-            pw::spa::utils::Rectangle { width: 1, height: 1 },
-            pw::spa::utils::Rectangle { width: 16384, height: 16384 }
+            pw::spa::utils::Rectangle {
+                width: 1920,
+                height: 1080
+            },
+            pw::spa::utils::Rectangle {
+                width: 1,
+                height: 1
+            },
+            pw::spa::utils::Rectangle {
+                width: 16384,
+                height: 16384
+            }
         ),
         pw::spa::pod::property!(
             pw::spa::param::format::FormatProperties::VideoFramerate,
@@ -509,10 +610,16 @@ pub fn capture_all_screens(_count: usize, cursor: bool) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let screens = super::displays();
     for (i, d) in screens.iter().enumerate() {
-        let Some(cut) = locate(d.bounds, &screens) else { break };
-        let Some(f) = latest_frame(cut.source) else { break };
+        let Some(cut) = locate(d.bounds, &screens) else {
+            break;
+        };
+        let Some(f) = latest_frame(cut.source) else {
+            break;
+        };
         log::info!(target: "dyosnap", "screen {i} at {:?}: {cut:?} of a {}x{} frame", d.bounds, f.width, f.height);
-        let Some(mut rgba) = cut_rows(&f, cut) else { break };
+        let Some(mut rgba) = cut_rows(&f, cut) else {
+            break;
+        };
         if f.pix_fmt.starts_with("bgr") {
             for px in rgba.as_chunks_mut::<4>().0 {
                 px.swap(0, 2);
@@ -523,7 +630,9 @@ pub fn capture_all_screens(_count: usize, cursor: bool) -> Vec<PathBuf> {
                 px[3] = 255;
             }
         }
-        let Some(img) = image::RgbaImage::from_raw(cut.w, cut.h, rgba) else { break };
+        let Some(img) = image::RgbaImage::from_raw(cut.w, cut.h, rgba) else {
+            break;
+        };
         let path = temp_file(&format!("screen{i}"), "png");
         if img.save(&path).is_err() {
             break;
@@ -540,7 +649,11 @@ pub fn capture_all_screens(_count: usize, cursor: bool) -> Vec<PathBuf> {
 pub fn ffmpeg_candidates() -> Vec<PathBuf> {
     let mut candidates: Vec<PathBuf> = vec!["/usr/bin/ffmpeg".into()];
     if let Some(path) = std::env::var_os("PATH") {
-        candidates.extend(std::env::split_paths(&path).filter(|d| d.is_absolute()).map(|d| d.join("ffmpeg")));
+        candidates.extend(
+            std::env::split_paths(&path)
+                .filter(|d| d.is_absolute())
+                .map(|d| d.join("ffmpeg")),
+        );
     }
     candidates
 }
@@ -548,18 +661,33 @@ pub fn ffmpeg_candidates() -> Vec<PathBuf> {
 /// Screen N of `displays()` is input N (see `ffmpeg_input_args`); microphones come from
 /// PulseAudio (or PipeWire's Pulse server).
 pub fn list_devices(ffmpeg: &Path) -> Devices {
-    let mut devices = Devices { screen_index: Some(0), screens: (0..16).map(|i| (i, i)).collect(), audio_inputs: Vec::new() };
-    let Ok(out) = Command::new(ffmpeg).args(["-hide_banner", "-sources", "pulse"]).output() else { return devices };
+    let mut devices = Devices {
+        screen_index: Some(0),
+        screens: (0..16).map(|i| (i, i)).collect(),
+        audio_inputs: Vec::new(),
+    };
+    let Ok(out) = Command::new(ffmpeg)
+        .args(["-hide_banner", "-sources", "pulse"])
+        .output()
+    else {
+        return devices;
+    };
     // Lines look like: "* alsa_input.pci-0000_00_1f.3.analog-stereo [Built-in Audio Analog Stereo] (audio)"
     let mut map = Vec::new();
     for line in String::from_utf8_lossy(&out.stdout).lines() {
         let line = line.trim_start_matches(['*', ' ']);
-        let Some(open) = line.find(" [") else { continue };
+        let Some(open) = line.find(" [") else {
+            continue;
+        };
         let name = line[..open].trim().to_string();
         if name.ends_with(".monitor") {
             continue; // the speakers' loopback, not a microphone
         }
-        let desc = line[open + 2..].split(']').next().unwrap_or(&name).to_string();
+        let desc = line[open + 2..]
+            .split(']')
+            .next()
+            .unwrap_or(&name)
+            .to_string();
         map.push((desc.clone(), name));
         devices.audio_inputs.push(desc);
     }
@@ -600,7 +728,10 @@ pub(super) fn h264_encoder() -> H264Encoder {
 
 /// Picks the encoder from the output of `ffmpeg -encoders`.
 fn pick_encoder(list: &str) -> H264Encoder {
-    let has = |name: &str| list.lines().any(|l| l.split_whitespace().nth(1) == Some(name));
+    let has = |name: &str| {
+        list.lines()
+            .any(|l| l.split_whitespace().nth(1) == Some(name))
+    };
     if has("libx264") {
         H264Encoder::X264
     } else if has("libopenh264") {
@@ -612,7 +743,8 @@ fn pick_encoder(list: &str) -> H264Encoder {
 
 /// A note for the recording settings when the encoder makes bigger files.
 pub fn encoder_note() -> Option<&'static str> {
-    (h264_encoder() == H264Encoder::OpenH264).then_some("Larger files: this ffmpeg has no x264 (see README).")
+    (h264_encoder() == H264Encoder::OpenH264)
+        .then_some("Larger files: this ffmpeg has no x264 (see README).")
 }
 
 /// Target bit rate for OpenH264, in bits per second. OpenH264 has no constant-quality
@@ -637,42 +769,89 @@ pub fn video_encoder_args(quality: u32, width: u32, height: u32, fps: u32) -> Ve
     match h264_encoder() {
         H264Encoder::X264 => {
             let crf = 40 - (quality.clamp(1, 100) * 22 / 100);
-            ["-c:v", "libx264", "-preset", "veryfast", "-crf", &crf.to_string(), "-pix_fmt", "yuv420p"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect()
+            [
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                &crf.to_string(),
+                "-pix_fmt",
+                "yuv420p",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect()
         }
         H264Encoder::OpenH264 => {
             let rate = openh264_bitrate(quality, width, height, fps).to_string();
-            ["-c:v", "libopenh264", "-rc_mode", "bitrate", "-b:v", &rate, "-allow_skip_frames", "0", "-pix_fmt", "yuv420p"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect()
+            [
+                "-c:v",
+                "libopenh264",
+                "-rc_mode",
+                "bitrate",
+                "-b:v",
+                &rate,
+                "-allow_skip_frames",
+                "0",
+                "-pix_fmt",
+                "yuv420p",
+            ]
+            .iter()
+            .map(|s| s.to_string())
+            .collect()
         }
     }
 }
 
 pub fn audio_encoder_args() -> Vec<String> {
-    ["-c:a", "aac", "-b:a", "128k"].iter().map(|s| s.to_string()).collect()
-}
-
-/// Output options that make ffmpeg play sound on the default speakers.
-pub fn sound_output_args() -> Vec<String> {
-    ["-af", "aresample=48000,apad=pad_dur=0.3", "-f", "pulse", "-name", "DyoSnap", "DyoSnap"]
+    ["-c:a", "aac", "-b:a", "128k"]
         .iter()
         .map(|s| s.to_string())
         .collect()
 }
 
+/// Output options that make ffmpeg play sound on the default speakers.
+pub fn sound_output_args() -> Vec<String> {
+    [
+        "-af",
+        "aresample=48000,apad=pad_dur=0.3",
+        "-f",
+        "pulse",
+        "-name",
+        "DyoSnap",
+        "DyoSnap",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect()
+}
+
 /// ffmpeg arguments for screen `screen_index` of `displays()` (and the microphone), up to
 /// and including `-i`. Starts a writer that feeds the screen into a named pipe for this
 /// ffmpeg run.
-pub fn ffmpeg_input_args(screen_index: usize, _screen: usize, audio: Option<&str>, fps: u32, _cursor: bool, _clicks: bool) -> Vec<String> {
+pub fn ffmpeg_input_args(
+    screen_index: usize,
+    _screen: usize,
+    audio: Option<&str>,
+    fps: u32,
+    _cursor: bool,
+    _clicks: bool,
+) -> Vec<String> {
     let screens = super::displays();
-    let cut = screens.get(screen_index).and_then(|d| locate(d.bounds, &screens));
+    let cut = screens
+        .get(screen_index)
+        .and_then(|d| locate(d.bounds, &screens));
     let (Some(cut), Some(first)) = (cut, cut.and_then(|c| latest_frame(c.source))) else {
         // Nothing shared: let ffmpeg fail with a readable message.
-        return vec!["-f".into(), "lavfi".into(), "-i".into(), "nullsrc=d=0:s=2x2".into(), "-frames:v".into(), "0".into()];
+        return vec![
+            "-f".into(),
+            "lavfi".into(),
+            "-i".into(),
+            "nullsrc=d=0:s=2x2".into(),
+            "-frames:v".into(),
+            "0".into(),
+        ];
     };
     let fifo = temp_file("frames", "raw");
     let c = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap_or_default();
@@ -708,7 +887,11 @@ pub fn ffmpeg_input_args(screen_index: usize, _screen: usize, audio: Option<&str
             .ok()
             .and_then(|s| s.iter().find(|(d, _)| d == a).map(|(_, n)| n.clone()))
             .unwrap_or_else(|| "default".into());
-        args.extend(["-f", "pulse", "-thread_queue_size", "1024", "-i", &name].iter().map(|s| s.to_string()));
+        args.extend(
+            ["-f", "pulse", "-thread_queue_size", "1024", "-i", &name]
+                .iter()
+                .map(|s| s.to_string()),
+        );
     }
     args
 }
@@ -721,7 +904,11 @@ fn feed(fifo: &Path, cut: Cut, fw: u32, fh: u32, fps: u32) {
     // Opening a pipe for writing waits for the reader; poll so a failed ffmpeg can't hang us.
     let deadline = Instant::now() + Duration::from_secs(10);
     let file = loop {
-        match std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(fifo) {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(fifo)
+        {
             Ok(f) => break Some(f),
             Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
             Err(_) => break None,
@@ -747,7 +934,8 @@ fn feed(fifo: &Path, cut: Cut, fw: u32, fh: u32, fps: u32) {
     let wait_until = Instant::now() + Duration::from_secs(2);
     let window_gone = || {
         !WINDOW_OPEN.load(Ordering::Relaxed)
-            && latest_frame(cut.source).is_some_and(|f| f.seq > CLOSED_AT_SEQ.load(Ordering::Relaxed))
+            && latest_frame(cut.source)
+                .is_some_and(|f| f.seq > CLOSED_AT_SEQ.load(Ordering::Relaxed))
     };
     while Instant::now() < wait_until && !window_gone() {
         std::thread::sleep(Duration::from_millis(10));
@@ -757,7 +945,11 @@ fn feed(fifo: &Path, cut: Cut, fw: u32, fh: u32, fps: u32) {
     let mut last: Option<Arc<Vec<u8>>> = None;
     let mut last_seq = 0;
     loop {
-        if let Some(f) = latest_frame(cut.source) && f.width == fw && f.height == fh && f.seq != last_seq {
+        if let Some(f) = latest_frame(cut.source)
+            && f.width == fw
+            && f.height == fh
+            && f.seq != last_seq
+        {
             last_seq = f.seq;
             last = cut_rows(&f, cut).map(Arc::new);
         }
@@ -777,9 +969,18 @@ fn feed(fifo: &Path, cut: Cut, fw: u32, fh: u32, fps: u32) {
 }
 
 /// Without ffmpeg there is no recorder on Linux; this command explains that.
-pub fn fallback_record_command(_rect_global: [f32; 4], _cursor: bool, _clicks: bool, _audio: bool, _out: &Path) -> Command {
+pub fn fallback_record_command(
+    _rect_global: [f32; 4],
+    _cursor: bool,
+    _clicks: bool,
+    _audio: bool,
+    _out: &Path,
+) -> Command {
     let mut c = Command::new("sh");
-    c.args(["-c", "echo 'Recording needs ffmpeg. Install it with your package manager.' >&2; exit 1"]);
+    c.args([
+        "-c",
+        "echo 'Recording needs ffmpeg. Install it with your package manager.' >&2; exit 1",
+    ]);
     c
 }
 
@@ -815,7 +1016,8 @@ mod tests {
 
     #[test]
     fn encoder_is_picked_from_the_list() {
-        let x = " V....D libx264              libx264 H.264\n V....D libopenh264          OpenH264\n";
+        let x =
+            " V....D libx264              libx264 H.264\n V....D libopenh264          OpenH264\n";
         let o = " V....D libopenh264          OpenH264 H.264\n";
         assert_eq!(pick_encoder(x), H264Encoder::X264);
         assert_eq!(pick_encoder(o), H264Encoder::OpenH264);
@@ -829,21 +1031,62 @@ mod tests {
     #[test]
     fn screens_are_found_in_their_stream() {
         // One stream per screen: the whole frame.
-        let c = cut_in(r(1920.0, 0.0, 1920.0, 1080.0), r(1920.0, 0.0, 1920.0, 1080.0), 1920, 1080).unwrap();
+        let c = cut_in(
+            r(1920.0, 0.0, 1920.0, 1080.0),
+            r(1920.0, 0.0, 1920.0, 1080.0),
+            1920,
+            1080,
+        )
+        .unwrap();
         assert_eq!((c.x, c.y, c.w, c.h), (0, 0, 1920, 1080));
         // KDE's whole desktop as one stream, at 2x: the right screen is the right half.
-        let c = cut_in(r(1920.0, 0.0, 1920.0, 1080.0), r(0.0, 0.0, 3840.0, 1080.0), 7680, 2160).unwrap();
+        let c = cut_in(
+            r(1920.0, 0.0, 1920.0, 1080.0),
+            r(0.0, 0.0, 3840.0, 1080.0),
+            7680,
+            2160,
+        )
+        .unwrap();
         assert_eq!((c.x, c.y, c.w, c.h), (3840, 0, 3840, 2160));
         // A stream of another screen does not show it.
-        assert!(cut_in(r(1920.0, 0.0, 1920.0, 1080.0), r(0.0, 0.0, 1920.0, 1080.0), 1920, 1080).is_none());
+        assert!(
+            cut_in(
+                r(1920.0, 0.0, 1920.0, 1080.0),
+                r(0.0, 0.0, 1920.0, 1080.0),
+                1920,
+                1080
+            )
+            .is_none()
+        );
     }
 
     #[test]
     fn cut_rows_takes_the_screen_out_of_the_frame() {
         // 4 x 2 frame, each pixel's first byte is its x; cut the right half.
-        let data: Vec<u8> = (0..2).flat_map(|_| (0..4u8).flat_map(|x| [x, 0, 0, 255])).collect();
-        let f = Frame { width: 4, height: 2, pix_fmt: "rgba", data: Arc::new(data), seq: 1 };
-        let rows = cut_rows(&f, Cut { source: 0, x: 2, y: 0, w: 2, h: 2 }).unwrap();
-        assert_eq!(rows.chunks(4).map(|p| p[0]).collect::<Vec<_>>(), vec![2, 3, 2, 3]);
+        let data: Vec<u8> = (0..2)
+            .flat_map(|_| (0..4u8).flat_map(|x| [x, 0, 0, 255]))
+            .collect();
+        let f = Frame {
+            width: 4,
+            height: 2,
+            pix_fmt: "rgba",
+            data: Arc::new(data),
+            seq: 1,
+        };
+        let rows = cut_rows(
+            &f,
+            Cut {
+                source: 0,
+                x: 2,
+                y: 0,
+                w: 2,
+                h: 2,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            rows.chunks(4).map(|p| p[0]).collect::<Vec<_>>(),
+            vec![2, 3, 2, 3]
+        );
     }
 }

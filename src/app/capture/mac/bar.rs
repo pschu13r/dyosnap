@@ -62,12 +62,21 @@ pub(in crate::app::capture) fn bar(ui: &mut Ui, b: &Bar) -> (Option<Action>, Vec
     }
     let dot = pos2(r.min.x + PAD_LEFT + DOT / 2.0, r.center().y);
     painter.circle_filled(dot, DOT / 2.0, tone(b.paused));
-    digits(&painter, pos2(dot.x + DOT / 2.0 + DOT_GAP, r.center().y), b.elapsed, &font(13.0, 600), Color32::WHITE);
+    digits(
+        &painter,
+        pos2(dot.x + DOT / 2.0 + DOT_GAP, r.center().y),
+        b.elapsed,
+        &font(13.0, 600),
+        Color32::WHITE,
+    );
 
     // From the right.
     let mut right = r.max.x - PAD_RIGHT;
     let mut slot = || {
-        let at = Rect::from_min_size(pos2(right - BUTTON, r.center().y - BUTTON / 2.0), Vec2::splat(BUTTON));
+        let at = Rect::from_min_size(
+            pos2(right - BUTTON, r.center().y - BUTTON / 2.0),
+            Vec2::splat(BUTTON),
+        );
         right = at.min.x - BUTTON_GAP;
         at
     };
@@ -77,20 +86,71 @@ pub(in crate::app::capture) fn bar(ui: &mut Ui, b: &Bar) -> (Option<Action>, Vec
 
     let mut act = None;
     let mut tips = Vec::new();
-    let mut button = |ui: &mut Ui, id: &str, at: Rect, tone: Tone, icon: &Glyph, tip: &str, key: &str, does: Action| {
-        if Button::new("").tone(tone).icon(icon).id(Id::new(id)).at(ui, &look, at).clicked() {
+    let mut button = |ui: &mut Ui,
+                      id: &str,
+                      at: Rect,
+                      tone: Tone,
+                      icon: &Glyph,
+                      tip: &str,
+                      key: &str,
+                      does: Action| {
+        if Button::new("")
+            .tone(tone)
+            .icon(icon)
+            .id(Id::new(id))
+            .at(ui, &look, at)
+            .clicked()
+        {
             act = Some(does);
         }
-        tips.push((at, if key.is_empty() { tip.to_string() } else { format!("{tip} ({key})") }));
+        tips.push((
+            at,
+            if key.is_empty() {
+                tip.to_string()
+            } else {
+                format!("{tip} ({key})")
+            },
+        ));
     };
     // In the order of the Tab key: from the left.
     if let Some(at) = pause {
-        let (tip, icon) = if b.paused { ("Resume recording", &PLAY) } else { ("Pause recording", &PAUSE) };
+        let (tip, icon) = if b.paused {
+            ("Resume recording", &PLAY)
+        } else {
+            ("Pause recording", &PAUSE)
+        };
         // One id for both, so the keyboard stays on the button.
-        button(ui, "recbar_pause", at, Tone::Soft, icon, tip, b.pause_key, Action::PauseRec);
+        button(
+            ui,
+            "recbar_pause",
+            at,
+            Tone::Soft,
+            icon,
+            tip,
+            b.pause_key,
+            Action::PauseRec,
+        );
     }
-    button(ui, "recbar_stop", stop, Tone::Red, &STOP, "Stop recording", b.stop_key, Action::FinishRec);
-    button(ui, "recbar_cancel", cancel, Tone::Soft, &CANCEL, "Cancel recording", "", Action::CancelRec);
+    button(
+        ui,
+        "recbar_stop",
+        stop,
+        Tone::Red,
+        &STOP,
+        "Stop recording",
+        b.stop_key,
+        Action::FinishRec,
+    );
+    button(
+        ui,
+        "recbar_cancel",
+        cancel,
+        Tone::Soft,
+        &CANCEL,
+        "Cancel recording",
+        "",
+        Action::CancelRec,
+    );
     end_style(&ctx);
     (act, tips)
 }

@@ -21,12 +21,22 @@ pub(crate) struct Glyph {
 impl Glyph {
     /// A path drawn as a line of `width` view box units.
     pub const fn line(d: &'static str, view: f32, size: f32, width: f32) -> Self {
-        Self { d, view, size, stroke: Some(width) }
+        Self {
+            d,
+            view,
+            size,
+            stroke: Some(width),
+        }
     }
 
     /// A filled path.
     pub const fn filled(d: &'static str, view: f32, size: f32) -> Self {
-        Self { d, view, size, stroke: None }
+        Self {
+            d,
+            view,
+            size,
+            stroke: None,
+        }
     }
 
     /// The same icon in another size on screen; the line grows with it.
@@ -45,21 +55,32 @@ impl Icons {
     pub fn paint(&mut self, p: &egui::Painter, center: Pos2, g: &Glyph, color: Color32) {
         let ppp = p.ctx().pixels_per_point();
         let px = (g.size * ppp).round().max(1.0) as u32;
-        let tex = self.0.entry((g.d.as_ptr() as usize, px, g.stroke.map(f32::to_bits))).or_insert_with(|| {
-            let name = format!("icon-{px}-{}", g.d);
-            p.ctx().load_texture(name, raster(g, px), TextureOptions::LINEAR)
-        });
+        let tex = self
+            .0
+            .entry((g.d.as_ptr() as usize, px, g.stroke.map(f32::to_bits)))
+            .or_insert_with(|| {
+                let name = format!("icon-{px}-{}", g.d);
+                p.ctx()
+                    .load_texture(name, raster(g, px), TextureOptions::LINEAR)
+            });
         // On whole pixels, so the lines are not smeared.
         let size = Vec2::splat(px as f32 / ppp);
         let min = center - size / 2.0;
         let min = pos2((min.x * ppp).round() / ppp, (min.y * ppp).round() / ppp);
-        p.image(tex.id(), Rect::from_min_size(min, size), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), color);
+        p.image(
+            tex.id(),
+            Rect::from_min_size(min, size),
+            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            color,
+        );
     }
 }
 
 fn raster(g: &Glyph, px: u32) -> ColorImage {
     let empty = || ColorImage::filled([px as usize, px as usize], Color32::TRANSPARENT);
-    let (Some(mut map), Some(path)) = (Pixmap::new(px, px), parse(g.d)) else { return empty() };
+    let (Some(mut map), Some(path)) = (Pixmap::new(px, px), parse(g.d)) else {
+        return empty();
+    };
     let mut paint = Paint::default();
     paint.set_color_rgba8(255, 255, 255, 255);
     paint.anti_alias = true;
@@ -67,12 +88,21 @@ fn raster(g: &Glyph, px: u32) -> ColorImage {
     let to_px = Transform::from_scale(scale, scale);
     match g.stroke {
         Some(width) => {
-            let stroke = tiny_skia::Stroke { width, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Default::default() };
+            let stroke = tiny_skia::Stroke {
+                width,
+                line_cap: LineCap::Round,
+                line_join: LineJoin::Round,
+                ..Default::default()
+            };
             map.stroke_path(&path, &paint, &stroke, to_px, None);
         }
         None => map.fill_path(&path, &paint, FillRule::Winding, to_px, None),
     }
-    let pixels = map.pixels().iter().map(|q| Color32::from_white_alpha(q.alpha())).collect();
+    let pixels = map
+        .pixels()
+        .iter()
+        .map(|q| Color32::from_white_alpha(q.alpha()))
+        .collect();
     ColorImage::new([px as usize, px as usize], pixels)
 }
 
@@ -84,7 +114,11 @@ struct Scan<'a> {
 
 impl Scan<'_> {
     fn skip(&mut self) {
-        while self.s.get(self.at).is_some_and(|c| c.is_ascii_whitespace() || *c == b',') {
+        while self
+            .s
+            .get(self.at)
+            .is_some_and(|c| c.is_ascii_whitespace() || *c == b',')
+        {
             self.at += 1;
         }
     }
@@ -111,13 +145,19 @@ impl Scan<'_> {
             }
             self.at += 1;
         }
-        std::str::from_utf8(&self.s[start..self.at]).ok()?.parse().ok()
+        std::str::from_utf8(&self.s[start..self.at])
+            .ok()?
+            .parse()
+            .ok()
     }
 }
 
 /// The part of SVG's path syntax the design uses: M L H V C S A Z, absolute and relative.
 fn parse(d: &str) -> Option<tiny_skia::Path> {
-    let mut s = Scan { s: d.as_bytes(), at: 0 };
+    let mut s = Scan {
+        s: d.as_bytes(),
+        at: 0,
+    };
     let mut b = PathBuilder::new();
     let (mut at, mut start) = (pos2(0.0, 0.0), pos2(0.0, 0.0));
     let mut cmd = 0u8;
@@ -218,11 +258,23 @@ fn arc(b: &mut PathBuilder, from: Pos2, to: Pos2, r: Vec2, turn: f32, large: boo
         d -= std::f32::consts::TAU;
     }
     // The slack keeps a half turn that rounds to a hair more at two quarters.
-    let n = (d.abs() / std::f32::consts::FRAC_PI_2 - 0.001).ceil().max(1.0) as usize;
+    let n = (d.abs() / std::f32::consts::FRAC_PI_2 - 0.001)
+        .ceil()
+        .max(1.0) as usize;
     let step = d / n as f32;
     let h = 4.0 / 3.0 * (step / 4.0).tan();
-    let on = |a: f32| c + vec2(cos * rx * a.cos() - sin * ry * a.sin(), sin * rx * a.cos() + cos * ry * a.sin());
-    let tangent = |a: f32| vec2(-cos * rx * a.sin() - sin * ry * a.cos(), -sin * rx * a.sin() + cos * ry * a.cos());
+    let on = |a: f32| {
+        c + vec2(
+            cos * rx * a.cos() - sin * ry * a.sin(),
+            sin * rx * a.cos() + cos * ry * a.sin(),
+        )
+    };
+    let tangent = |a: f32| {
+        vec2(
+            -cos * rx * a.sin() - sin * ry * a.cos(),
+            -sin * rx * a.sin() + cos * ry * a.cos(),
+        )
+    };
     for i in 0..n {
         let (s0, s1) = (a0 + step * i as f32, a0 + step * (i + 1) as f32);
         let (c1, c2, end) = (on(s0) + tangent(s0) * h, on(s1) - tangent(s1) * h, on(s1));
@@ -238,7 +290,10 @@ mod tests {
     fn compact_numbers_and_arcs_parse() {
         let path = parse("M4 16l.8-3.400L13.600 3.800a1.400 1.400 0 0 1 2 0H4v-2z").unwrap();
         let b = path.bounds();
-        assert!((b.left() - 4.0).abs() < 0.01 && b.right() >= 15.5 && b.bottom() <= 16.01, "{b:?}");
+        assert!(
+            (b.left() - 4.0).abs() < 0.01 && b.right() >= 15.5 && b.bottom() <= 16.01,
+            "{b:?}"
+        );
     }
 
     #[test]
@@ -249,13 +304,23 @@ mod tests {
         ] {
             assert!(parse(d).is_some(), "{d}");
         }
-        let oval = parse("M10 4.5c4 0 7 2.4 7 5.5s-3 5.5-7 5.5-7-2.4-7-5.5 3-5.5 7-5.5z").unwrap().bounds();
-        assert!((oval.width() - 14.0).abs() < 0.01 && (oval.height() - 11.0).abs() < 0.01, "{oval:?}");
+        let oval = parse("M10 4.5c4 0 7 2.4 7 5.5s-3 5.5-7 5.5-7-2.4-7-5.5 3-5.5 7-5.5z")
+            .unwrap()
+            .bounds();
+        assert!(
+            (oval.width() - 14.0).abs() < 0.01 && (oval.height() - 11.0).abs() < 0.01,
+            "{oval:?}"
+        );
     }
 
     #[test]
     fn a_circle_of_two_arcs_is_round() {
-        let b = parse("M2.3 10a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0z").unwrap().bounds();
-        assert!((b.width() - 3.4).abs() < 0.05 && (b.height() - 3.4).abs() < 0.05, "{b:?}");
+        let b = parse("M2.3 10a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0z")
+            .unwrap()
+            .bounds();
+        assert!(
+            (b.width() - 3.4).abs() < 0.05 && (b.height() - 3.4).abs() < 0.05,
+            "{b:?}"
+        );
     }
 }

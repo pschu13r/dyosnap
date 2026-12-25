@@ -9,7 +9,12 @@ use egui::epaint::{Mesh, RectShape};
 /// The dim around the area, rgba(6, 8, 24, 0.5).
 const DIM: Color32 = Color32::from_rgba_premultiplied(3, 4, 12, 128);
 
-const FULL_SCREEN: Glyph = Glyph::line("M11.500 4H16v4.500M16 4l-5 5M8.500 16H4v-4.500M4 16l5-5", 20.0, 17.0, 1.6);
+const FULL_SCREEN: Glyph = Glyph::line(
+    "M11.500 4H16v4.500M16 4l-5 5M8.500 16H4v-4.500M4 16l5-5",
+    20.0,
+    17.0,
+    1.6,
+);
 
 /// The loupe: 77 points across, 11 x 11 pixels at 7 points each inside a white ring.
 const LOUPE: f32 = 77.0;
@@ -60,7 +65,11 @@ pub(in crate::app::capture) struct Overlay<'a> {
     pub shot_taken: Option<Rect>,
 }
 
-pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: Overlay) -> SelectOut {
+pub(in crate::app::capture) fn overlay(
+    ui: &mut Ui,
+    painter: &egui::Painter,
+    o: Overlay,
+) -> SelectOut {
     let ctx = ui.ctx().clone();
     let look = begin_style(ui, true);
     // As it was before this frame: a key press acts on what was there when it was made.
@@ -82,7 +91,11 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
     // stays, and so would the crosshair and the loupe. The real mouse decides, and where there
     // is none (Linux) the screen with the pointer.
     .filter(|_| {
-        o.drag.is_some() || o.real_mouse.map_or(!cfg!(target_os = "linux") || o.has_mouse, |m| o.bounds.contains(m))
+        o.drag.is_some()
+            || o.real_mouse
+                .map_or(!cfg!(target_os = "linux") || o.has_mouse, |m| {
+                    o.bounds.contains(m)
+                })
     });
 
     // The window that a click takes, else the area.
@@ -101,9 +114,19 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
             if o.shot {
                 // One pixel wide, on the outer pixels of the area: the last row and column are
                 // the ones the crosshair runs through.
-                painter.rect_stroke(lr, 0.0, Stroke::new(1.0 / o.grid.scale, Color32::WHITE), StrokeKind::Inside);
+                painter.rect_stroke(
+                    lr,
+                    0.0,
+                    Stroke::new(1.0 / o.grid.scale, Color32::WHITE),
+                    StrokeKind::Inside,
+                );
             } else {
-                painter.rect_stroke(lr, 0.0, Stroke::new(1.5, Color32::WHITE), StrokeKind::Outside);
+                painter.rect_stroke(
+                    lr,
+                    0.0,
+                    Stroke::new(1.5, Color32::WHITE),
+                    StrokeKind::Outside,
+                );
                 handles(painter, lr);
             }
         }
@@ -122,16 +145,29 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
             true => "Drag to move or resize",
             false => "Drag to move or resize, also onto another screen",
         };
-        hint(painter, full, 10.0, &[drag, "Enter: record", "Esc: cancel"], Color32::from_rgb(0xdf, 0xe1, 0xe7));
+        hint(
+            painter,
+            full,
+            10.0,
+            &[drag, "Enter: record", "Esc: cancel"],
+            Color32::from_rgb(0xdf, 0xe1, 0xe7),
+        );
         let panel_rect = panel::place(lr, full, panel::height(*o.options_open, o.has_ff));
 
         // Size and "whole screen", at the top right inside the area; above the panel where a
         // small area leaves no room for both.
-        let size = format!("{} × {}", (r.width() * o.scale).round(), (r.height() * o.scale).round());
+        let size = format!(
+            "{} × {}",
+            (r.width() * o.scale).round(),
+            (r.height() * o.scale).round()
+        );
         let number = font(13.0, 600);
         let pill_w = digits_width(painter, &size, &number) + 26.0;
         let width = pill_w + 8.0 + 32.0;
-        let mut group = Rect::from_min_size(pos2(lr.max.x - 16.0 - width, lr.min.y + 16.0), vec2(width, 32.0));
+        let mut group = Rect::from_min_size(
+            pos2(lr.max.x - 16.0 - width, lr.min.y + 16.0),
+            vec2(width, 32.0),
+        );
         // The panel left a small area to keep its handles free: these must not cover them
         // instead. They go to the other side of the area.
         let side = panel::side(lr, full);
@@ -139,28 +175,50 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
             let y = match side {
                 panel::Side::Below => {
                     let above = lr.min.y - panel::APART - 32.0;
-                    if above >= full.min.y + 4.0 { above } else { panel_rect.max.y + 8.0 }
+                    if above >= full.min.y + 4.0 {
+                        above
+                    } else {
+                        panel_rect.max.y + 8.0
+                    }
                 }
                 _ => {
                     let below = lr.max.y + panel::APART;
-                    if below + 32.0 <= full.max.y - 4.0 { below } else { panel_rect.min.y - 8.0 - 32.0 }
+                    if below + 32.0 <= full.max.y - 4.0 {
+                        below
+                    } else {
+                        panel_rect.min.y - 8.0 - 32.0
+                    }
                 }
             };
             group = Rect::from_min_size(pos2(lr.center().x - width / 2.0, y), group.size());
         }
         if group.intersects(panel_rect.expand(6.0)) {
             let above = panel_rect.min.y - 8.0 - 32.0;
-            let y = if above >= full.min.y + 4.0 { above } else { panel_rect.max.y + 8.0 };
+            let y = if above >= full.min.y + 4.0 {
+                above
+            } else {
+                panel_rect.max.y + 8.0
+            };
             group = Rect::from_min_size(pos2(panel_rect.center().x - width / 2.0, y), group.size());
         }
-        let x = group.min.x.clamp(full.min.x + 4.0, (full.max.x - 4.0 - width).max(full.min.x + 4.0));
+        let x = group.min.x.clamp(
+            full.min.x + 4.0,
+            (full.max.x - 4.0 - width).max(full.min.x + 4.0),
+        );
         group = group.translate(vec2(x - group.min.x, 0.0));
         let pill = Rect::from_min_size(group.min, vec2(pill_w, 32.0));
         glass(painter, pill, 16.0, true);
-        digits(painter, pos2(pill.min.x + 13.0, pill.center().y), &size, &number, Color32::WHITE);
+        digits(
+            painter,
+            pos2(pill.min.x + 13.0, pill.center().y),
+            &size,
+            &number,
+            Color32::WHITE,
+        );
         let button = Rect::from_min_size(pos2(pill.max.x + 8.0, pill.min.y), vec2(32.0, 32.0));
         let resp = widgets::control(ui, Id::new(("fullscreen_btn", o.si)), button, true);
-        let is_full = (r.min - o.bounds.min).length() < 1.0 && (r.max - o.bounds.max).length() < 1.0;
+        let is_full =
+            (r.min - o.bounds.min).length() < 1.0 && (r.max - o.bounds.max).length() < 1.0;
         glass(painter, button, 16.0, true);
         if is_full {
             painter.rect_filled(button, 16.0, widgets::ACCENT);
@@ -168,9 +226,18 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
         widgets::feedback(painter, &look, button, 16.0, &resp);
         widgets::focus_ring(painter, &look, button, 16.0, &resp);
         widgets::paint_icon(painter, button.center(), &FULL_SCREEN, Color32::WHITE);
-        if resp.on_hover_text(if is_full { "Back to the chosen area" } else { "Record the whole screen" }).clicked() {
+        if resp
+            .on_hover_text(if is_full {
+                "Back to the chosen area"
+            } else {
+                "Record the whole screen"
+            })
+            .clicked()
+        {
             if is_full {
-                *o.rect = Some(o.before_full.take().unwrap_or_else(|| Rect::from_center_size(o.bounds.center(), o.bounds.size() * 0.75)));
+                *o.rect = Some(o.before_full.take().unwrap_or_else(|| {
+                    Rect::from_center_size(o.bounds.center(), o.bounds.size() * 0.75)
+                }));
             } else {
                 *o.before_full = Some(r);
                 *o.rect = Some(o.bounds);
@@ -198,7 +265,9 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
     }
     // Over a menu (or a tooltip): the pointer is on it, not on the picture.
     if let Some(m) = mouse.map(|m| m - offset)
-        && ctx.layer_id_at(m).is_some_and(|l| l.order != egui::Order::Background)
+        && ctx
+            .layer_id_at(m)
+            .is_some_and(|l| l.order != egui::Order::Background)
     {
         over_ui = true;
     }
@@ -211,7 +280,8 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
         (true, _) => !o.windows,
         (false, None) => !over_ui,
         (false, Some(r)) => {
-            matches!(o.drag, Some(SelDrag::New(_))) || (o.drag.is_none() && !over_ui && edges_near(r, m, 8.0) == 0 && !r.contains(m))
+            matches!(o.drag, Some(SelDrag::New(_)))
+                || (o.drag.is_none() && !over_ui && edges_near(r, m, 8.0) == 0 && !r.contains(m))
         }
     });
     let px = cross.map(|m| o.grid.pixel_at(m));
@@ -222,25 +292,52 @@ pub(in crate::app::capture) fn overlay(ui: &mut Ui, painter: &egui::Painter, o: 
     let choose = if o.shot && o.windows && o.has_mouse {
         Some(["Click a window", "Drag for an area", "Esc: cancel"])
     } else if o.shot && o.has_mouse {
-        Some(["Drag to choose the area", "Enter: whole screen", "Esc: cancel"])
+        Some([
+            "Drag to choose the area",
+            "Enter: whole screen",
+            "Esc: cancel",
+        ])
     } else if !o.shot && o.rect.is_none() && o.has_mouse {
-        Some(["Drag to choose the area to record", "Enter: whole screen", "Esc: cancel"])
+        Some([
+            "Drag to choose the area to record",
+            "Enter: whole screen",
+            "Esc: cancel",
+        ])
     } else {
         None
     };
     if let Some(parts) = choose {
-        hint(painter, full, 34.0, &parts, Color32::from_rgb(0xd3, 0xd6, 0xdd));
+        hint(
+            painter,
+            full,
+            34.0,
+            &parts,
+            Color32::from_rgb(0xd3, 0xd6, 0xdd),
+        );
     }
     if let (Some(px), Some(tex)) = (px, o.tex) {
         // The size of the area while dragging, else the position of the pixel.
         let (w, h) = match (o.drag, *o.rect) {
-            (Some(_), Some(r)) => o.grid.rect_pixels(r).map_or((0, 0), |p| (p[2] - p[0], p[3] - p[1])),
+            (Some(_), Some(r)) => o
+                .grid
+                .rect_pixels(r)
+                .map_or((0, 0), |p| (p[2] - p[0], p[3] - p[1])),
             _ => (px[0], px[1]),
         };
-        let c = o.img.pixels().get(px[1] as usize * o.img.width() + px[0] as usize).map_or([0; 4], |c| c.to_srgba_unmultiplied());
+        let c = o
+            .img
+            .pixels()
+            .get(px[1] as usize * o.img.width() + px[0] as usize)
+            .map_or([0; 4], |c| c.to_srgba_unmultiplied());
         let mouse = screen_rect.min + vec2(px[0] as f32, px[1] as f32) / o.grid.scale;
         loupe(painter, full, mouse, tex, o.img.resolution(), px);
-        readout(painter, full, mouse, &format!("{w} × {h}"), [c[0], c[1], c[2]]);
+        readout(
+            painter,
+            full,
+            mouse,
+            &format!("{w} × {h}"),
+            [c[0], c[1], c[2]],
+        );
     }
 
     // macOS: the other screens' lines go when the mouse leaves; nothing else wakes a window
@@ -289,13 +386,29 @@ pub(super) fn dim_around(painter: &egui::Painter, full: Rect, lr: Rect) {
 
 /// The middles of the eight handles of an area.
 pub(super) fn handle_points(r: Rect) -> [Pos2; 8] {
-    [r.left_top(), r.right_top(), r.left_bottom(), r.right_bottom(), r.center_top(), r.center_bottom(), r.left_center(), r.right_center()]
+    [
+        r.left_top(),
+        r.right_top(),
+        r.left_bottom(),
+        r.right_bottom(),
+        r.center_top(),
+        r.center_bottom(),
+        r.left_center(),
+        r.right_center(),
+    ]
 }
 
 /// The eight round handles of a recording's area.
 fn handles(painter: &egui::Painter, lr: Rect) {
     for c in handle_points(lr) {
-        drop_shadow(painter, Rect::from_center_size(c, vec2(12.0, 12.0)), 6.0, 1, 4, black(0.4));
+        drop_shadow(
+            painter,
+            Rect::from_center_size(c, vec2(12.0, 12.0)),
+            6.0,
+            1,
+            4,
+            black(0.4),
+        );
         painter.circle_filled(c, 6.0, Color32::WHITE);
         painter.circle_stroke(c, 6.0, Stroke::new(0.5, black(0.4)));
     }
@@ -308,9 +421,21 @@ fn crosshair(painter: &egui::Painter, full: Rect, origin: Pos2, scale: f32, px: 
     let (x, y) = (origin.x + px[0] as f32 * one, origin.y + px[1] as f32 * one);
     let color = white(0.55);
     // In two parts: where the lines cross, the see-through white would add up.
-    painter.rect_filled(Rect::from_min_max(pos2(x, full.min.y), pos2(x + one, full.max.y)), 0.0, color);
-    painter.rect_filled(Rect::from_min_max(pos2(full.min.x, y), pos2(x, y + one)), 0.0, color);
-    painter.rect_filled(Rect::from_min_max(pos2(x + one, y), pos2(full.max.x, y + one)), 0.0, color);
+    painter.rect_filled(
+        Rect::from_min_max(pos2(x, full.min.y), pos2(x + one, full.max.y)),
+        0.0,
+        color,
+    );
+    painter.rect_filled(
+        Rect::from_min_max(pos2(full.min.x, y), pos2(x, y + one)),
+        0.0,
+        color,
+    );
+    painter.rect_filled(
+        Rect::from_min_max(pos2(x + one, y), pos2(full.max.x, y + one)),
+        0.0,
+        color,
+    );
 }
 
 /// Where the loupe goes for the mouse at `mouse`: at its bottom right, left of it or above
@@ -319,14 +444,29 @@ fn loupe_rect(full: Rect, mouse: Pos2) -> Rect {
     // Between loupe and mouse, the room of the card below the loupe, and left to the edge.
     let (apart, card, margin) = (20.0, CARD_GAP + CARD_HEIGHT, 12.0);
     let beside = apart + LOUPE;
-    let x = if mouse.x + beside > full.max.x { mouse.x - beside } else { mouse.x + apart };
-    let y = if mouse.y + beside + card + margin > full.max.y { mouse.y - beside - card } else { mouse.y + apart };
+    let x = if mouse.x + beside > full.max.x {
+        mouse.x - beside
+    } else {
+        mouse.x + apart
+    };
+    let y = if mouse.y + beside + card + margin > full.max.y {
+        mouse.y - beside - card
+    } else {
+        mouse.y + apart
+    };
     Rect::from_min_size(pos2(x, y), vec2(LOUPE, LOUPE))
 }
 
 /// The round loupe: the pixels around pixel `px`, magnified, the middle one framed. Past the
 /// edge of the picture the edge pixel repeats.
-fn loupe(painter: &egui::Painter, full: Rect, mouse: Pos2, tex: &TextureHandle, img_size: [usize; 2], px: [u32; 2]) {
+fn loupe(
+    painter: &egui::Painter,
+    full: Rect,
+    mouse: Pos2,
+    tex: &TextureHandle,
+    img_size: [usize; 2],
+    px: [u32; 2],
+) {
     let r = loupe_rect(full, mouse);
     let (c, radius) = (r.center(), LOUPE / 2.0);
     drop_shadow(painter, r, radius, 7, 20, black(0.5));
@@ -336,8 +476,14 @@ fn loupe(painter: &egui::Painter, full: Rect, mouse: Pos2, tex: &TextureHandle, 
     let half = LOUPE / CELL / 2.0;
     let (w, h) = (img_size[0].max(1) as f32, img_size[1].max(1) as f32);
     let uv = Rect::from_min_max(
-        pos2((px[0] as f32 + 0.5 - half) / w, (px[1] as f32 + 0.5 - half) / h),
-        pos2((px[0] as f32 + 0.5 + half) / w, (px[1] as f32 + 0.5 + half) / h),
+        pos2(
+            (px[0] as f32 + 0.5 - half) / w,
+            (px[1] as f32 + 0.5 - half) / h,
+        ),
+        pos2(
+            (px[0] as f32 + 0.5 + half) / w,
+            (px[1] as f32 + 0.5 + half) / h,
+        ),
     );
     painter.add(RectShape::filled(r, radius, Color32::WHITE).with_texture(tex.id(), uv));
     // The pixel grid.
@@ -347,15 +493,47 @@ fn loupe(painter: &egui::Painter, full: Rect, mouse: Pos2, tex: &TextureHandle, 
         let at = inset + i as f32 * CELL;
         let off = at + 0.5 - radius;
         let chord = (radius * radius - off * off).max(0.0).sqrt();
-        painter.rect_filled(Rect::from_min_max(pos2(r.min.x + at, c.y - chord), pos2(r.min.x + at + 1.0, c.y + chord)), 0.0, line);
-        painter.rect_filled(Rect::from_min_max(pos2(c.x - chord, r.min.y + at), pos2(c.x + chord, r.min.y + at + 1.0)), 0.0, line);
+        painter.rect_filled(
+            Rect::from_min_max(
+                pos2(r.min.x + at, c.y - chord),
+                pos2(r.min.x + at + 1.0, c.y + chord),
+            ),
+            0.0,
+            line,
+        );
+        painter.rect_filled(
+            Rect::from_min_max(
+                pos2(c.x - chord, r.min.y + at),
+                pos2(c.x + chord, r.min.y + at + 1.0),
+            ),
+            0.0,
+            line,
+        );
     }
     inner_shade(painter, c, radius);
     // The middle pixel.
-    let cell = Rect::from_min_size(r.min + Vec2::splat(inset + (PIXELS / 2) as f32 * CELL), Vec2::splat(CELL + 1.0));
-    painter.rect_stroke(cell, 0.0, Stroke::new(1.0, Color32::BLACK), StrokeKind::Outside);
-    painter.rect_stroke(cell, 0.0, Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
-    painter.rect_stroke(cell.shrink(1.0), 0.0, Stroke::new(0.5, Color32::BLACK), StrokeKind::Inside);
+    let cell = Rect::from_min_size(
+        r.min + Vec2::splat(inset + (PIXELS / 2) as f32 * CELL),
+        Vec2::splat(CELL + 1.0),
+    );
+    painter.rect_stroke(
+        cell,
+        0.0,
+        Stroke::new(1.0, Color32::BLACK),
+        StrokeKind::Outside,
+    );
+    painter.rect_stroke(
+        cell,
+        0.0,
+        Stroke::new(1.0, Color32::WHITE),
+        StrokeKind::Inside,
+    );
+    painter.rect_stroke(
+        cell.shrink(1.0),
+        0.0,
+        Stroke::new(0.5, Color32::BLACK),
+        StrokeKind::Inside,
+    );
     // The white ring.
     painter.circle_stroke(c, radius - 3.5, Stroke::new(0.5, black(0.3)));
     painter.circle_stroke(c, radius - 3.0, Stroke::new(3.0, Color32::WHITE));
@@ -377,7 +555,11 @@ fn inner_shade(painter: &egui::Painter, c: Pos2, radius: f32) {
         let dir = vec2(a.cos(), a.sin());
         for (k, depth) in DEPTHS.iter().enumerate() {
             let p = dir * (radius - depth);
-            let alpha = if k + 1 == DEPTHS.len() { 0.0 } else { 0.22 * covered((p - vec2(0.0, 3.9)).length() - radius) };
+            let alpha = if k + 1 == DEPTHS.len() {
+                0.0
+            } else {
+                0.22 * covered((p - vec2(0.0, 3.9)).length() - radius)
+            };
             mesh.colored_vertex(c + p, black(alpha));
         }
     }
@@ -397,20 +579,42 @@ fn inner_shade(painter: &egui::Painter, c: Pos2, radius: f32) {
 fn readout(painter: &egui::Painter, full: Rect, mouse: Pos2, size: &str, c: [u8; 3]) {
     let l = loupe_rect(full, mouse);
     let strong = font(12.0, 600);
-    let hex = painter.layout_no_wrap(format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]), font(11.0, 400), Color32::from_rgb(0xc3, 0xc6, 0xce));
+    let hex = painter.layout_no_wrap(
+        format!("{:02X}{:02X}{:02X}", c[0], c[1], c[2]),
+        font(11.0, 400),
+        Color32::from_rgb(0xc3, 0xc6, 0xce),
+    );
     let size_width = digits_width(painter, size, &strong);
     // The swatch, the gap and the colour's code.
     let row_width = 8.0 + 4.0 + hex.size().x;
     let width = LOUPE.max(size_width.max(row_width) + 14.0);
-    let x = (l.center().x - width / 2.0).clamp(full.min.x + 4.0, (full.max.x - 4.0 - width).max(full.min.x + 4.0));
+    let x = (l.center().x - width / 2.0).clamp(
+        full.min.x + 4.0,
+        (full.max.x - 4.0 - width).max(full.min.x + 4.0),
+    );
     let r = Rect::from_min_size(pos2(x, l.max.y + CARD_GAP), vec2(width, CARD_HEIGHT));
     glass(painter, r, 10.0, true);
-    digits(painter, pos2(r.center().x - size_width / 2.0, r.min.y + 12.0), size, &strong, Color32::WHITE);
+    digits(
+        painter,
+        pos2(r.center().x - size_width / 2.0, r.min.y + 12.0),
+        size,
+        &strong,
+        Color32::WHITE,
+    );
     let row = pos2(r.center().x - row_width / 2.0, r.min.y + 27.0);
     let swatch = Rect::from_min_size(pos2(row.x, row.y - 4.0), Vec2::splat(8.0));
     painter.rect_filled(swatch, 2.0, Color32::from_rgb(c[0], c[1], c[2]));
-    painter.rect_stroke(swatch, 2.0, Stroke::new(1.0, white(0.5)), StrokeKind::Inside);
-    painter.galley(pos2(swatch.max.x + 4.0, row.y - hex.size().y / 2.0), hex, Color32::WHITE);
+    painter.rect_stroke(
+        swatch,
+        2.0,
+        Stroke::new(1.0, white(0.5)),
+        StrokeKind::Inside,
+    );
+    painter.galley(
+        pos2(swatch.max.x + 4.0, row.y - hex.size().y / 2.0),
+        hex,
+        Color32::WHITE,
+    );
 }
 
 #[cfg(test)]
@@ -420,10 +624,19 @@ mod tests {
     #[test]
     fn the_loupe_stays_on_the_screen() {
         let full = Rect::from_min_size(Pos2::ZERO, vec2(1440.0, 900.0));
-        for m in [pos2(0.0, 0.0), pos2(1439.0, 0.0), pos2(0.0, 899.0), pos2(1439.0, 899.0), pos2(700.0, 450.0)] {
+        for m in [
+            pos2(0.0, 0.0),
+            pos2(1439.0, 0.0),
+            pos2(0.0, 899.0),
+            pos2(1439.0, 899.0),
+            pos2(700.0, 450.0),
+        ] {
             let l = loupe_rect(full, m);
             // With the card below it.
-            assert!(full.contains_rect(l.with_max_y(l.max.y + CARD_GAP + CARD_HEIGHT)), "{m:?}: {l:?}");
+            assert!(
+                full.contains_rect(l.with_max_y(l.max.y + CARD_GAP + CARD_HEIGHT)),
+                "{m:?}: {l:?}"
+            );
             assert!(!l.contains(m));
         }
     }

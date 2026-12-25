@@ -72,7 +72,16 @@ pub fn notify(title: &str, body: &str) {
                 "/org/freedesktop/Notifications",
                 Some("org.freedesktop.Notifications"),
                 "Notify",
-                &("DyoSnap", 0u32, super::APP_ID, title.as_str(), body.as_str(), Vec::<&str>::new(), hints, 4000i32),
+                &(
+                    "DyoSnap",
+                    0u32,
+                    super::APP_ID,
+                    title.as_str(),
+                    body.as_str(),
+                    Vec::<&str>::new(),
+                    hints,
+                    4000i32,
+                ),
             )
             .await
         });
@@ -83,7 +92,8 @@ pub fn notify(title: &str, body: &str) {
 pub const THIS_COMPUTER: &str = "this computer";
 pub const FILE_MANAGER: &str = "Files";
 pub const VIDEO_PLAYER: &str = "Video Player";
-pub const SCREEN_PERMISSION_HINT: &str = "Allow DyoSnap to take screenshots when your desktop asks.";
+pub const SCREEN_PERMISSION_HINT: &str =
+    "Allow DyoSnap to take screenshots when your desktop asks.";
 pub const FFMPEG_HINT: &str = "install ffmpeg with your package manager";
 /// Image editors offered in the settings: (value stored in the settings, label).
 pub const EDITOR_APPS: &[(&str, &str)] = &[("", "Default App")];
@@ -104,7 +114,11 @@ pub fn editor_label(app: &str) -> String {
     {
         return n.trim().to_string();
     }
-    Path::new(app).file_stem().and_then(|s| s.to_str()).unwrap_or(app).to_string()
+    Path::new(app)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(app)
+        .to_string()
 }
 
 /// Runs once at start. Makes sure the desktop knows DyoSnap: a .desktop file with
@@ -119,7 +133,8 @@ pub fn prepare() {
     });
     let name = format!("{}.desktop", super::APP_ID);
     let user_dir = dirs::data_dir();
-    let system_dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    let system_dirs =
+        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     let installed_elsewhere = system_dirs
         .split(':')
         .filter(|d| !d.is_empty())
@@ -129,28 +144,42 @@ pub fn prepare() {
         // A copy from an earlier tarball start would hide the package's entry and start
         // the old binary from the app list.
         let _ = std::fs::remove_file(data.join("applications").join(&name));
-        let _ = std::fs::remove_file(data.join("icons/hicolor/256x256/apps").join(format!("{}.png", super::APP_ID)));
+        let _ = std::fs::remove_file(
+            data.join("icons/hicolor/256x256/apps")
+                .join(format!("{}.png", super::APP_ID)),
+        );
         return;
     }
-    let exe = std::env::var_os("APPIMAGE").map(PathBuf::from).or_else(|| std::env::current_exe().ok());
+    let exe = std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok());
     let Some(exe) = exe else { return };
-    let entry = include_str!("../../../linux/io.github.pschu13r.DyoSnap.desktop")
-        .replace("Exec=dyosnap", &format!("Exec={}", desktop_quote(&exe.display().to_string())));
+    let entry = include_str!("../../../linux/io.github.pschu13r.DyoSnap.desktop").replace(
+        "Exec=dyosnap",
+        &format!("Exec={}", desktop_quote(&exe.display().to_string())),
+    );
     let path = data.join("applications").join(&name);
     if std::fs::read_to_string(&path).ok().as_deref() != Some(entry.as_str()) {
         let _ = std::fs::create_dir_all(data.join("applications"));
         let _ = std::fs::write(&path, entry);
     }
-    let icon = data.join("icons/hicolor/256x256/apps").join(format!("{}.png", super::APP_ID));
+    let icon = data
+        .join("icons/hicolor/256x256/apps")
+        .join(format!("{}.png", super::APP_ID));
     if !icon.is_file() {
         let _ = std::fs::create_dir_all(icon.parent().unwrap_or(Path::new(".")));
-        let _ = std::fs::write(&icon, include_bytes!("../../../linux/io.github.pschu13r.DyoSnap.png"));
+        let _ = std::fs::write(
+            &icon,
+            include_bytes!("../../../linux/io.github.pschu13r.DyoSnap.png"),
+        );
     }
 }
 
 /// Quotes a path for the Exec line of a .desktop file.
 fn desktop_quote(s: &str) -> String {
-    if s.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+".contains(c)) {
+    if s.chars()
+        .all(|c| c.is_ascii_alphanumeric() || "/._-+".contains(c))
+    {
         return s.to_string();
     }
     let mut q = String::from("\"");
@@ -186,7 +215,9 @@ pub const SYMBOL_FONT: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
 
 /// Where the crash log goes: ~/.local/state/dyosnap.
 pub fn log_dir() -> Option<PathBuf> {
-    dirs::state_dir().or_else(|| dirs::home_dir().map(|h| h.join(".local/state"))).map(|d| d.join("dyosnap"))
+    dirs::state_dir()
+        .or_else(|| dirs::home_dir().map(|h| h.join(".local/state")))
+        .map(|d| d.join("dyosnap"))
 }
 
 // ---------------------------------------------------------------- launch at login
@@ -194,17 +225,27 @@ pub fn log_dir() -> Option<PathBuf> {
 // app opens in the tray only.
 
 fn autostart_path() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| d.join("autostart").join(format!("{}.desktop", super::APP_ID)))
+    dirs::config_dir().map(|d| {
+        d.join("autostart")
+            .join(format!("{}.desktop", super::APP_ID))
+    })
 }
 
 /// Points "Launch at login" at this binary. After a switch from the tarball to a package
 /// the entry still starts the old tarball binary otherwise.
 fn refresh_login_item() {
     let Some(path) = autostart_path() else { return };
-    let Ok(text) = std::fs::read_to_string(&path) else { return };
-    let exe = std::env::var_os("APPIMAGE").map(PathBuf::from).or_else(|| std::env::current_exe().ok());
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let exe = std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok());
     let Some(exe) = exe else { return };
-    let want = format!("Exec={} --background", desktop_quote(&exe.display().to_string()));
+    let want = format!(
+        "Exec={} --background",
+        desktop_quote(&exe.display().to_string())
+    );
     if !text.lines().any(|l| l == want) {
         set_login_item(true);
     }
@@ -221,7 +262,9 @@ pub fn set_login_item(on: bool) {
         return;
     }
     // Inside an AppImage the binary lives in a temporary mount; start the AppImage itself.
-    let exe = std::env::var_os("APPIMAGE").map(PathBuf::from).or_else(|| std::env::current_exe().ok());
+    let exe = std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .or_else(|| std::env::current_exe().ok());
     let Some(exe) = exe else { return };
     let exe = desktop_quote(&exe.display().to_string());
     let body = format!(
@@ -239,11 +282,15 @@ pub fn set_login_item(on: bool) {
 /// through PipeWire or PulseAudio. Nothing happens when neither is there.
 pub fn play_capture_sound() {
     let mut dirs: Vec<std::path::PathBuf> = dirs::data_dir().into_iter().collect();
-    let sys = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    let sys =
+        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     dirs.extend(std::env::split_paths(&sys));
     let file = dirs
         .iter()
-        .flat_map(|d| ["freedesktop", "ocean", "oxygen", "Yaru"].map(|t| d.join("sounds").join(t).join("stereo")))
+        .flat_map(|d| {
+            ["freedesktop", "ocean", "oxygen", "Yaru"]
+                .map(|t| d.join("sounds").join(t).join("stereo"))
+        })
         .flat_map(|d| ["oga", "ogg", "wav"].map(|e| d.join(format!("camera-shutter.{e}"))))
         .find(|p| p.is_file());
     let Some(file) = file else { return };
@@ -272,8 +319,14 @@ mod tests {
 
     #[test]
     fn file_uris_are_percent_encoded() {
-        assert_eq!(file_uri(Path::new("/home/a/Shot.png")), "file:///home/a/Shot.png");
-        assert_eq!(file_uri(Path::new("/home/a/My 100%#1?.png")), "file:///home/a/My%20100%25%231%3F.png");
+        assert_eq!(
+            file_uri(Path::new("/home/a/Shot.png")),
+            "file:///home/a/Shot.png"
+        );
+        assert_eq!(
+            file_uri(Path::new("/home/a/My 100%#1?.png")),
+            "file:///home/a/My%20100%25%231%3F.png"
+        );
         assert_eq!(file_uri(Path::new("/h/Bär.png")), "file:///h/B%C3%A4r.png");
     }
 }
