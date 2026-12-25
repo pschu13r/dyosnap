@@ -68,17 +68,21 @@ static FOCUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 /// Whether copying can work now: the desktop needs no focus for it (data-control), or
 /// DyoSnap has the focus.
 pub fn ready() -> bool {
-    let needs_focus = ATTACHED
-        .lock()
-        .ok()
-        .is_some_and(|g| g.as_ref().is_some_and(|a| !a.data_control));
-    !needs_focus || FOCUSED.load(std::sync::atomic::Ordering::Relaxed)
+    !wayland_only() || FOCUSED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Like `ready`, but false until the main window's connection is known: before that it is
 /// not known yet whether the desktop needs the focus.
 pub fn ready_known() -> bool {
     ATTACHED.lock().ok().is_some_and(|g| g.is_some()) && ready()
+}
+
+/// Whether the clipboard goes through plain Wayland here: there is no data-control.
+pub fn wayland_only() -> bool {
+    ATTACHED
+        .lock()
+        .ok()
+        .is_some_and(|g| g.as_ref().is_some_and(|a| !a.data_control))
 }
 
 /// Starts listening on the main window's Wayland connection. Called every frame; does

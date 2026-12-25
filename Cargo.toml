@@ -43,9 +43,6 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 
 [target.'cfg(target_os = "linux")'.dependencies]
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "wayland"] }
-# The same for text fields on Linux, without eframe's "clipboard" feature: that also turns on
-# arboard, which connects to X11 where there is no data-control (GNOME).
-egui-winit = { version = "0.38", default-features = false, features = ["smithay-clipboard"] }
 # GNOME draws no window frames for Wayland apps; this draws one that looks like GNOME's.
 winit = { version = "0.30.13", default-features = false, features = ["wayland-csd-adwaita"] }
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }

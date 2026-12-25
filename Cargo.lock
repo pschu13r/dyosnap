@@ -743,7 +743,6 @@ dependencies = [
  "dirs",
  "eframe",
  "egui",
- "egui-winit",
  "epaint_default_fonts",
  "futures-util",
  "global-hotkey",

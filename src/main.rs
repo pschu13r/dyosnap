@@ -129,6 +129,7 @@ fn run_linux(
     // and up to two passes per frame.
     let ctx = egui::Context::default();
     ctx.set_embed_viewports(false);
+    ctx.add_plugin(platform::TextClipboard);
     ctx.options_mut(|o| {
         o.max_passes = std::num::NonZeroUsize::new(2).unwrap_or(std::num::NonZeroUsize::MIN)
     });
