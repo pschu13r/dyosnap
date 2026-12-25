@@ -691,7 +691,44 @@ pub fn arrow_geometry(a: Pos2, b: Pos2, style: &Style) -> (Pos2, [Pos2; 3]) {
     (shaft_end, [b, base + perp * head_w, base - perp * head_w])
 }
 
-fn box_blur_region(pm: &mut Pixmap, r: Rect) {
+/// Edge length of a mosaic block for a blur area of `w` × `h` pixels in a picture
+/// `image_w` pixels wide. It grows with the area without an upper limit: at most 3 blocks
+/// fit across the short side, so large text or a face that fills the area cannot be made
+/// out. In small areas the blocks grow with the picture instead, up to half the short side.
+fn mosaic_block(image_w: usize, w: usize, h: usize) -> usize {
+    let short = w.min(h);
+    let least = (image_w / 80).max(16);
+    (short / 3).max(least.min(short / 2)).max(1)
+}
+
+/// Replaces each block of a `w` × `h` area with its average colour. The area is split
+/// evenly, so no block at an edge is thinner than `block` and keeps more detail.
+fn mosaic(buf: &mut [[u32; 4]], w: usize, h: usize, block: usize) {
+    let (nx, ny) = ((w / block).max(1), (h / block).max(1));
+    for by in 0..ny {
+        let ys = by * h / ny..(by + 1) * h / ny;
+        for bx in 0..nx {
+            let xs = bx * w / nx..(bx + 1) * w / nx;
+            let mut sum = [0u64; 4];
+            for y in ys.clone() {
+                for p in &buf[y * w + xs.start..y * w + xs.end] {
+                    for k in 0..4 {
+                        sum[k] += u64::from(p[k]);
+                    }
+                }
+            }
+            let n = (xs.len() * ys.len()) as u64;
+            let avg = sum.map(|s| ((s + n / 2) / n) as u32);
+            for y in ys.clone() {
+                buf[y * w + xs.start..y * w + xs.end].fill(avg);
+            }
+        }
+    }
+}
+
+/// Makes an area unreadable: a coarse mosaic, then a blur that softens its edges. The
+/// blur only sees the block colours, so it cannot bring back anything of the picture.
+fn blur_region(pm: &mut Pixmap, r: Rect) {
     let (w, h) = (pm.width() as i32, pm.height() as i32);
     let x0 = (r.min.x.floor() as i32).clamp(0, w);
     let y0 = (r.min.y.floor() as i32).clamp(0, h);
@@ -701,8 +738,7 @@ fn box_blur_region(pm: &mut Pixmap, r: Rect) {
     if rw < 2 || rh < 2 {
         return;
     }
-    let radius =
-        ((rw.min(rh) as f32 / 6.0).clamp(4.0, 14.0) * (w as f32 / 1600.0).max(1.0)) as usize;
+    let block = mosaic_block(w as usize, rw, rh);
     let data = pm.data_mut();
     let mut buf: Vec<[u32; 4]> = Vec::with_capacity(rw * rh);
     for y in 0..rh {
@@ -716,6 +752,8 @@ fn box_blur_region(pm: &mut Pixmap, r: Rect) {
             ]);
         }
     }
+    mosaic(&mut buf, rw, rh, block);
+    let radius = block / 3;
     let mut tmp = buf.clone();
     for _ in 0..3 {
         blur_pass(&buf, &mut tmp, rw, rh, radius, true);
@@ -814,7 +852,7 @@ fn draw_shape(pm: &mut Pixmap, s: &Shape, font: &FontVec, t: Transform) {
             // Flat text: no shadow or outline.
             text_at(pm, style.font_px(), *pos, text, style.color);
         }
-        Shape::Blur { a, b } => box_blur_region(pm, rect_of(*a, *b)),
+        Shape::Blur { a, b } => blur_region(pm, rect_of(*a, *b)),
         Shape::Step { pos, n, style } => {
             let r = step_radius(style);
             if let Some(path) = PathBuilder::from_circle(pos.x, pos.y, r) {
@@ -1513,5 +1551,70 @@ mod tests {
         let (font, _) = load_font();
         let f = egui_size_factor(&font);
         assert!(f > 0.5 && f < 1.5, "{f}");
+    }
+
+    #[test]
+    fn blur_blocks_grow_with_the_area_without_a_limit() {
+        // (picture width, area width, area height, block)
+        for (image_w, w, h, block) in [
+            (1280, 400, 40, 16),
+            (2560, 400, 40, 20),
+            (3456, 400, 90, 43),
+            (1280, 600, 400, 133),
+            (3456, 3000, 1800, 600),
+            (8000, 8000, 6000, 2000),
+            (1280, 30, 500, 15),
+        ] {
+            assert_eq!(mosaic_block(image_w, w, h), block, "{image_w} {w}x{h}");
+        }
+        for short in 2..3000 {
+            assert!(short / mosaic_block(2560, 4000, short) <= 3, "{short}");
+        }
+    }
+
+    #[test]
+    fn blur_removes_fine_detail_at_any_size() {
+        let (font, _) = load_font();
+        for (iw, ih, w, h) in [
+            (600, 400, 90, 24),
+            (1280, 800, 400, 40),
+            (1280, 800, 700, 160),
+            (2560, 1600, 900, 700),
+            (3456, 2234, 3300, 2100),
+        ] {
+            // Stripes as fine as the strokes of letters that fill the area, both ways.
+            let cell = (w.min(h) / 12).max(1);
+            for upright in [true, false] {
+                let base = Arc::new(RgbaImage::from_fn(iw, ih, |x, y| {
+                    let v = if (if upright { x } else { y }) / cell % 2 == 0 {
+                        0
+                    } else {
+                        255
+                    };
+                    image::Rgba([v, v, v, 255])
+                }));
+                let a = pos2(30.0, 20.0);
+                let shapes = vec![Shape::Blur {
+                    a,
+                    b: a + vec2(w as f32, h as f32),
+                }];
+                let out = render(
+                    &Doc {
+                        base: base.clone(),
+                        shapes,
+                    },
+                    &font,
+                    None,
+                );
+                for (x, y, p) in out.enumerate_pixels() {
+                    if (30..30 + w).contains(&x) && (20..20 + h).contains(&y) {
+                        // Black and white before, nearly one grey now.
+                        assert!((88..=168).contains(&p[0]), "{w}x{h} at {x},{y}: {}", p[0]);
+                    } else {
+                        assert_eq!(p, base.get_pixel(x, y), "outside, at {x},{y}");
+                    }
+                }
+            }
+        }
     }
 }
