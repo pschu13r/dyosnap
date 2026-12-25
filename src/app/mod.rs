@@ -173,7 +173,8 @@ pub struct DyoSnap {
     /// (global points). The window opens on that screen (see `sync_editor_window`).
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     open_on: Option<Rect>,
-    video_saving: Option<Receiver<Result<PathBuf, String>>>,
+    /// The video being exported: the file it made and the name it was given.
+    video_saving: Option<Receiver<Result<(PathBuf, String), String>>>,
     copy_after_save: bool,
     /// The video whose editor closes when its export is done (Save or Copy was clicked).
     close_video_after_save: Option<PathBuf>,

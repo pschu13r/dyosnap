@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 /// Opens a file or folder with its default app.
 pub fn open_path(path: &Path) {
@@ -60,12 +61,22 @@ pub fn open_with(app: &str, path: &Path) {
 /// the desktop decides, and `Prefs::open` makes the window again instead.
 pub fn raise_window(_title: &str) {}
 
+/// The connection notifications are sent on. GNOME closes a notification as soon as its
+/// sender leaves the bus, so it stays open.
+static NOTIFY: OnceLock<zbus::Connection> = OnceLock::new();
+
 /// Shows a desktop notification.
 pub fn notify(title: &str, body: &str) {
     let (title, body) = (title.to_string(), body.to_string());
     std::thread::spawn(move || {
         let _ = pollster::block_on(async {
-            let c = zbus::Connection::session().await?;
+            let c = match NOTIFY.get() {
+                Some(c) => c,
+                None => {
+                    let new = zbus::Connection::session().await?;
+                    NOTIFY.get_or_init(|| new)
+                }
+            };
             let hints: HashMap<&str, zbus::zvariant::Value> = HashMap::new();
             c.call_method(
                 Some("org.freedesktop.Notifications"),

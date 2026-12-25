@@ -872,9 +872,10 @@ impl DyoSnap {
             self.video_saving = None;
             let close_src = self.close_video_after_save.take();
             match res {
-                Ok(p) => {
+                Ok((p, name)) => {
                     if let Some(v) = &mut self.video {
                         v.saved = Some(p.clone());
+                        v.saved_name = name;
                     }
                     // Save or Copy was clicked and the same video is still open: it is done.
                     let close = self.ed.is_none()
