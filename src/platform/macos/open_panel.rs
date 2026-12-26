@@ -21,7 +21,9 @@ pub fn front_open_panel() -> bool {
         // SAFETY: the shared application and a live panel, on the main thread.
         unsafe {
             let app: Retained<AnyObject> = msg_send![class!(NSApplication), sharedApplication];
-            let _: () = msg_send![&*app, activate];
+            // The old call, as winit uses it for windows: macOS refuses `activate` to a
+            // menu-bar app without a window, and the app in front keeps the keyboard.
+            let _: () = msg_send![&*app, activateIgnoringOtherApps: true];
             let _: () = msg_send![&**panel, orderFrontRegardless];
             let _: () = msg_send![&**panel, makeKeyWindow];
         }
