@@ -8,8 +8,8 @@ use super::home_art::{self, ART, Art};
 #[cfg(target_os = "macos")]
 use super::widgets::drag_area;
 use super::widgets::{
-    Button, MORE, Tone, begin_style, control, end_style, feedback, focus_ring, menu, raised, row,
-    separator, system_dark, text_width,
+    ACCENT, Button, CHECK, MORE, Tone, begin_style, control, end_style, feedback, focus_ring, menu,
+    paint_icon, raised, row, separator, system_dark, text_width,
 };
 use super::*;
 use egui::Response;
@@ -382,12 +382,40 @@ impl DyoSnap {
             }
         }
 
-        let end = top + THUMB_H + 25.0 + 16.0;
+        let top = top + THUMB_H + 25.0 + 12.0;
+        self.start_checkbox(ui, look, pos2(x, top));
+
+        let end = top + 20.0 + 12.0;
         ui.allocate_rect(
             Rect::from_min_max(origin, pos2(origin.x + 1.0, end)),
             Sense::hover(),
         );
         open
+    }
+
+    /// Under the recent snaps: whether this window opens at every start (see main.rs).
+    fn start_checkbox(&mut self, ui: &mut Ui, look: &Look, at: Pos2) {
+        let p = ui.painter().clone();
+        let label = "Show this window at every start";
+        let text = line(&p, label, font(13.0, 400), look.sub, f32::INFINITY);
+        let r = Rect::from_min_size(at, vec2(24.0 + text.size().x, 20.0));
+        let resp = control(ui, Id::new(("home", "start")), r, true);
+        reveal(ui, &resp);
+        if resp.clicked() {
+            self.settings.show_start_window = !self.settings.show_start_window;
+            self.settings.save();
+        }
+        let tick = Rect::from_min_size(pos2(at.x, at.y + 2.0), vec2(16.0, 16.0));
+        if self.settings.show_start_window {
+            p.rect_filled(tick, 5.0, ACCENT);
+            paint_icon(&p, tick.center(), &CHECK, Color32::WHITE);
+        } else {
+            let edge = Stroke::new(1.0, look.dim);
+            p.rect_stroke(tick, 5.0, edge, StrokeKind::Inside);
+        }
+        feedback(&p, look, tick, 5.0, &resp);
+        put(&p, tick.max.x + 8.0, r.center().y, text);
+        focus_ring(&p, look, r, 6.0, &resp);
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -3191,6 +3191,7 @@ SOFTWARE.
 MIT License (MIT)
 
 Used by:
+  - eframe 0.38.1  https://crates.io/crates/eframe/0.38.1
   - accesskit 0.25.2  https://crates.io/crates/accesskit/0.25.2
   - block2 0.5.1  https://crates.io/crates/block2/0.5.1
   - block2 0.6.2  https://crates.io/crates/block2/0.6.2
@@ -3198,7 +3199,6 @@ Used by:
   - dispatch 0.2.0  https://crates.io/crates/dispatch/0.2.0
   - dpi 0.1.2  https://crates.io/crates/dpi/0.1.2
   - ecolor 0.38.1  https://crates.io/crates/ecolor/0.38.1
-  - eframe 0.38.1  https://crates.io/crates/eframe/0.38.1
   - egui-winit 0.38.1  https://crates.io/crates/egui-winit/0.38.1
   - egui 0.38.1  https://crates.io/crates/egui/0.38.1
   - egui_glow 0.38.1  https://crates.io/crates/egui_glow/0.38.1

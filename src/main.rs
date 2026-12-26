@@ -34,7 +34,8 @@ fn main() -> eframe::Result<()> {
     // `--no-focus` opens like a check run but stays open (for measuring idle use).
     let no_focus = args.iter().any(|a| a == "--no-focus");
     let quiet = screenshot.is_some() || no_focus;
-    // `--background` (used by "Launch at login") starts in the menu bar with no window.
+    // `--background` ("Launch at login", but see `platform::launched_at_login`) starts in the
+    // menu bar with no window.
     let mut background = args.iter().any(|a| a == "--background") && screenshot.is_none();
     // A picture or video given on the command line opens right away.
     let open = args
@@ -58,15 +59,9 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
-    // Start quietly in the menu bar; only the very first start shows the window.
-    if screenshot.is_none() && !no_focus && open.is_none() {
-        let mut st = settings::Settings::load();
-        if st.welcomed {
-            background = true;
-        } else {
-            st.welcomed = true;
-            st.save();
-        }
+    // The checkbox of the start window: off, a plain start opens no window.
+    if !background && !quiet && open.is_none() {
+        background = !settings::Settings::load().show_start_window;
     }
 
     let make_options = move || {
@@ -75,7 +70,9 @@ fn main() -> eframe::Result<()> {
             .with_app_id(platform::APP_ID)
             .with_inner_size([980.0, 620.0])
             .with_min_inner_size(app::START_MIN);
-        if background {
+        // macOS: every window starts hidden and `DyoSnap::new` shows it, as only the running
+        // app knows whether macOS started it at login.
+        if background || (cfg!(target_os = "macos") && !quiet) {
             viewport = viewport.with_visible(false);
         }
         if quiet {
@@ -109,6 +106,22 @@ fn main() -> eframe::Result<()> {
             )))
         }),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    /// Cargo drops a patch without failing once the version asked for has moved on.
+    #[test]
+    fn the_patched_eframe_is_in_use() {
+        let lock = include_str!("../Cargo.lock");
+        let entry = lock
+            .split("[[package]]")
+            .find(|p| p.contains("name = \"eframe\""));
+        // A crate from a path has no "source" line.
+        assert!(entry.is_some_and(|p| !p.contains("source =")));
+        let patched = include_str!("../vendor/eframe/src/native/epi_integration.rs");
+        assert!(patched.contains("if !self.start_hidden {"));
+    }
 }
 
 /// Wayland can't hide a window, so on Linux "hiding" closes it. eframe then returns

@@ -28,7 +28,12 @@ const TITLE_H: f32 = if cfg!(target_os = "macos") {
 const TABS_H: f32 = 62.0;
 const TAB_W: f32 = 98.0;
 /// The height of the window, the same for every tab; a taller tab scrolls below the header.
-pub(super) const WINDOW_H: f32 = 600.0;
+/// macOS needs more: there General has the Permissions card too.
+pub(super) const WINDOW_H: f32 = if cfg!(target_os = "macos") {
+    640.0
+} else {
+    600.0
+};
 const PAD_X: f32 = 22.0;
 const CARD_W: f32 = WIN_W - 2.0 * PAD_X;
 const ROW_H: f32 = 39.0;
@@ -1065,6 +1070,10 @@ impl Prefs {
             if page.switch(ui, "login", right(r), &mut on) {
                 crate::platform::set_login_item(on);
             }
+            // The same setting as the box on the start window (see home_view.rs).
+            let r = rows.next(ui, ROW_H);
+            page.label(ui, r, "Show start window at launch");
+            out.changed |= page.switch(ui, "start_window", right(r), &mut s.show_start_window);
             let r = rows.next(ui, ROW_H);
             page.label(ui, r, "Sound effects");
             out.changed |= page.switch(ui, "sound", right(r), &mut s.sound);
