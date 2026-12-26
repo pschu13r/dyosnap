@@ -266,6 +266,11 @@ pub fn login_item_enabled() -> bool {
     autostart_path().is_some_and(|p| p.is_file())
 }
 
+/// Linux: a login start passes `--background` (see `set_login_item`).
+pub fn launched_at_login() -> bool {
+    false
+}
+
 pub fn set_login_item(on: bool) {
     let Some(path) = autostart_path() else { return };
     if !on {

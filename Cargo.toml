@@ -61,7 +61,13 @@ pipewire = "0.10"
 # that can't be resized; Preferences was then dead. vendor/sctk-adwaita is the crates.io
 # release with that one change (src/pointer.rs). A test in src/prefs.rs fails once a new
 # winit wants another version: carry the change over then.
+#
+# eframe shows its window after the first frame, also one that is to stay hidden, so
+# DyoSnap could not start without a window. vendor/eframe is the crates.io release with
+# that one change (src/native/epi_integration.rs). A test in src/main.rs fails once a new
+# eframe wants another version: carry the change over then.
 [patch.crates-io]
+eframe = { path = "vendor/eframe" }
 sctk-adwaita = { path = "vendor/sctk-adwaita" }
 
 # Every unsafe block says why it is sound. A warning here, an error in CI (-D warnings).

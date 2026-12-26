@@ -234,6 +234,37 @@ define_class!(
     }
 );
 
+/// Whether macOS started DyoSnap because the person logged in. The app's login item
+/// (`SMAppService`) passes no arguments; the Apple event that started the app says it.
+/// Only known while the app starts, so ask from `DyoSnap::new`.
+pub fn launched_at_login() -> bool {
+    // Apple Event codes: kAEOpenApplication, keyAEPropData, keyAELaunchedAsLogInItem.
+    const OPEN_APPLICATION: u32 = u32::from_be_bytes(*b"oapp");
+    const PROP_DATA: u32 = u32::from_be_bytes(*b"prdt");
+    const AS_LOGIN_ITEM: u32 = u32::from_be_bytes(*b"lgit");
+    let Some(cls) = AnyClass::get(c"NSAppleEventManager") else {
+        return false;
+    };
+    // SAFETY: The class method takes no arguments and returns the shared manager, never nil.
+    let manager: Retained<AnyObject> = unsafe { msg_send![cls, sharedAppleEventManager] };
+    // SAFETY: Takes no arguments; returns the event being handled, or nil.
+    let event: Option<Retained<AnyObject>> = unsafe { msg_send![&*manager, currentAppleEvent] };
+    let Some(event) = event else { return false };
+    // SAFETY: `event` is an NSAppleEventDescriptor; `eventID` returns a four-byte code.
+    let id: u32 = unsafe { msg_send![&*event, eventID] };
+    if id != OPEN_APPLICATION {
+        return false;
+    }
+    let data: Option<Retained<AnyObject>> =
+        // SAFETY: The keyword is a four-byte integer and the result may be nil.
+        unsafe { msg_send![&*event, paramDescriptorForKeyword: PROP_DATA] };
+    // SAFETY: `data` is a live descriptor; `enumCodeValue` returns a four-byte code.
+    data.is_some_and(|d| unsafe {
+        let code: u32 = msg_send![&*d, enumCodeValue];
+        code == AS_LOGIN_ITEM
+    })
+}
+
 /// Takes over the Finder's "open documents" event (see `OpenHandler`).
 fn listen_for_opened_files() {
     let Some(cls) = AnyClass::get(c"NSNotificationCenter") else {
@@ -321,8 +352,8 @@ pub fn log_dir() -> Option<PathBuf> {
 // ---------------------------------------------------------------- launch at login
 // Inside DyoSnap.app this uses SMAppService, so the app shows up in System Settings ›
 // General › Login Items. A bare binary (`cargo run`) can't use SMAppService and falls
-// back to a LaunchAgent file. Started at login, the app opens in the menu bar only
-// (see `main.rs`: after the first start it always starts quietly).
+// back to a LaunchAgent file. Started at login, the app opens in the menu bar only:
+// the LaunchAgent passes `--background`, for SMAppService see `launched_at_login`.
 
 #[link(name = "ServiceManagement", kind = "framework")]
 unsafe extern "C" {}
@@ -471,6 +502,74 @@ pub fn raise_recbar(title: &str) {
             }
             let _: () = msg_send![&*w, setLevel: LEVEL];
             let _: () = msg_send![&*w, setCollectionBehavior: BEHAVIOR];
+        }
+    }
+}
+
+/// Puts a bar of the recording frame (the window with this title) exactly at `at` (global
+/// points, from the top left), above the menu bar and the Dock. At the "floating" level
+/// macOS keeps a window out of both: it moved a bar there into the recorded area. Only what
+/// is not right yet is changed, so it can run every frame.
+pub fn place_frame_bar(title: &str, at: egui::Rect) {
+    // NSPopUpMenuWindowLevel, as the recording bar (see `raise_recbar`).
+    const LEVEL: isize = 101;
+    let (Some(app_cls), Some(screen_cls)) =
+        (AnyClass::get(c"NSApplication"), AnyClass::get(c"NSScreen"))
+    else {
+        return;
+    };
+    // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. The selectors
+    // match AppKit's types, nil results are handled, `i` is below the array's count and no window
+    // is closed in the loop. The title's C string is null checked and used while `t` is alive. The
+    // setters get an NSInteger, an NSRect and a BOOL, as declared.
+    unsafe {
+        let Some(app): Option<Retained<AnyObject>> = msg_send![app_cls, sharedApplication] else {
+            return;
+        };
+        let Some(windows): Option<Retained<AnyObject>> = msg_send![&*app, windows] else {
+            return;
+        };
+        let Some(screens): Option<Retained<AnyObject>> = msg_send![screen_cls, screens] else {
+            return;
+        };
+        // AppKit counts y upwards from the bottom of the first (menu bar) screen.
+        let Some(first): Option<Retained<AnyObject>> = msg_send![&*screens, firstObject] else {
+            return;
+        };
+        let first: objc2_foundation::NSRect = msg_send![&*first, frame];
+        let top = first.origin.y + first.size.height;
+        let want = objc2_foundation::NSRect::new(
+            objc2_foundation::NSPoint::new(at.min.x.into(), top - f64::from(at.max.y)),
+            objc2_foundation::NSSize::new(at.width().into(), at.height().into()),
+        );
+        let n: usize = msg_send![&*windows, count];
+        for i in 0..n {
+            let Some(w): Option<Retained<AnyObject>> = msg_send![&*windows, objectAtIndex: i]
+            else {
+                continue;
+            };
+            let Some(t): Option<Retained<AnyObject>> = msg_send![&*w, title] else {
+                continue;
+            };
+            let s: *const std::ffi::c_char = msg_send![&*t, UTF8String];
+            if s.is_null() || std::ffi::CStr::from_ptr(s).to_string_lossy() != title {
+                continue;
+            }
+            let level: isize = msg_send![&*w, level];
+            if level < LEVEL {
+                let _: () = msg_send![&*w, setLevel: LEVEL];
+            }
+            let now: objc2_foundation::NSRect = msg_send![&*w, frame];
+            // AppKit rounds to whole points or pixels.
+            let off = [
+                now.origin.x - want.origin.x,
+                now.origin.y - want.origin.y,
+                now.size.width - want.size.width,
+                now.size.height - want.size.height,
+            ];
+            if off.iter().any(|d| d.abs() > 1.0) {
+                let _: () = msg_send![&*w, setFrame: want, display: true];
+            }
         }
     }
 }

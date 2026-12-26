@@ -282,6 +282,12 @@ impl DyoSnap {
         background: bool,
     ) -> Self {
         let ctx = ctx.clone();
+        // The login item of the Mac app can't pass `--background`; macOS says it itself.
+        let at_login = !quiet && open.is_none() && platform::launched_at_login();
+        if at_login {
+            log::info!(target: "dyosnap", "started at login: no start window");
+        }
+        let background = background || at_login;
         let (font, font_bytes) = crate::doc::load_font();
         // Linux: light or dark comes from the desktop's portal, winit does not know it.
         #[cfg(target_os = "linux")]
@@ -384,6 +390,10 @@ impl DyoSnap {
         app.refresh_screen();
         if !quiet && !platform::screenshot_allowed() {
             app.perm_prompt = true;
+        }
+        // macOS: main.rs made the window hidden (see there). It shows once it is painted.
+        if cfg!(target_os = "macos") && !quiet && !background {
+            app.show_window(&ctx);
         }
 
         // The menu-bar icon and global shortcuts are skipped for a quick check picture.

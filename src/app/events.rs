@@ -210,7 +210,7 @@ impl DyoSnap {
 
     /// Test hooks: LS_TEST_PREFS=1 opens Preferences once, as the menu-bar item does;
     /// LS_TEST_ABOUT=1 opens Preferences › About. On Linux they also run while no window
-    /// is open (the app starts that way after the first start). LS_TEST_PREFS_AFTER=<s>
+    /// is open (the app may start that way). LS_TEST_PREFS_AFTER=<s>
     /// waits that many seconds first (to put another app in front meanwhile).
     pub(super) fn test_open_prefs(&mut self, ctx: &egui::Context) {
         if self.test_prefs_done || self.prefs.open {
@@ -393,7 +393,7 @@ impl DyoSnap {
     /// frozen already: no wait for the old overlay to vanish, no new capture, no decode.
     /// Only for actions that would open an overlay on a fresh picture right away; anything
     /// else (and a failure) returns false and takes the normal way, cancel and start.
-    /// The main window is hidden since the first start and `visible` stays false, so there
+    /// The main window is hidden while choosing and `visible` stays false, so there
     /// is nothing to restore. The job is None (the overlay is open), so no flag is left.
     fn reuse_picture(&mut self, ctx: &egui::Context, a: Action) -> bool {
         // Not while the picture is still being taken: the overlay has nothing to reuse.

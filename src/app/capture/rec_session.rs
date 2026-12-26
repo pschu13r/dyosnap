@@ -166,25 +166,17 @@ impl DyoSnap {
         let paused = r.rec.is_paused();
         let full_screen = recbar::is_full_screen(rect, screen);
 
-        // Red frame around the area: four thin solid bars just outside it, so nothing covers
-        // the area itself (a see-through window would be recorded as black).
+        // Red frame around the area: thin solid bars just outside it (see `frame_bars`), so
+        // nothing covers the area itself (a see-through window would be recorded as black).
         if !full_screen {
-            let (t, g) = (3.0, 2.0);
-            let o = rect.expand(g + t);
-            let bars = [
-                Rect::from_min_size(o.min, vec2(o.width(), t)),
-                Rect::from_min_size(pos2(o.min.x, o.max.y - t), vec2(o.width(), t)),
-                Rect::from_min_size(pos2(o.min.x, o.min.y + t), vec2(t, o.height() - 2.0 * t)),
-                Rect::from_min_size(
-                    pos2(o.max.x - t, o.min.y + t),
-                    vec2(t, o.height() - 2.0 * t),
-                ),
-            ];
             let color = look::tone(paused);
-            for (bi, b) in bars.iter().enumerate() {
+            for (bi, b) in frame_bars(rect, screen).into_iter().enumerate() {
+                let Some(b) = b else { continue };
+                // A title of its own, so `place_frame_bar` finds this one.
+                let title = format!("Recording area {bi}");
                 let builder = ViewportBuilder::default()
                     .with_app_id(crate::platform::APP_ID)
-                    .with_title("Recording area")
+                    .with_title(&title)
                     .with_decorations(false)
                     .with_mouse_passthrough(true)
                     .with_window_level(WindowLevel::AlwaysOnTop)
@@ -200,6 +192,8 @@ impl DyoSnap {
                     ViewportId::from_hash_of(("dyosnap_frame", bi)),
                     builder,
                     |ui, _| {
+                        #[cfg(target_os = "macos")]
+                        platform::place_frame_bar(&title, b);
                         ui.painter()
                             .rect_filled(ui.max_rect().expand(2.0), 0.0, color);
                     },
@@ -283,5 +277,54 @@ impl DyoSnap {
             r.bar_seen = Some(s);
         }
         act
+    }
+}
+
+/// The top, bottom, left and right bar of the red frame around `area`. Only what lies on the
+/// recorded `screen`: at its edge there is no room outside the area, and macOS would move a
+/// bar that is off the screen back into the picture.
+fn frame_bars(area: Rect, screen: Rect) -> [Option<Rect>; 4] {
+    let (t, g) = (3.0, 2.0);
+    let o = area.expand(g + t);
+    let side = vec2(t, o.height() - 2.0 * t);
+    [
+        Rect::from_min_size(o.min, vec2(o.width(), t)),
+        Rect::from_min_size(pos2(o.min.x, o.max.y - t), vec2(o.width(), t)),
+        Rect::from_min_size(pos2(o.min.x, o.min.y + t), side),
+        Rect::from_min_size(pos2(o.max.x - t, o.min.y + t), side),
+    ]
+    .map(|bar| {
+        let on = bar.intersect(screen);
+        (on.width() >= 1.0 && on.height() >= 1.0).then_some(on)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn screen() -> Rect {
+        Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1200.0))
+    }
+
+    #[test]
+    fn all_four_bars_lie_around_an_area_in_the_middle() {
+        let area = Rect::from_min_max(pos2(100.0, 100.0), pos2(500.0, 400.0));
+        for bar in frame_bars(area, screen()) {
+            let bar = bar.unwrap();
+            assert!(!bar.intersects(area), "{bar:?}");
+        }
+    }
+
+    #[test]
+    fn a_bar_off_the_screen_is_left_out_and_the_others_end_at_its_edge() {
+        // Down to the bottom of the screen and at its left edge.
+        let area = Rect::from_min_max(pos2(0.0, 100.0), pos2(500.0, 1200.0));
+        let [top, bottom, left, right] = frame_bars(area, screen());
+        assert_eq!((bottom, left), (None, None));
+        for bar in [top.unwrap(), right.unwrap()] {
+            assert!(screen().contains_rect(bar), "{bar:?}");
+            assert!(!bar.shrink(0.1).intersects(area), "{bar:?}");
+        }
     }
 }

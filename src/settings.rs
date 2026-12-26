@@ -434,8 +434,8 @@ pub struct Settings {
     pub apply_template_reopened: bool,
     /// Shortcuts the person changed; `None` means "Not set". Missing ones use the defaults.
     pub keys: BTreeMap<String, Option<Hotkey>>,
-    /// The window was shown once (first start); later starts stay quietly in the menu bar.
-    pub welcomed: bool,
+    /// The start window opens with every start, except a login start. Set by its checkbox.
+    pub show_start_window: bool,
     /// Linux: the size of the main window when it was last closed (Wayland closes the
     /// window instead of hiding it, so the size has to be kept here).
     pub window_size: Option<[f32; 2]>,
@@ -487,7 +487,7 @@ impl Default for Settings {
             name_template: "Snap %Y-%m-%d %H-%M-%S".into(),
             apply_template_reopened: false,
             keys: BTreeMap::new(),
-            welcomed: false,
+            show_start_window: true,
             window_size: None,
             live_keys: None,
         }
@@ -791,6 +791,16 @@ pub fn sanitize(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_without_the_value_shows_the_start_window() {
+        let old = r#"{"welcomed": true}"#;
+        let st: Settings = serde_json::from_str(old).unwrap();
+        assert!(st.show_start_window);
+        let off = r#"{"show_start_window": false}"#;
+        let st: Settings = serde_json::from_str(off).unwrap();
+        assert!(!st.show_start_window);
+    }
 
     #[test]
     fn the_tray_menu_shows_the_keys_the_desktop_has() {
