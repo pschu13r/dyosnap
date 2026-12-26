@@ -47,14 +47,13 @@ pub(super) fn capture_switch(choosing: Option<Action>, new: Action) -> Switch {
     }
 }
 
-/// A menu entry that shows the shortcut chosen in Settings › Hotkeys for `key_id`.
+/// A menu entry that shows the shortcut of `key_id` (see `Settings::menu_key`).
 fn keyed(st: &Settings, id: &str, key_id: &str, text: &str) -> platform::MenuEntry {
-    let key = if st.hotkeys { st.hotkey(key_id) } else { None };
     platform::MenuEntry::Item {
         id: id.into(),
         text: text.into(),
         enabled: true,
-        key,
+        key: st.menu_key(key_id),
     }
 }
 

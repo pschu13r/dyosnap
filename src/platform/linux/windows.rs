@@ -9,10 +9,15 @@ use egui::{Rect, pos2, vec2};
 use std::sync::mpsc;
 use std::time::Duration;
 
-/// Whether this desktop can list its windows (KDE Plasma).
-pub fn can_list_windows() -> bool {
+/// Whether this is KDE Plasma.
+pub fn is_kde() -> bool {
     std::env::var("XDG_CURRENT_DESKTOP")
         .is_ok_and(|d| d.split(':').any(|p| p.eq_ignore_ascii_case("KDE")))
+}
+
+/// Whether this desktop can list its windows (KDE Plasma).
+pub fn can_list_windows() -> bool {
+    is_kde()
 }
 
 /// The visible windows of the current desktop, top-most first, in points on the desktop

@@ -54,6 +54,9 @@ pub struct Prefs {
     title_bar: Option<(bool, egui::Theme)>,
     #[cfg(target_os = "linux")]
     title_bar_sends: u8,
+    /// Linux: frames left to tell a new window's title bar its size is fixed.
+    #[cfg(target_os = "linux")]
+    fix_sends: u8,
     /// macOS: the permissions as last read, and whether the window had the focus then.
     #[cfg(target_os = "macos")]
     perms: Option<(bool, crate::platform::MicStatus)>,
@@ -98,6 +101,8 @@ impl Default for Prefs {
             title_bar: None,
             #[cfg(target_os = "linux")]
             title_bar_sends: 0,
+            #[cfg(target_os = "linux")]
+            fix_sends: 0,
             #[cfg(target_os = "macos")]
             perms: None,
             #[cfg(target_os = "macos")]
@@ -175,6 +180,7 @@ impl Prefs {
                 #[cfg(target_os = "linux")]
                 {
                     self.dress_title_bar(ui.ctx());
+                    self.fix_title_bar_size(ui.ctx());
                     self.hold_size(ui.ctx(), size);
                 }
                 close = self.draw(ui, s, &mut out);
@@ -228,6 +234,7 @@ impl Prefs {
     #[cfg(target_os = "linux")]
     pub fn new_window(&mut self) {
         self.title_bar = None;
+        self.fix_sends = FOCUS_FRAMES;
     }
 
     /// Linux: the title bar of Preferences' own window follows the desktop, also while the
@@ -269,6 +276,22 @@ impl Prefs {
         ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(size));
         ctx.send_viewport_cmd(ViewportCommand::MaxInnerSize(size));
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+    }
+
+    /// Linux: tells the title bar winit draws for GNOME that this window has a fixed size,
+    /// so a double click on it does not maximize (see the patch in Cargo.toml). winit
+    /// makes the bar after the window and does not tell it then, only on a change: hence
+    /// there and back. In a new window's first frames, as the bar may not be there in the
+    /// first.
+    #[cfg(target_os = "linux")]
+    pub fn fix_title_bar_size(&mut self, ctx: &egui::Context) {
+        if ctx.embed_viewports() || self.fix_sends == 0 {
+            return;
+        }
+        self.fix_sends -= 1;
+        ctx.request_repaint();
+        ctx.send_viewport_cmd(ViewportCommand::Resizable(true));
+        ctx.send_viewport_cmd(ViewportCommand::Resizable(false));
     }
 
     /// Closes Preferences.
@@ -504,6 +527,17 @@ pub fn key_to_code(k: Key) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Cargo drops a patch without failing once the version asked for has moved on.
+    #[test]
+    fn the_patched_window_frame_is_in_use() {
+        let lock = include_str!("../Cargo.lock");
+        let entry = lock
+            .split("[[package]]")
+            .find(|p| p.contains("name = \"sctk-adwaita\""));
+        // A crate from a path has no "source" line.
+        assert!(entry.is_some_and(|p| !p.contains("source =")));
+    }
 
     /// A new shortcut is being recorded for `id` and `key` is pressed.
     fn press(

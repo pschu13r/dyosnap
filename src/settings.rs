@@ -68,6 +68,38 @@ impl Hotkey {
         }
     }
 
+    /// The shortcut for a tray menu entry, read from the desktop's own words for it
+    /// (Linux, see `Settings::live_keys`). Of two shortcuts the first; a key without a
+    /// code here keeps the desktop's name. Not for binding.
+    fn from_label(label: &str) -> Option<Self> {
+        let first = label.split(" or ").next()?.split(", ").next()?;
+        let mut key = Self::new(false, false, "");
+        let mut rest = first;
+        loop {
+            if let Some(r) = rest.strip_prefix("Super+") {
+                (key.super_key, rest) = (true, r);
+            } else if let Some(r) = rest.strip_prefix("Ctrl+") {
+                (key.ctrl, rest) = (true, r);
+            } else if let Some(r) = rest.strip_prefix("Alt+") {
+                (key.alt, rest) = (true, r);
+            } else if let Some(r) = rest.strip_prefix("Shift+") {
+                (key.shift, rest) = (true, r);
+            } else {
+                break;
+            }
+        }
+        key.code = match rest.as_bytes() {
+            [] => return None,
+            [c] if c.is_ascii_alphabetic() => format!("Key{}", c.to_ascii_uppercase() as char),
+            [c] if c.is_ascii_digit() => format!("Digit{rest}"),
+            // The names the tray's menu protocol has for these two.
+            b"+" => "plus".into(),
+            b"-" => "minus".into(),
+            _ => rest.into(),
+        };
+        Some(key)
+    }
+
     /// Linux style: "Super+Shift+C", "Ctrl+Alt+Shift+6" (`cmd` is Ctrl there).
     fn linux_text(&self) -> String {
         let mut s = String::new();
@@ -613,6 +645,18 @@ impl Settings {
             .unwrap_or_default()
     }
 
+    /// The shortcut shown beside a tray menu entry: the desktop's where it owns the
+    /// shortcuts (Linux), else the chosen one. None without one.
+    pub fn menu_key(&self, id: &str) -> Option<Hotkey> {
+        if !self.hotkeys {
+            return None;
+        }
+        match &self.live_keys {
+            Some(live) => Hotkey::from_label(live.get(id)?),
+            None => self.hotkey(id),
+        }
+    }
+
     pub fn hotkey_short(&self, id: &str) -> String {
         if !self.hotkeys {
             return String::new();
@@ -747,6 +791,53 @@ pub fn sanitize(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tray_menu_shows_the_keys_the_desktop_has() {
+        let mut st = Settings::default();
+        let chosen = st.hotkey("area");
+        assert!(chosen.is_some());
+        assert_eq!(st.menu_key("area"), chosen);
+        // Once the desktop has answered, only its keys count.
+        st.live_keys = Some(
+            [("area", ""), ("clipboard", "Ctrl+Alt+V")]
+                .map(|(id, key)| (id.to_string(), key.to_string()))
+                .into(),
+        );
+        assert_eq!(st.menu_key("area"), None);
+        assert_eq!(st.menu_key("full"), None);
+        let clipboard = st.menu_key("clipboard").unwrap();
+        assert!(clipboard.ctrl && clipboard.alt && !clipboard.shift && !clipboard.super_key);
+        assert_eq!(clipboard.code, "KeyV");
+        st.hotkeys = false;
+        assert_eq!(st.menu_key("clipboard"), None);
+    }
+
+    #[test]
+    fn reads_a_shortcut_from_the_desktops_words() {
+        let read = |label: &str| {
+            Hotkey::from_label(label).map(|k| (k.super_key, k.ctrl, k.alt, k.shift, k.code))
+        };
+        let key = |sup, ctrl, alt, shift, code: &str| Some((sup, ctrl, alt, shift, code.into()));
+        assert_eq!(read("Super+Shift+C"), key(true, false, false, true, "KeyC"));
+        assert_eq!(read("Ctrl+Alt+4"), key(false, true, true, false, "Digit4"));
+        assert_eq!(read("Print"), key(false, false, false, false, "Print"));
+        // Of two shortcuts the first.
+        assert_eq!(
+            read("Super+Shift+G or Print"),
+            key(true, false, false, true, "KeyG")
+        );
+        assert_eq!(
+            read("Ctrl+Alt+P, Super+Shift+G"),
+            key(false, true, true, false, "KeyP")
+        );
+        // The comma, plus and minus as the key itself.
+        assert_eq!(read("Ctrl+,, Super+G"), key(false, true, false, false, ","));
+        assert_eq!(read("Ctrl+Alt++"), key(false, true, true, false, "plus"));
+        assert_eq!(read("Super+-"), key(true, false, false, false, "minus"));
+        assert_eq!(read("Ctrl+Num+5"), key(false, true, false, false, "Num+5"));
+        assert_eq!(read(""), None);
+    }
 
     #[test]
     fn appearance_is_saved_and_read() {

@@ -582,12 +582,6 @@ async fn run(rx: std::sync::mpsc::Receiver<Cmd>, shared: Shared) {
         while let Ok(Cmd::Bind(k)) = rx.try_recv() {
             keys = k;
         }
-        if let Some(s) = session.take() {
-            let _ = s.close().await;
-        }
-        let Ok(s) = portal.create_session(Default::default()).await else {
-            continue;
-        };
         let shortcuts: Vec<NewShortcut> = keys
             .iter()
             .map(|(id, description, k)| {
@@ -598,15 +592,34 @@ async fn run(rx: std::sync::mpsc::Receiver<Cmd>, shared: Shared) {
                 }
             })
             .collect();
-        match portal
-            .bind_shortcuts(&s, &shortcuts, None, Default::default())
-            .await
-            .and_then(|r| r.response())
-        {
-            Ok(r) => shared.set_live(r.shortcuts()),
-            Err(e) => log::warn!(target: "dyosnap", "global shortcuts: {e}"),
+        // KDE: a session in which the person was asked reports the keys asked for, also
+        // one it did not get (another program has it), and asking it for its list says the
+        // same. A second session has what is bound, as after a restart, and asks nothing.
+        let rounds = if super::windows::is_kde() { 2 } else { 1 };
+        let mut bound = None;
+        for _ in 0..rounds {
+            if let Some(old) = session.take() {
+                let _ = old.close().await;
+            }
+            let Ok(s) = portal.create_session(Default::default()).await else {
+                break;
+            };
+            let answer = portal
+                .bind_shortcuts(&s, &shortcuts, None, Default::default())
+                .await
+                .and_then(|r| r.response());
+            session = Some(s);
+            match answer {
+                Ok(r) => bound = Some(r),
+                Err(e) => {
+                    log::warn!(target: "dyosnap", "global shortcuts: {e}");
+                    break;
+                }
+            }
         }
-        session = Some(s);
+        if let Some(r) = bound {
+            shared.set_live(r.shortcuts());
+        }
     }
 }
 

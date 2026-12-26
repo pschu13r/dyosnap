@@ -57,6 +57,13 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 futures-util = { version = "0.3", default-features = false }
 pipewire = "0.10"
 
+# Linux: the title bar winit draws for GNOME maximizes on a double click even a window
+# that can't be resized; Preferences was then dead. vendor/sctk-adwaita is the crates.io
+# release with that one change (src/pointer.rs). A test in src/prefs.rs fails once a new
+# winit wants another version: carry the change over then.
+[patch.crates-io]
+sctk-adwaita = { path = "vendor/sctk-adwaita" }
+
 # Every unsafe block says why it is sound. A warning here, an error in CI (-D warnings).
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"
