@@ -19,4 +19,18 @@ REASONS = {
     "EDIT-28": "the Cancel and Crop buttons are not scripted",
     "FILE-25": "drag and drop from Finder is not scripted",
     "FILE-26": "drag and drop from Finder is not scripted",
+    "INS-01": "needs a clean VM, a download from GitHub and the Gatekeeper dialog",
+    "INS-15": "needs the official signed zips of two releases",
+    "INS-02": "needs a fresh download from GitHub",
+    "INS-16": "needs a logout",
+    "PREF-50": "needs a microphone (the VM has no audio device)",
+    "PREF-59": "needs a screen less than 680 points high",
 }
+
+# Full-run (F) cases that are still to be scripted.
+REASONS.update(dict.fromkeys((
+    "INS-09 INS-10 INS-11 INS-19 HOME-02 HOME-09 HOME-10 HOME-11 HOME-12 HOME-16 HOME-17 HOME-18 "
+    "HOME-19 HOME-20 HOME-21 PREF-02 PREF-03 PREF-04 PREF-08 PREF-09 PREF-14 PREF-19 PREF-20 PREF-21 "
+    "PREF-22 PREF-23 PREF-24 PREF-25 PREF-27 PREF-28 PREF-29 PREF-32 PREF-33 PREF-35 PREF-43 PREF-44 "
+    "PREF-45 PREF-52 PREF-53 PREF-54 PREF-55 PREF-56 PREF-57 PREF-58 ABOUT-02 ABOUT-03 ABOUT-05 "
+).split(), "not yet"))

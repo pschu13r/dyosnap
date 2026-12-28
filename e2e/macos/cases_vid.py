@@ -142,6 +142,11 @@ def vid01(c):
 def vid02(c):
     win = open_clip(c)
     video = ui.Video(c, win)
+    x0, _, cy = track(win)
+
+    def rewind():  # the clip is short and this VM slow
+        c.click(x0 + 20, cy)
+        time.sleep(1)
 
     def hover():
         x, y = video.pos("play")
@@ -151,21 +156,24 @@ def vid02(c):
     video.click("play")
     park(c)
     c.ok("play: picture and playhead advance", advances(c, win))
-    hover()
-    c.shot("tooltip while playing")
     video.click("play")
     park(c)
     time.sleep(1)
     c.ok("pause stops both", stands(c, win))
+    rewind()
     c.key("space")
     c.ok("Space plays", advances(c, win))
     c.key("space")
     time.sleep(1)
     c.ok("Space pauses", stands(c, win))
+    rewind()
     hover()
     c.shot("tooltip while paused")
-    c.eyes("sound is heard (the VM has no audio device), the time advances, tooltips 'Pause (Space)' and "
-           "'Play (Space)'")
+    video.click("play")
+    hover()
+    c.shot("tooltip while playing")
+    c.eyes("sound is heard (the VM has no audio device), the time advances, tooltips 'Play (Space)' and "
+           "'Pause (Space)'")
 
 
 @case("VID-04")
@@ -210,17 +218,19 @@ def vid05(c):
     args = c.vm.sh("for i in $(seq 1 30); do ps -axo args= | grep '[C]ontents/MacOS/ffmpeg ' | grep -- ' -t ' "
                    "&& break; sleep 0.1; done; true")
     park(c)
+    found = re.search(r"-ss ([\d.]+) -t ([\d.]+)", args)
     seen = []
-    end = time.time() + 25
-    while time.time() < end:
+    begin = time.time()
+    while time.time() < begin + 25:
         seen.append(playhead(c, win))
-        if len(seen) > 2 and seen[-1] and seen[-2] and abs(seen[-1] - seen[-2]) < 0.002 and seen[-1] > 0.45:
+        ran = found or any(s is not None and s < 0.45 for s in seen) or time.time() > begin + 10
+        if ran and len(seen) > 2 and seen[-1] and seen[-2] and abs(seen[-1] - seen[-2]) < 0.002 and seen[-1] > 0.45:
             break
         time.sleep(0.5)
     text = " ".join("%.2f" % s if s is not None else "none" for s in seen)
+    c.ok("Play starts again at the 2 s handle", bool(found) or any(s is not None and s < 0.45 for s in seen), text)
     c.ok("plays only inside 2 s - 5 s", all(s is not None and 0.17 <= s <= 0.53 for s in seen), text)
     c.ok("stops at 5 s", bool(seen[-1]) and abs(seen[-1] - 0.5) < 0.03, seen[-1])
-    found = re.search(r"-ss ([\d.]+) -t ([\d.]+)", args)
     if found:
         start, secs = float(found.group(1)), float(found.group(2))
         c.ok("the player gets that range", abs(start - 2) < 0.3 and abs(secs - 3) < 0.4,

@@ -27,6 +27,9 @@ one command runs cases in a test VM and prints one line per case. They run on re
     DYOSNAP_BIN='~/target/release/dyosnap' e2e/linux/run.sh kde S
     limactl stop lightsnap
 
+On KDE only the S cases that behave differently there are run: tray, shortcuts, overlay and
+recording, notifications, file dialogs, window frame.
+
 Selectors are case IDs (`CAP-01`), sections (`CAP`) or levels (`S`, `F`), read from the
 checklist. Variables: `DYOSNAP_BIN` (required, path in the VM), `DYOSNAP_VM` (`lightsnap`),
 `E2E_OUT` (`e2e/out`, ignored by git), `E2E_CHECKLIST` (`e2e/checklist-linux.md`).
@@ -144,8 +147,9 @@ Screenshots are `<ID>-macos.png` (`-1`, `-2` ... when a case has several), detai
 
 - The scripts run on the host and drive the VM over SSH: input with `CGEvent`
   (`macos/guest/input.js`), windows and clipboard with `macos/guest/probe.js`.
-- Settings are written to `settings.json`, not clicked in Settings. A case starts without welcome
-  and start window (`show_start_window` false) unless it needs the start window.
+- Settings are written to `settings.json`, not clicked in Settings, except where Settings is what
+  a case tests. A case starts without welcome and start window (`show_start_window` false) unless
+  it needs the start window.
 - A known picture covers the desktop (`macos/guest/backdrop.js`).
 - Buttons are clicked at fixed positions relative to DyoSnap's windows (`macos/ui.py`): the app
   has no accessibility tree. A layout change shows as failing cases there.
@@ -153,17 +157,21 @@ Screenshots are `<ID>-macos.png` (`-1`, `-2` ... when a case has several), detai
   in the log.
 - "Another app" is TextEdit, or the guest's pasteboard is read directly. Instead of Preview's
   New from Clipboard the clipboard is read.
-- "Open With" and dropped files are `open -a DyoSnap <file>`.
+- "Open With", files opened from Finder and dropped files are `open -a DyoSnap <file>`; a second
+  start from Finder is `open`.
+- "No window at start" is checked by polling the window list in the guest (`macos/guest/watch.js`).
 - Notification banners cannot be read: cases with a notification end in `look`, and a banner
   only shows if the VM allows DyoSnap's notifications.
 
 ## Not scripted
 
-The reason is printed with the case; all reasons are in
-[macos/not_scripted.py](macos/not_scripted.py). In short: two screens, microphones and audio,
-more than an hour, a virtual display of an odd width, a test copy without ffmpeg, drag and drop
-from Finder, the recording options menus, the custom colour picker, the crop buttons. Every ID
-without a script prints `no script yet`.
+The reason is printed with the case; the reasons are in
+[macos/not_scripted.py](macos/not_scripted.py), some in the section's `macos/cases_*.py`. In short:
+two screens, microphones and audio, more than an hour, a virtual display of an odd width, a test
+copy without ffmpeg, installing and updating from release zips, permissions switched off, a logout,
+drag and drop from Finder, the custom colour picker, the crop buttons. F cases outside CAP, REC,
+EDIT and FILE are not scripted (`not yet`). Every other ID without a script prints
+`no script yet`.
 
 ## Add a case
 
@@ -178,7 +186,8 @@ As for Linux, in `macos/cases_<section>.py` (new files are picked up by name):
         c.eyes("heading, four tiles")
 
 Helpers are in `macos/framework.py` (app, windows, input, clipboard, files, video, recording),
-`macos/common.py` (menu bar menu, file dialogs, test files), `macos/ui.py` (positions,
+`macos/common.py` (menu bar menu, file dialogs, test files, start window, Settings),
+`macos/ui.py` (positions,
 `Editor`, `Video`) and `macos/images.py` (picture checks). Screenshots are in points, files and
 the clipboard in pixels. Anything changed outside DyoSnap's folders is undone with
 `c.cleanup(fn)`. Delete files in the VM only below `${HOME:?}` or `${G:?}`.

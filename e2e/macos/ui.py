@@ -42,6 +42,27 @@ HOME = {
     "more": ("r", 32, 30), "tile_area": ("l", 147, 223), "tile_full": ("l", 376, 223),
     "tile_window": ("l", 604, 223), "tile_record": ("l", 833, 223),
     "timed": ("l", 133, 343), "open_picture": ("l", 299, 343), "thumb": ("l", 185, 480),
+    "start_box": ("l", 48, 589), "start_label": ("l", 150, 589),
+}
+# The three thumbnails under "Recent", newest first.
+THUMBS = [("l", 185, 478), ("l", 490, 478), ("l", 795, 478)]
+# The Settings window, 480 x 640: points inside it (src/prefs_view.rs). Rows are those of a tab
+# that is not scrolled, except "key_area".
+PREFS_SIZE = (480, 640)
+PREFS_TABS = {"general": (93, 79), "screenshots": (191, 79), "video": (289, 79), "about": (387, 79)}
+PREFS = {
+    "close": (27, 27), "minimize": (50, 27), "zoom": (73, 27),
+    # General
+    "login": (427, 146), "start_window": (427, 186), "sound": (427, 225), "appearance": (420, 265),
+    "appearance_system": (400, 303), "appearance_light": (400, 331), "appearance_dark": (400, 359),
+    "reset": (416, 596),
+    # Screenshots
+    "save_folder": (405, 342), "add_folder": (402, 387), "autosave": (427, 432), "shrink": (427, 471),
+    "copy_image": (427, 549), "copy_path": (427, 588),
+    # Screenshots scrolled to its end, without extra folders
+    "key_area": (420, 341),
+    # Video
+    "fps": (420, 146), "fps_30": (400, 269), "video_folder": (405, 303), "autosave_movies": (427, 342),
 }
 # Record overlay with the default 75 % frame (screen positions).
 FRAME = (240, 150, 1680, 1050)

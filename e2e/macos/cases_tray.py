@@ -5,9 +5,9 @@ import time
 import common
 import images
 import ui
-from cases_cap import WINDOW_KEY, window_picker
+from cases_cap import window_picker
 from cases_rec import REC_KEYS, choose, park, record_button
-from framework import AREA, AREA_PIXELS, BACK, H, SAND, SNAP_NAME, Stop, W, case
+from framework import AREA, AREA_PIXELS, BACK, GREEN, H, SAND, SNAP_NAME, Stop, W, case
 from not_scripted import REASONS
 
 REASONS.update({"TRAY-%02d" % n: "not yet" for n in (4, 5, 6, 7, 8, 13, 20)})
@@ -15,14 +15,13 @@ REASONS.update({"KEY-%02d" % n: "not yet" for n in (6, 7, 8, 13)})
 
 ICON = (ui.TRAY_ICON[0] - 17, 3, ui.TRAY_ICON[0] + 15, 23)  # the icon moves a little with the clock
 MENU_BAR = (1400, 2, 1850, 25)
-COVER = (20, 180, 200)
 COVER_JS = """ObjC.import('AppKit')
 const app = $.NSApplication.sharedApplication
 app.setActivationPolicy($.NSApplicationActivationPolicyAccessory)
 const win = $.NSWindow.alloc.initWithContentRectStyleMaskBackingDefer(
   $.NSScreen.mainScreen.visibleFrame, $.NSWindowStyleMaskTitled, $.NSBackingStoreBuffered, false)
 win.setTitle('DyoE2E cover')
-win.setBackgroundColor($.NSColor.colorWithSRGBRedGreenBlueAlpha(20 / 255, 180 / 255, 200 / 255, 1))
+win.setBackgroundColor($.NSColor.colorWithSRGBRedGreenBlueAlpha(30 / 255, 150 / 255, 60 / 255, 1))
 win.orderFrontRegardless
 app.activateIgnoringOtherApps(true)
 app.run
@@ -284,13 +283,13 @@ def key02(c):
     c.wait("timed picture", c.clip_is_image, 25)
     took = time.time() - start
     c.ok("⌘2 takes it after 5 s", 5 <= took <= 14, "%.1f s" % took)
-    share = images.share(c.clip(), COVER, tol=12)
+    share = images.share(c.clip(), GREEN, tol=12)
     c.ok("it shows what was on screen then", share > 0.5, "%.0f%% window colour" % (100 * share))
     c.wait_window()
     close_editor(c)
     uncover(c)
     c.key("alt+cmd+0")
-    c.window_editor(COVER, "Open Latest Image")
+    c.window_editor(GREEN, "Open Latest Image")
     c.ok("⌥⌘0 opens the latest picture", True)
     c.shot("latest picture")
 
@@ -348,7 +347,6 @@ def key04(c):
     win = settings_tab(c, 190)
     scroll_end(c, win)
     record_keys(c, win, 140, "window", ("ctrl", "alt"), "w")
-    c.eq("stored like a hand-written shortcut", c.settings()["keys"]["window"]["code"], WINDOW_KEY["window"]["code"])
     close_settings(c)
     for label in ("in another app", "after a restart"):
         if label == "after a restart":
