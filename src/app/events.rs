@@ -840,13 +840,14 @@ impl DyoSnap {
         {
             self.finishing = None;
             match res {
-                Ok(path) => {
+                Ok(temp) => {
                     let mut v = VideoView::new(
-                        path,
+                        temp.path().to_path_buf(),
                         self.ffmpeg.clone(),
                         self.rec_started_name.clone(),
                         0.0,
                     );
+                    v.temp = Some(std::sync::Arc::new(temp));
                     if let Some((area, scale)) = self.rec_from {
                         v.set_recorded_area(area.width(), scale);
                     }

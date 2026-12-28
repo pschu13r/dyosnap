@@ -200,7 +200,6 @@ impl DyoSnap {
                 // Save or Copy just above may have closed the video.
                 let Some(v) = &self.video else { return };
                 let saved = v.saved.clone();
-                let file = saved.clone().unwrap_or_else(|| v.path.clone());
                 if let Some(path) = saved {
                     if widgets::row(ui, look, &format!("Show in {}", platform::FILE_MANAGER), "") {
                         platform::reveal_path(&path);
@@ -210,8 +209,10 @@ impl DyoSnap {
                         self.toast("Copied the file path", None);
                     }
                 }
-                if widgets::row(ui, look, &format!("Open in {}", platform::VIDEO_PLAYER), "") {
-                    platform::open_path(&file);
+                if widgets::row(ui, look, &format!("Open in {}", platform::VIDEO_PLAYER), "")
+                    && let Some(v) = &self.video
+                {
+                    platform::open_path(&v.file_for_player(&mut self.handed_out));
                 }
                 if widgets::row(ui, look, "Close", &crate::settings::keys_text(false, "W")) {
                     self.close_document(ui.ctx());

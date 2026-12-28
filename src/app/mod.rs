@@ -20,6 +20,7 @@
 use crate::doc::Style;
 use crate::editor::{Editor, ResizeDlg, Tool};
 use crate::platform::Devices;
+use crate::platform::TempFile;
 use crate::platform::{self, CaptureKind};
 use crate::record::{self, RecordOptions, Recorder};
 use crate::settings::{AfterCapture, ImageFormat, Quality, Settings};
@@ -165,7 +166,9 @@ pub struct DyoSnap {
     job: Option<Job>,
     select: Option<Select>,
     recording: Option<RecState>,
-    finishing: Option<Receiver<Result<PathBuf, String>>>,
+    finishing: Option<Receiver<Result<TempFile, String>>>,
+    /// Temp files of unsaved recordings another app was given to open: deleted at quit.
+    handed_out: Vec<Arc<TempFile>>,
     rec_started_name: String,
     /// The area of that recording (global points) and the scale of its screen.
     rec_from: Option<(Rect, f32)>,
@@ -312,6 +315,7 @@ impl DyoSnap {
             select: None,
             recording: None,
             finishing: None,
+            handed_out: Vec::new(),
             rec_started_name: String::new(),
             rec_from: None,
             open_on: None,

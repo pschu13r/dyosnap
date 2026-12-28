@@ -94,6 +94,25 @@ pub fn temp_file(prefix: &str, ext: &str) -> PathBuf {
     temp_dir().join(format!("{prefix}-{n}-{c}.{ext}"))
 }
 
+/// A file of DyoSnap's own, deleted when its last holder drops this. Held in an `Arc`.
+pub struct TempFile(PathBuf);
+
+impl TempFile {
+    pub fn new(path: PathBuf) -> Self {
+        Self(path)
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// The app's temp folder. Screenshots and recordings pass through it, so only this user
 /// may see into it (0700). On Linux /tmp is shared by all users: the folder goes into
 /// $XDG_RUNTIME_DIR, else into /tmp with the user id in its name. A folder that another

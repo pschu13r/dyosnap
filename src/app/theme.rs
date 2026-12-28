@@ -45,6 +45,10 @@ impl DyoSnap {
 pub(super) fn setup_style(ctx: &egui::Context, font_bytes: Vec<u8>) {
     // ⌘+ / ⌘- / ⌘0 zoom the picture, not the whole interface.
     ctx.options_mut(|o| o.zoom_with_keyboard = false);
+    // Linux: egui's Ctrl+Q would close a DyoSnap window. macOS keeps ⌘Q.
+    if cfg!(target_os = "linux") {
+        ctx.options_mut(|o| o.quit_shortcuts.clear());
+    }
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(
         "annot".into(),
@@ -96,4 +100,17 @@ pub(super) fn setup_style(ctx: &egui::Context, font_bytes: Vec<u8>) {
             };
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ctrl_q_closes_no_window_on_linux() {
+        let ctx = egui::Context::default();
+        setup_style(&ctx, Vec::new());
+        let none = ctx.options(|o| o.quit_shortcuts.is_empty());
+        assert_eq!(none, cfg!(target_os = "linux"));
+    }
 }
