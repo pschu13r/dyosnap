@@ -1,0 +1,76 @@
+"""Why a case has no script. Any other ID without a script prints "no script yet".
+When you script a case, remove it here."""
+
+SCREENS = "needs two screens"
+SCALE = "needs 200 % scaling"
+AUDIO = "needs an audio device to listen to"
+LOGOUT = "needs a logout and login"
+PACKAGE = "installs or removes a package"
+CLEAN = "needs a clean user profile"
+RESOLUTION = "needs a resolution change"
+
+REASONS = {
+    "CAP-14": "timed capture from the home window not scripted",
+    "CAP-22": SCALE,
+    "CAP-25": AUDIO,
+    "CAP-29": "extra folder keys are not scripted",
+    "CAP-30": SCREENS,
+    "CAP-32": "needs a full screen app in front",
+    "REC-09": "choosing in the recording options and remembering it is not scripted",
+    "REC-11": "needs a microphone",
+    "REC-12": "needs a removable microphone",
+    "REC-13": "needs the pointer judged in a video",
+    "REC-17": "GNOME countdown: see REC-02 for its length; look at it by hand",
+    "REC-19": "needs keys set in the desktop settings",
+    "REC-22": "dragging the KDE bar is not scripted",
+    "REC-23": "bar placement under a bottom frame is not scripted",
+    "REC-24": "needs more than one hour",
+    "REC-25": SCREENS,
+    "REC-29": "needs a tarball install without ffmpeg",
+    "REC-30": "needs Fedora with ffmpeg-free",
+    "EDIT-17": "custom colour picker is not scripted",
+    "EDIT-34": "needs a mouse wheel",
+    "EDIT-51": "needs a large photo with faces and careful looking",
+    "FILE-14": "depends on which file manager owns the D-Bus name in the VM",
+    "FILE-16": "needs a default image viewer",
+
+    "TRAY-15": PACKAGE,
+    "TRAY-16": LOGOUT,
+    "TRAY-17": LOGOUT,
+    "KEY-06": "needs the conflict dialog of the desktop settings",
+    "KEY-07": CLEAN,
+    "SYS-01": LOGOUT,
+    "SYS-02": LOGOUT,
+    "SYS-04": "needs the VM suspended and resumed",
+    "SYS-05": RESOLUTION,
+    "SYS-06": RESOLUTION,
+    "VID-26": "needs ffmpeg moved away as root",
+    "PREF-20": SCALE,
+    "PREF-25": "needs an image editor installed",
+    "PREF-29": "keys for three folders and removing one are not scripted",
+    "PREF-38": "needs the shortcut page of the desktop",
+    "PREF-50": "needs a microphone",
+    "PREF-59": "needs a screen lower than 640 points",
+    "LOOK-12": SCALE,
+    "LOOK-13": "needs fractional scaling",
+    "INS-03": PACKAGE,
+    "INS-04": PACKAGE,
+    "INS-05": PACKAGE,
+    "INS-06": PACKAGE,
+    "INS-07": PACKAGE,
+    "INS-08": PACKAGE,
+    "INS-15": PACKAGE,
+    "INS-16": PACKAGE,
+    "INS-17": PACKAGE,
+    "INS-18": PACKAGE,
+    "INS-09": "the app list starts the installed package, not the build under test",
+    "INS-10": "Open With of the file manager starts the installed package",
+    "INS-19": "needs a released download and a signed in gh",
+    "PER-07": "needs the sharing dialog confirmed by hand",
+    "PER-09": SCREENS,
+    "PER-10": CLEAN,
+    "PER-11": CLEAN,
+    "PER-12": CLEAN,
+    "PER-13": CLEAN,
+    "PER-14": "needs the shortcut page of the desktop",
+}
