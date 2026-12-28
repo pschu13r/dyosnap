@@ -194,15 +194,28 @@ class Case:
     def type(self, text):
         self.vm.input("type", text)
 
+    def hover_first(self, x, y):
+        """Words that bring the pointer to a point a moment before a click or drag there: the
+        app renders slowly in the VM and now and then loses one that starts as the pointer
+        arrives. On the record overlay and the recording bar a click after a hover is
+        swallowed by the tooltip: there the pointer waits beside the button (overlay), or not
+        at all (bar, drags on the overlay)."""
+        if any(w["title"].startswith(("Select area", "Recording")) for w in self.windows()):
+            return []
+        return ["move", int(x), int(y), "wait", 0.7]
+
     def click(self, x, y):
-        self.vm.input("click", int(x), int(y))
+        words = self.hover_first(x, y)
+        if not words and self.overlay():
+            words = ["move", int(x), int(y) + 60, "wait", 1.5]
+        self.vm.input(*words, "click", int(x), int(y))
 
     def move(self, x, y):
         self.vm.input("move", int(x), int(y))
 
     def drag(self, x1, y1, x2, y2, hold=()):
         """Drag with the modifiers of `hold`, which stay down long enough for slow frames."""
-        words = []
+        words = self.hover_first(x1, y1)
         for m in hold:
             words += ["keydown", m]
         words += ["drag", int(x1), int(y1), int(x2), int(y2)]
@@ -305,17 +318,21 @@ class Case:
         self.open_overlay("cmd+3")
 
     def drag_overlay(self, x1, y1, x2, y2):
-        """Drag on the overlay. The VM drops a first drag now and then: it is repeated once,
-        but only if the app did not log the end of a drag."""
+        """Drag on the overlay. It loses a drag that comes right after it opened, so the
+        pointer is moved first; a lost drag is repeated, but only if the app did not log the
+        end of a drag."""
         seen = self.log_count("drag stopped")
-        self.drag(x1, y1, x2, y2)
-        try:
-            self.wait("overlay gone", lambda: not self.overlay(), 8)
-        except Stop:
-            if self.log_count("drag stopped") == seen:
-                self.env.log("  note: the first drag did nothing, repeated")
-                self.drag(x1, y1, x2, y2)
-            self.wait("overlay gone", lambda: not self.overlay(), 20)
+        self.vm.input("move", int(x1) + 40, int(y1) + 20, "wait", 1, "move", int(x1), int(y1), "wait", 1)
+        for attempt in (1, 2, 3):
+            self.drag(x1, y1, x2, y2)
+            try:
+                self.wait("overlay gone", lambda: not self.overlay(), 8)
+                return
+            except Stop:
+                if self.log_count("drag stopped") != seen:
+                    break
+                self.env.log("  note: drag %d did nothing" % attempt)
+        self.wait("overlay gone", lambda: not self.overlay(), 20)
 
     def wait_window(self, what="editor window", timeout=20):
         self.wait(what, lambda: not self.overlay() and self.app_window(), timeout)

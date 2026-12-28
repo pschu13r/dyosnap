@@ -5,16 +5,17 @@ ObjC.import('AppKit')
 function run(argv) {
   const W = 2600, H = 1600
   const rep = $.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(
-    $(), W, H, 8, 4, true, false, $.NSCalibratedRGBColorSpace, 0, 0)
+    $(), W, H, 8, 4, true, false, $.NSDeviceRGBColorSpace, 0, 0)
   $.NSGraphicsContext.saveGraphicsState
   $.NSGraphicsContext.setCurrentContext($.NSGraphicsContext.graphicsContextWithBitmapImageRep(rep))
-  const rgb = (r, g, b) => $.NSColor.colorWithSRGBRedGreenBlueAlpha(r / 255, g / 255, b / 255, 1)
+  const rgb = (r, g, b) => $.NSColor.colorWithDeviceRedGreenBlueAlpha(r / 255, g / 255, b / 255, 1)
   const fill = (x, y, w, h, color) => { color.set; $.NSRectFill($.NSMakeRect(x, H - y - h, w, h)) }
   const oval = (x, y, w, h, color) => { color.set; $.NSBezierPath.bezierPathWithOvalInRect($.NSMakeRect(x, H - y - h, w, h)).fill }
   const text = (s, x, y, size) => {
-    const attrs = $.NSDictionary.dictionaryWithObjectsForKeys(
-      $.NSArray.arrayWithArray([$.NSFont.boldSystemFontOfSize(size), rgb(20, 20, 20)]),
-      $.NSArray.arrayWithArray([$.NSFontAttributeName, $.NSForegroundColorAttributeName]))
+    // The AppKit constants for the attribute names are not bridged: their values.
+    const attrs = $.NSMutableDictionary.dictionary
+    attrs.setObjectForKey($.NSFont.boldSystemFontOfSize(size), 'NSFont')
+    attrs.setObjectForKey(rgb(20, 20, 20), 'NSColor')
     $(s).drawAtPointWithAttributes($.NSMakePoint(x, H - y - size * 1.25), attrs)
   }
   fill(0, 0, W, H, rgb(232, 217, 176))

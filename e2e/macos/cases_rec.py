@@ -3,6 +3,7 @@ has two pixels per point."""
 import re
 import time
 
+import common
 import images
 import ui
 from framework import BACK, H, MOVIES, RUNTIME, SNAP_NAME, W, Stop, case
@@ -14,8 +15,8 @@ MOVE_AREA = (1060, 420, 1760, 760)
 
 
 def park(c):
-    """Pointer onto the menu bar: the magnifier shows its picture undimmed and must not look
-    like a part of the frame."""
+    """Pointer onto the menu bar, out of the way. The magnifier below it shows its picture
+    undimmed: `lit` only counts rows that are wider than it."""
     c.move(1000, 8)
     time.sleep(1.5)
 
@@ -25,7 +26,7 @@ def lit(c, img=None):
     if img is None:
         park(c)
         img = c.screen()
-    box = undimmed(img, (0, 30, W, H))
+    box = undimmed(img, (0, 30, W, H), least=120)
     if not box:
         raise Stop("no undimmed area on the record overlay")
     return box
@@ -70,12 +71,15 @@ def record_button(c, img=None):
 def draw_frame(c, area):
     """Replace the default frame: a tiny frame outside it is dropped, then drag the new one."""
     for attempt in (1, 2, 3):
+        c.input("move", 100, 90, "wait", 1)  # a drag as the pointer arrives is lost
         c.drag(60, 60, 68, 66)
         c.pause(2)
+        c.input("move", min(area[0] + 40, W - 1), area[1] + 20, "wait", 1)
         c.drag(*area)
         c.pause(2.5)
         last = last_frame(c)
-        if last and all(abs(a - b) <= 6 for a, b in zip(last, area)):
+        want = [min(v, limit) for v, limit in zip(area, (W, H, W, H))]  # the app stops at the edges
+        if last and all(abs(a - b) <= 6 for a, b in zip(last, want)):
             return
         c.env.log("  note: the new frame is %s, drawn again" % (last,))
 
@@ -104,6 +108,38 @@ def record(c, seconds=4, area=None):
     c.wait_recording()
     time.sleep(seconds)
     return c.stop_recording()
+
+
+def open_options(c):
+    """The record overlay with the recording options open. A click right after the overlay
+    appeared is lost, so the pointer moves first."""
+    c.open_record_overlay()
+    c.input("move", 1040, 620, "wait", 2, "click", *ui.RECORD["options"])
+    time.sleep(3)
+
+
+def choose(c, x, y):
+    """Click in the options: the app renders slowly here and must see the pointer first."""
+    c.input("move", x, y, "wait", 2, "click", x, y)
+    time.sleep(2)
+
+
+def choose_item(c, x, y):
+    """Choose an entry of an open value menu. The entry under the pointer is blue while the
+    menu is open; a click that did nothing is repeated."""
+    blue = lambda r, g, b: b > 190 and r < 110
+    for attempt in (1, 2, 3):
+        choose(c, x, y)
+        if images.find(c.screen(), blue, (x - 40, y - 12, x + 40, y + 12))[0] < 100:
+            return
+        c.env.log("  note: click %d on the menu entry did nothing" % attempt)
+    raise Stop("the menu entry does not take a click")
+
+
+def options_picture(c):
+    c.move(100, 900)
+    time.sleep(1)
+    return c.settle((800, 560, 1140, 830))
 
 
 def sized(c, info, size, label="video size"):
@@ -173,6 +209,8 @@ def rec04(c):
     c.open_record_overlay()
     c.drag(1500, 900, 1400, 850)  # inside the frame: move it
     c.pause(3)
+    park(c)
+    c.shot("frame moved")
     near_box(c, "moved by its middle", lit(c), (140, 100, 1580, 1000))
     c.drag(1580, 1000, 1180, 800)  # bottom right handle
     c.pause(3)
@@ -278,6 +316,63 @@ def rec07(c):
     sized(c, c.video(c.recorded_file()), (2 * W, 2 * H))
 
 
+@case("REC-08")
+def rec08(c):
+    panel = (800, 560, 1140, 830)
+    c.open()
+    c.open_record_overlay()
+    c.key("escape")
+    c.wait("overlay closed", lambda: not c.overlay(), 15)
+    time.sleep(2)
+    c.ok("Esc: no window", not c.app_windows() and not c.recording())
+    c.eq("files in Movies", movie_files(c), [])
+    open_options(c)
+    options = options_picture(c)
+    c.shot("options")
+    c.click(*ui.OPTIONS["rate"])
+    time.sleep(2)
+    menu = options_picture(c)
+    c.shot("options with a menu")
+    opened = images.differing(options, menu, panel)
+    c.ok("a value menu opened", opened > 2000, "%d points changed" % opened)
+    c.key("escape")
+    time.sleep(2)
+    off = images.differing(options, options_picture(c), panel)
+    c.ok("first Esc closes only the menu", c.overlay() is not None and off < 300, "%d points differ" % off)
+    c.key("escape")
+    c.wait("overlay closed by the second Esc", lambda: not c.overlay(), 15)
+    time.sleep(2)
+    c.ok("second Esc: no window, no recording", not c.app_windows() and not c.recording())
+    c.eq("files in Movies afterwards", movie_files(c), [])
+
+
+@case("REC-09", timeout=420)
+def rec09(c):
+    for fps in (10, 60):
+        c.open()
+        c.moving()
+        open_options(c)
+        choose(c, *ui.OPTIONS["rate"])
+        choose_item(c, *ui.OPTIONS["rate%d" % fps])
+        c.click(*ui.RECORD["record"])
+        c.wait_recording()
+        time.sleep(4)
+        c.stop_recording()
+        c.eq("video frames per second", c.video(c.recorded_file())["fps"], float(fps))
+        c.eq("setting %d" % fps, c.settings().get("fps"), fps)
+    c.restart()
+    open_options(c)
+    c.shot("options after a restart")
+    c.key("escape")
+    c.wait("overlay closed", lambda: not c.overlay(), 15)
+    common.tray(c, "settings")
+    win = c.wait("Settings window", c.settings_window, 15)
+    time.sleep(2)
+    choose(c, win["x"] + ui.SETTINGS_VIDEO[0], win["y"] + ui.SETTINGS_VIDEO[1])
+    c.shot("Settings > Video after a restart")
+    c.eyes("after the restart the panel and Settings > Video read 60 frames per second")
+
+
 @case("REC-10", timeout=420)
 def rec10(c):
     sizes, dims = {}, {}
@@ -313,7 +408,18 @@ def rec13(c):
         seen[on] = images.find(frame, lambda r, g, b: r + g + b < 300, part)[0]
     c.ok("pointer in the video with the switch on", seen[True] > 40, "%d dark pixels" % seen[True])
     c.ok("no pointer with it off", seen[False] == 0, "%d dark pixels" % seen[False])
-    c.eyes("the switch keeps its value after a restart (not clicked: written to settings.json)")
+    open_options(c)  # the switch is off: click it, then start again
+    c.click(*ui.OPTIONS["cursor"])
+    time.sleep(2)
+    c.key("escape")
+    c.wait("overlay closed", lambda: not c.overlay(), 15)
+    c.eq("switch clicked on", c.settings().get("capture_cursor"), True)
+    c.restart()
+    c.eq("kept after a restart", c.settings().get("capture_cursor"), True)
+    open_options(c)
+    c.shot("options after a restart")
+    c.key("escape")
+    c.eyes("after the restart the switch 'Capture mouse cursor' shows on")
 
 
 @case("REC-16")

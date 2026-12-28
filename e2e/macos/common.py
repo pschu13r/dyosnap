@@ -86,8 +86,8 @@ def panel_save(c, name=None, folder=None):
     wait_panel(c, "save dialog")
     if name:
         c.input("key", "cmd+a", "type", name, "wait", 0.5)
-    if folder:  # "Go to Folder": a slash opens it
-        c.input("type", "/", "wait", 1.5, "key", "cmd+a", "type", guest_path(c, folder), "wait", 1.5,
+    if folder:  # "Go to Folder" (a slash does not open it from the name field)
+        c.input("key", "cmd+shift+g", "wait", 1.5, "key", "cmd+a", "type", guest_path(c, folder), "wait", 1.5,
                 "key", "return", "wait", 2)
     c.key("return")
     c.wait("save dialog closed", lambda: not panel(c), 15)

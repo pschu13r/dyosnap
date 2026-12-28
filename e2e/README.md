@@ -109,7 +109,7 @@ colour picker. Every ID without a script prints `no script yet`.
 
 - On the host: [Lima](https://lima-vm.io), Python 3, ffmpeg (decodes screenshots, makes the test
   files and the overview sheets). No other Python packages.
-- A running macOS 27 VM (default name `dyosnap-macos-scripts`) used only for tests, screen
+- A running macOS 27 VM (default name `dyosnap-macos`) used only for tests, screen
   1920 x 1200 points (3840 x 2400 pixels), auto login on, screen lock off (System Settings >
   Lock Screen: never require the password, never turn the display off). A run stops if the screen
   is locked.
@@ -122,12 +122,12 @@ colour picker. Every ID without a script prints `no script yet`.
 
 ## Usage
 
-    limactl start --tty=false dyosnap-macos-scripts
+    limactl start --tty=false dyosnap-macos
     e2e/macos/run.sh CAP REC-02
     e2e/macos/run.sh S
-    limactl stop dyosnap-macos-scripts
+    limactl stop dyosnap-macos
 
-Selectors are as for Linux. Variables: `DYOSNAP_VM` (`dyosnap-macos-scripts`), `DYOSNAP_APP`
+Selectors are as for Linux. Variables: `DYOSNAP_VM` (`dyosnap-macos`), `DYOSNAP_APP`
 (the `DyoSnap.app` under test on the host, default `dist/DyoSnap.app`; it is copied to
 `/Applications` in the VM), `E2E_OUT` (`e2e/out`), `E2E_CHECKLIST` (`e2e/checklist-macos.md`).
 

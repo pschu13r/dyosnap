@@ -10,7 +10,7 @@ SCREEN = (1920, 1200)
 
 TOP = {  # editor and video window: top bar
     "undo": ("l", 120, 29), "redo": ("l", 156, 29), "camera": ("l", 205, 29),
-    "name": ("c", -54, 22), "chip": ("c", 96, 21),
+    "name": ("c", -22, 22), "chip": ("c", 96, 21),
     "save": ("r", 174, 29), "copy": ("r", 96, 29), "more": ("r", 33, 29),
     "video_camera": ("l", 117, 29), "video_save": ("r", 172, 29),
 }
@@ -46,6 +46,10 @@ HOME = {
 # Record overlay with the default 75 % frame (screen positions).
 FRAME = (240, 150, 1680, 1050)
 RECORD = {"record": (852, 600), "options": (1010, 600), "full": (1648, 182), "full_back": (1888, 32)}
+# The open recording options below the panel, and the entries of the frame rate menu.
+OPTIONS = {"rate": (1026, 649), "rate10": (998, 694), "rate60": (999, 806), "cursor": (1091, 759)}
+# The Video tab, offsets inside the Settings window.
+SETTINGS_VIDEO = (288, 78)
 # The recording bar, offsets inside its window.
 BAR = {"timer": (44, 22), "pause": (94, 22), "stop": (130, 22), "cancel": (166, 22)}
 

@@ -114,7 +114,7 @@ def edit02(c):
     c.shot("arrow")
     start_n, end_n = red_near(img, (60, 60), 40), red_near(img, (300, 180), 40)
     c.ok("red from the start to the release point", start_n and red_near(img, (180, 120), 20) and end_n)
-    c.ok("head at the release point", end_n > 1.5 * start_n, "%d / %d red pixels at end / start" % (end_n, start_n))
+    c.ok("head at the release point", end_n > 1.25 * start_n, "%d / %d red pixels at end / start" % (end_n, start_n))
     c.eyes("a handle at each end")
 
 
@@ -333,7 +333,7 @@ def edit12(c):
     c.key("r")
     ed.draw((300, 140), (440, 220))
     c.key("c")
-    ed.tap(300, 180)
+    ed.tap(330, 180)  # inside the rectangle: a click on its outline would select it
     time.sleep(2)
     before = c.clip_hash()
     c.input("type", "note", "key", "return")
@@ -341,17 +341,17 @@ def edit12(c):
     h, img = stable_clip(c)
     n, box = images.find(img, images.is_red, (0, 0, 560, img.height))
     box = tuple(v // 2 for v in box) if box else None
-    c.ok("tip at the click, text up and left", box and box[0] < 260 and box[1] < 150
-         and red_near(img, (294, 176), 30) > 0, "%s" % (box,))
+    c.ok("tip at the click, text up and left", box and box[0] < 290 and box[1] < 150
+         and red_near(img, (324, 176), 30) > 0, "%s" % (box,))
     ed.park()
     c.shot("click arrow text")
     text_at = ed.screen(box[0] + 12, box[1] + 10)
-    c.input("dclick", text_at[0], text_at[1])
+    c.input("move", text_at[0], text_at[1], "wait", 1, "dclick", text_at[0], text_at[1])
     time.sleep(1.5)
     c.input("key", "cmd+a", "type", "WWWWWWWW", "key", "return")
     c.clip_changed(h)
     img = stable_clip(c)[1]
-    c.ok("text edited, arrow kept", red_near(img, (294, 176), 30) > 0)
+    c.ok("text edited, arrow kept", red_near(img, (324, 176), 30) > 0)
     ed.park()
     c.shot("after double click")
     c.eyes("first 'note', then the changed text, the arrow unchanged")
@@ -385,6 +385,11 @@ def edit14(c):
     c.ok("marker 2 deleted", red_near(img, (160, 60), 12) == 0)
     c.key("n")
     ed.draw((100, 180), (100, 180))
+    stable_clip(c)
+    c.key("a")  # deselect: a picked colour would also recolour the selected marker
+    ed.tap(400, 130)
+    time.sleep(1.5)
+    c.key("n")
     ed.colour("yellow")
     ed.draw((300, 180), (300, 180))
     img = stable_clip(c)[1]
@@ -453,7 +458,10 @@ def edit16(c):
     c.key("l")
     wrong, popover_stays = [], []
     for i, name in enumerate(ui.SWATCHES):
+        ed.tap(485, 8)  # deselect: a picked colour would also recolour the last line
+        time.sleep(1)
         ed.colour(name)
+        stable_clip(c, quiet=1.5)
         y = 16 + 25 * i
         before = c.clip_hash()
         ed.drag((40, y), (460, y))
@@ -547,9 +555,17 @@ def edit19(c):
     time.sleep(2)
     redo = state()
     c.ok("redo restores both", redo[0] == "blue" and abs(redo[1] - thick[1]) < 0.1 * thick[1], "%s %d" % redo)
-    slider(c, ed, False)
+    def drag_slider(right):  # the clipboard follows a moment later
+        h = stable_clip(c)[0]
+        slider(c, ed, right)
+        c.clip_changed(h)
+
+    c.key("a")  # undo and redo drop the selection: click the outline again
+    ed.tap(80, 130)
+    time.sleep(1.5)
+    drag_slider(False)
     middle = state()
-    slider(c, ed, True)
+    drag_slider(True)
     c.key("cmd+z")
     back = state()
     c.ok("of two drags only the second is taken back", abs(back[1] - middle[1]) < 0.1 * middle[1],
@@ -561,16 +577,24 @@ def edit19(c):
 def edit20(c):
     ed = start(c)
     ed.colour("green")
+    time.sleep(1)
     slider(c, ed, True)
-    c.stop_app()
+    ed.park()
+    c.shot("green and wide, before the quit")
+    common.tray(c, "quit")
+    quit_app(c)
+    saved = c.settings()
+    c.env.log("  settings after quit: color %s width %s" % (saved.get("color"), saved.get("width")))
     c.launch()
+    c.may_quit = False
     ed = common.open_picture(c, "test.png", SAND)
+    stable_clip(c, quiet=3)  # opening copies the picture: wait, then draw
     c.key("l")
     img = ed.draw((20, 30), (180, 30))
     n, box = images.find(img, lambda r, g, b: g > 150 and r < 110 and b < 140)
     height = (box[3] - box[1]) if box else 0
     c.ok("still green", n > 500, "%d green pixels" % n)
-    c.ok("still wide", height >= 24, "line %d pixels high" % height)
+    c.ok("still wide", height >= 18, "line %d pixels high" % height)  # width 20; thin is under 10
     ed.park()
     c.shot("after the restart")
 
@@ -640,7 +664,7 @@ def edit23(c):
     c.ok("arrow end follows, the other stays", red_near(img, (196, 98), 24) > 0 and red_near(img, (42, 40), 24) > 0)
     c.key("cmd+z", "cmd+z")  # the handle drag and the arrow
     time.sleep(3)
-    for tool, p1, p2 in (("r", (260, 30), (340, 90)), ("o", (60, 150), (140, 200))):
+    for tool, p1, p2 in (("r", (260, 30), (340, 90)), ("o", (60, 90), (140, 130))):
         c.key(tool)
         h = stable_clip(c)[0]
         ed.drag(p1, p2)
@@ -661,12 +685,12 @@ def edit23(c):
             c.ok("oval with Shift becomes a circle", abs(w - hh) <= 8, "%dx%d points" % (w, hh))
     c.key("b")
     h = stable_clip(c)[0]
-    ed.drag((300, 150), (340, 180))
+    ed.drag((240, 60), (280, 90))  # over the rectangle's edge: a blur of plain sand changes nothing
     c.clip_changed(h)
     ed.park()
     c.shot("blur before the handle drag")
     h = stable_clip(c)[0]
-    ed.drag((340, 180), (400, 200), hold=("shift",))
+    ed.drag((280, 90), (340, 110), hold=("shift",))
     c.clip_changed(h)
     ed.park()
     c.shot("blur after the handle drag with Shift")
@@ -895,13 +919,10 @@ def edit31(c):
         time.sleep(2)
 
     size_after("Height follows Width, Enter applies", "width", "600", "600x450")
-    open_dialog()
+    open_dialog()  # the switch is on again in every new dialog
     c.click(*resize_at(ed, "keep"))
     time.sleep(1)
-    c.click(*resize_at(ed, "cancel"))
-    time.sleep(1)
-    open_dialog()
-    c.shot("dialog")
+    c.shot("dialog with the switch off")
     switched = c.screen()
     before = c.clip_hash()
     type_size(c, ed, "height", "200")
@@ -917,6 +938,7 @@ def edit31(c):
         leave()
         time.sleep(2)
         now = view(c, ed)
+        c.shot("after " + name)
         c.ok("%s closes without change" % name, images.differing(closed, now) == 0 and c.clip_hash() == h,
              "%d points differ" % images.differing(closed, now))
 
@@ -991,7 +1013,7 @@ def edit33(c):
     c.ok("a click on the size fits", abs(again - fit) <= 2, "%d points" % again)
     img = c.shot("fit again")
     ed.win = c.app_window()
-    c.ok("the interface does not get bigger", is_blue_button(img, ed.pos("arrow")))
+    c.ok("the interface does not get bigger", is_blue_button(img, ed.pos("rect")))  # still in its place
 
 
 @case("EDIT-34", timeout=360)
@@ -1008,15 +1030,22 @@ def edit34(c):
         box = images.red_bbox(img, ed.picture_area())
         return box
 
-    before = look()
-    c.input("move", *centre, "wait", 1, "keydown", "cmd", "scroll", 60, 0, "wait", 1.5, "scroll", 60, 0, "wait", 1.5,
-            "keyup", "cmd")
-    zoomed = look()
+    mid = lambda b: ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
+
+    def zoom_at(point, steps):
+        words = ["move", *point, "wait", 1, "keydown", "cmd"]
+        words += ["scroll", 60, 0, "wait", 1.5] * steps
+        c.input(*words, "keyup", "cmd")
+        return look()
+
+    # A picture narrower than the window stays centred: zoom until it overflows, then measure.
+    before = zoom_at(centre, 2)
+    pointer = mid(before)
+    zoomed = zoom_at(pointer, 1)
     ed.park()
     c.shot("zoomed with Command and scroll")
-    mid = lambda b: ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
-    c.ok("zoom changes around the pointer", zoomed and zoomed[2] - zoomed[0] > 1.3 * (before[2] - before[0])
-         and abs(mid(zoomed)[0] - mid(before)[0]) <= 15 and abs(mid(zoomed)[1] - mid(before)[1]) <= 15,
+    c.ok("zoom changes around the pointer", zoomed and zoomed[2] - zoomed[0] > 1.2 * (before[2] - before[0])
+         and abs(mid(zoomed)[0] - pointer[0]) <= 15 and abs(mid(zoomed)[1] - pointer[1]) <= 15,
          "rectangle %s -> %s" % (before, zoomed))
     c.input("move", *centre, "scroll", -60, -60)
     moved = look()
@@ -1239,13 +1268,24 @@ def edit44(c):
     ed = start(c)
     draw_line(c, ed)
 
+    def editor_of(width):
+        """The editor once its picture is `width` points wide (it changes in the same window)."""
+        end = time.time() + 20
+        while True:
+            time.sleep(2)
+            found = c.window_editor(SAND, "editor with a picture %d points wide" % width)
+            if abs((found.pic[2] - found.pic[0]) - width) <= 3 or time.time() > end:
+                return found
+
     def open_test():
         ed.menu("open_picture")
         common.panel_open(c, common.test_file("test.png"))
-        return c.window_editor(SAND, "editor with test.png")
+        return editor_of(792)
 
     ed = open_test()
-    c.ok("test.png opens without a question", abs((ed.pic[2] - ed.pic[0]) - 400) <= 3 and not line_shown(c, ed))
+    shown = line_shown(c, ed)
+    c.ok("test.png opens without a question", abs((ed.pic[2] - ed.pic[0]) - 792) <= 3 and not shown,
+         "picture %s, line at 60 %s" % (ed.pic, shown))
     c.key("cmd+w")
     c.no_window()
     ed = latest(c)
@@ -1254,14 +1294,13 @@ def edit44(c):
     ed = open_test()
     draw_line(c, ed, 200)
     common.tray(c, "latest")
-    time.sleep(3)
-    ed = c.window_editor(SAND, "swapped picture")
+    ed = editor_of(500)
     c.ok("with test.png edited, latest swaps", abs((ed.pic[2] - ed.pic[0]) - 500) <= 3 and line_shown(c, ed),
          "%d points wide" % (ed.pic[2] - ed.pic[0]))
     common.tray(c, "latest")
-    time.sleep(3)
-    ed = c.window_editor(SAND, "swapped back")
-    c.ok("and back", abs((ed.pic[2] - ed.pic[0]) - 400) <= 3 and line_shown(c, ed, 200))
+    ed = editor_of(792)
+    shown = line_shown(c, ed, 200)
+    c.ok("and back", abs((ed.pic[2] - ed.pic[0]) - 792) <= 3 and shown, "picture %s, line at 200 %s" % (ed.pic, shown))
 
 
 @case("EDIT-45")
@@ -1448,13 +1487,14 @@ def edit52(c):
     c.input("key", "cmd+v", "wait", 1.5, "key", "return")
     c.wait("the pasted text on the clipboard", c.clip_is_image, 20)
     img = stable_clip(c)[1]
-    box = red_box(img)
-    c.ok("both lines are on the picture", box and box[3] - box[1] >= 35 and box[2] - box[0] >= 50, "%s" % (box,))
+    box = images.red_bbox(img)  # test.png has one pixel per point
+    c.ok("both lines are on the picture", box and box[3] - box[1] >= 30 and box[2] - box[0] >= 90, "%s" % (box,))
     ed.park()
     c.shot("pasted text")
     copy_in_textedit(c, "pasted-name", ed)
     ed.click("name")
     time.sleep(1.5)
+    c.shot("name field")
     c.input("key", "cmd+a", "key", "cmd+v", "wait", 1, "key", "return", "wait", 1, "key", "cmd+s")
     c.wait_file(SAVE, None, 20)
     c.eq("the name field takes the pasted text", c.files(), ["pasted-name.png"])

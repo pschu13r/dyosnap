@@ -4,7 +4,7 @@
 #   e2e/macos/run.sh SELECTOR...
 #
 # SELECTOR        case ID (CAP-01), section (CAP) or level (S, F), from the checklist
-# DYOSNAP_VM      Lima VM name (default dyosnap-macos-scripts); it must be running
+# DYOSNAP_VM      Lima VM name (default dyosnap-macos); it must be running
 # DYOSNAP_APP     the build under test, a DyoSnap.app on this machine (default dist/DyoSnap.app);
 #                 it is copied into the VM
 # E2E_OUT         folder on this machine for screenshots and logs (default e2e/out)
@@ -17,7 +17,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 usage() { sed -n '2,15p' "$0" >&2; exit 2; }
 [ $# -ge 1 ] || usage
-vm=${DYOSNAP_VM:-dyosnap-macos-scripts}
+vm=${DYOSNAP_VM:-dyosnap-macos}
 app=${DYOSNAP_APP:-$here/../../dist/DyoSnap.app}
 out=${E2E_OUT:-$here/../out}
 checklist=${E2E_CHECKLIST:-$here/../checklist-macos.md}

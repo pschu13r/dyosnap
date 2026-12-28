@@ -6,11 +6,8 @@ AUDIO = "needs an audio device"
 
 REASONS = {
     "CAP-25": "needs an audio output to listen to",
-    "CAP-29": "the keys and errors of an extra folder are not scripted",
     "CAP-30": SCREENS,
     "CAP-31": SCREENS,
-    "REC-08": "the recording options menus are not scripted",
-    "REC-09": "choosing in the recording options is not scripted",
     "REC-11": "needs a microphone (the VM has no audio device)",
     "REC-12": "needs a removable microphone",
     "REC-14": "click marks in a video are not judged",

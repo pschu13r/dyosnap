@@ -6,7 +6,7 @@ import common
 import images
 import ui
 from cases_edit import draw_line, line_shown, red_near, stable_clip
-from framework import FILES, GREEN, SAND, SAVE, SNAP_NAME, case
+from framework import AREA, FILES, GREEN, SAND, SAVE, SNAP_NAME, case
 
 SNAP_FILE = SNAP_NAME + r"\.png"
 GREY = (110, 110, 110)
@@ -287,7 +287,7 @@ def file16(c):
 @case("FILE-17", timeout=360)
 def file17(c):
     c.open()
-    for name, colour, size in (("photo.jpg", GREY, (300, 200)), ("test.png", SAND, (400, 300))):
+    for name, colour, size in (("photo.jpg", GREY, (600, 400)), ("test.png", SAND, (792, 600))):
         open_dialog(c, common.test_file(name))
         time.sleep(2)
         ed = c.window_editor(None, "editor with " + name)
@@ -331,7 +331,7 @@ def file20(c):
     common.tray(c, "clipboard")
     ed = c.window_editor(GREEN, "Open from Clipboard")
     shown = (ed.pic[2] - ed.pic[0], ed.pic[3] - ed.pic[1])
-    c.ok("opens with that picture", abs(shown[0] - 320) <= 3 and abs(shown[1] - 240) <= 3, "%dx%d points" % shown)
+    c.ok("opens with that picture", abs(shown[0] - 640) <= 3 and abs(shown[1] - 480) <= 3, "%dx%d points" % shown)
     ed.park()
     c.shot("from the clipboard")
     c.eyes("name from the template (Snap <date> <time>), status 'On the clipboard' with 640 × 480")
@@ -363,7 +363,7 @@ def file22(c):
     time.sleep(2)
     ed = c.window_editor(GREEN, "newest PNG")
     shown = ed.pic[2] - ed.pic[0]
-    c.ok("then the newest PNG of the save folder opens", abs(shown - 320) <= 3, "%d points wide" % shown)
+    c.ok("then the newest PNG of the save folder opens", abs(shown - 640) <= 3, "%d points wide" % shown)
     c.shot("with one PNG")
     c.eyes("first the message 'No screenshot taken yet'")
 
@@ -386,7 +386,7 @@ def file24(c):
     c.reset()
     c.open_file(common.test_file("test.png"))
     ed = c.window_editor(SAND, "editor with test.png")
-    c.ok("starts and shows test.png", abs((ed.pic[2] - ed.pic[0]) - 400) <= 3 and c.running(),
+    c.ok("starts and shows test.png", abs((ed.pic[2] - ed.pic[0]) - 792) <= 3 and c.running(),
          "%d points wide" % (ed.pic[2] - ed.pic[0]))
 
 
@@ -436,7 +436,10 @@ def file29(c):
 
 @case("FILE-30", timeout=300)
 def file30(c):
-    ed = start(c, {"copy_path": True, "copy_image": False})
+    c.open({"copy_path": True, "copy_image": False})
+    c.open_overlay()  # not c.editor(): no picture goes to the clipboard with these settings
+    c.drag_overlay(*AREA)
+    ed = ui.Editor(c, c.wait_window(), SAND)
     c.set_marker()
     ed.click("copy")
     path = c.wait_file(SAVE, SNAP_FILE)

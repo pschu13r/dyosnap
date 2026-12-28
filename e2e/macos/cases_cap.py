@@ -122,8 +122,9 @@ def cap04(c):
         c.shot("pointer at corner %d" % (i + 1))
     c.input("click", 900, 640, "wait", 2)
     c.ok("a click does nothing", c.overlay() is not None and c.clip_kind() == "marker")
-    c.input("drag", 900, 640, 901, 641, "wait", 2)
-    c.ok("a 2 pixel drag is dropped, overlay stays", c.overlay() is not None and c.clip_kind() == "marker")
+    # Half a point is one pixel; with the last pixel included the area is 2 x 2 pixels.
+    c.input("drag", 900, 640, 900.5, 640.5, "wait", 4)
+    c.ok("a drag over 2 pixels is dropped, overlay stays", c.overlay() is not None and c.clip_kind() == "marker")
     c.drag_overlay(1700, 1000, W + 50, H + 50)
     c.wait_window()
     c.wait("picture on the clipboard", c.clip_is_image, 15)
@@ -564,6 +565,37 @@ def cap28(c):
     c.eq("files in the read only folder", c.files(), [])
     c.shot("after the capture")
     c.eyes("no 'Saved' notification; note whether any error is visible")
+
+
+EXTRA_KEY = {"folder1": {"cmd": False, "alt": True, "ctrl": True, "shift": False, "code": "KeyE"}}
+
+
+@case("CAP-29", timeout=300)
+def cap29(c):
+    folder = c.env.home + "/dyosnap-e2e/extra"
+    remove = 'rm -rf "${G:?}/extra"'
+    c.vm.sh(remove + '; mkdir "$G/extra"')
+    c.cleanup(lambda: c.vm.sh(remove))
+    c.open({"extra_dirs": [{"id": 1, "path": folder}], "keys": EXTRA_KEY})
+    c.vm.sh('rmdir "$G/extra"')
+    c.open_overlay("ctrl+alt+e")
+    c.drag_overlay(*AREA)
+    c.wait_file(folder, SNAP_FILE)
+    c.ok("folder made again and holds the file", len(c.files(folder)) == 1)
+    c.wait("picture on the clipboard", c.clip_is_image, 10)
+    c.vm.sh(remove + '; echo plain > "$G/extra"')
+    before = c.checksum(folder)
+    c.set_marker()
+    c.open_overlay("ctrl+alt+e")
+    c.drag_overlay(*AREA)
+    c.wait("picture on the clipboard", c.clip_is_image, 15)
+    size_ok(c, c.clip(), label="second time: clipboard holds the picture")
+    time.sleep(1)
+    c.shot("after the capture with a file in place of the folder")
+    c.ok("the plain file is untouched", c.checksum(folder) == before)
+    c.eq("files in save folder", c.files(), [])
+    c.ok("app still runs", c.running())
+    c.eyes("note whether an error 'Could not create' is visible")
 
 
 @case("CAP-32")
