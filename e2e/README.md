@@ -169,7 +169,8 @@ Screenshots are `<ID>-macos.png` (`-1`, `-2` ... when a case has several), detai
   has no accessibility tree. A layout change shows as failing cases there.
 - The VM sometimes loses input on the overlays. A first drag on the capture overlay is repeated
   once, clicks on Record and drags on the record overlay up to six times; each repeat is noted in
-  the log.
+  the log. Lost input can still fail a REC case (seen with REC-04, REC-07 and REC-08): repeat it
+  and read the log before you take it for an app fault.
 - "Another app" is TextEdit, or the guest's pasteboard is read directly. Instead of Preview's
   New from Clipboard the clipboard is read.
 - "Open With", files opened from Finder and dropped files are `open -a DyoSnap <file>`; a second
