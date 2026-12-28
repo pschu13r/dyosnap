@@ -127,6 +127,7 @@ def sys08(c):
 @case("SYS-09")
 def sys09(c):
     c.open()
+    time.sleep(1.5)  # watched for connections: the app has been up for a while
 
     def sockets():
         p = run(["sudo", "-n", "ss", "-tunap"])
@@ -170,7 +171,7 @@ def sys11(c):
     before = os.path.getsize(path)
     c.log_start = 0
     c.launch()
-    time.sleep(1)
+    c.until(lambda: os.path.getsize(path) < 100 * 1024, 1)
     after = os.path.getsize(path)
     c.ok("the log starts over", before > 1024 * 1024 and after < 100 * 1024, "%d -> %d bytes" % (before, after))
 
@@ -180,7 +181,7 @@ def sys12(c):
     c.open()
     ed = c.editor()
     ed.click("chip")
-    time.sleep(1.5)
+    c.until(lambda: c.settings().get("format") == "Jpg", 1.5)
     quit_from_tray(c)
     c.eq("the change is kept", c.settings().get("format"), "Jpg")
     with open(os.path.join(c.env.config, "settings.json"), "w") as f:
@@ -209,8 +210,7 @@ def sys13(c):
     time.sleep(2)
     c.home()
     c.may_quit = True
-    home_click(c, "more")
-    time.sleep(0.8)
+    c.act(lambda: home_click(c, "more"), 0.8, home_window(c))
     win = home_window(c)
     c.be.click(ui.at(c.be.name, win, *ui.HOME["more"])[0] - 90, win["y"] + ui.TITLE[c.be.name] + ui.HOME_MORE["quit"])
     c.wait("DyoSnap gone", lambda: not c.running())

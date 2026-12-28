@@ -29,8 +29,9 @@ def about01(c):
 def about02(c):
     c.reset()
     opened, s = about(c)
-    for name in ("website", "updates", "report"):
+    for count, name in enumerate(("website", "updates", "report"), 1):
         s.click(name, 1)
+        c.until(lambda: len(opened()) >= count, 1)
     c.eq("opened", opened(), [REPO, REPO + "/releases", REPO + "/issues"])
     c.eyes("no browser in the VM: only the address handed to xdg-open was checked")
 
@@ -40,6 +41,7 @@ def about03(c):
     c.reset()
     opened, s = about(c)
     s.click("licenses", 1)
+    c.until(opened, 1)
     c.eq("without the file", opened(), [REPO + "/blob/main/THIRD_PARTY_NOTICES.txt"])
     # A copy of the program with the file next to it, as in a package.
     folder = os.path.join(c.env.tmp, "installed")
@@ -53,6 +55,7 @@ def about03(c):
     c.reset()
     opened, s = about(c)
     s.click("licenses", 1)
+    c.until(opened, 1)
     c.eq("with the file", opened(), [notices])
     c.eyes("no text app is opened: only what xdg-open was given was checked")
 

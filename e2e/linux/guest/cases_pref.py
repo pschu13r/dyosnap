@@ -22,14 +22,6 @@ def capture_and_save(c):
     c.no_window()
 
 
-def close_all(c):
-    for _ in range(4):
-        if c.windows():
-            c.be.key("Control", "w")
-            time.sleep(0.8)
-    c.no_window()
-
-
 def defaults(data):
     """Settings that differ from the defaults."""
     want = {"format": "Png", "fps": 15, "delay_secs": 5, "sound": False, "extra_dirs": [], "autosave": False,
@@ -53,6 +45,7 @@ def pref01(c):
     titles = []
     for tab in ("screenshots", "video", "about", "general"):
         s.click(tab)
+        c.until(lambda: s.title() == "DyoSnap | " + tab.capitalize(), 0.8)
         titles.append(s.title())
     c.eq("title follows the tab", titles,
          ["DyoSnap | " + n for n in ("Screenshots", "Video", "About", "General")])
@@ -103,6 +96,7 @@ def pref04(c):
     path = c.env.autostart
     s = open_settings(c)
     s.click("login", 1.5)
+    c.until(lambda: "--background" in open(path).read(), 1.5)
     c.ok("autostart file written", os.path.exists(path) and "--background" in open(path).read())
     c.be.key("Control", "w")
     c.wait("closed", lambda: not settings_window(c))
@@ -111,6 +105,7 @@ def pref04(c):
     blue = images.pixel(c.screen(), x - 12, y)  # the track left of the knob
     c.ok("switch stays on", blue[2] > 180 and blue[0] < 120, images.hexa(blue))
     s.click("login", 1.5)
+    c.until(lambda: not os.path.exists(path), 1.5)
     c.ok("file gone after off", not os.path.exists(path))
 
 
@@ -131,12 +126,14 @@ def pref06(c):
     for mode, dark in (("Light", False), ("Dark", True), ("System", False)):
         s.click("appearance")
         s.click("appearance_" + mode.lower(), 1.5)
+        c.until(lambda: c.settings().get("appearance", "System") == mode
+                and (windows_brightness(c, mode) < 90 if dark else windows_brightness(c, mode) > 180), 1.5)
         c.eq("setting", c.settings().get("appearance", "System"), mode)
         level = windows_brightness(c, mode)
         c.ok("Settings %s" % ("dark" if dark else "light"), level < 90 if dark else level > 180, "%.0f" % level)
         s.shot(mode)
     c.be.set_dark(True)
-    time.sleep(1)
+    c.until(lambda: windows_brightness(c, "system") < 90, 1)
     level = windows_brightness(c, "system")
     c.ok("System follows the desktop", level < 90, "%.0f" % level)
     s.shot("System with a dark desktop")
@@ -200,7 +197,9 @@ def pref10(c):
         f.write(open(os.path.join(c.env.files, "test.png"), "rb").read())
     s = open_settings(c)
     s.click("login", 1.5)
-    s.click("reset", 2)
+    c.until(lambda: os.path.exists(c.env.autostart), 1.5)
+    c.be.click(*s.at("reset"))
+    time.sleep(2)  # the whole time: saved files and the autostart file must stay
     c.eq("values back to defaults", defaults(c.settings()), {})
     c.eq("saved files stay", c.files(), ["keep.png"])
     c.ok("Launch at login keeps its state", os.path.exists(c.env.autostart))
@@ -228,21 +227,21 @@ def pref14(c):
     y = s.at("after")[1] + 39
     for x, want in ((150, 1), (470, 30)):
         c.be.drag(s.win["x"] + 290, y, s.win["x"] + x, y)
-        time.sleep(1.2)
+        c.until(lambda: c.settings().get("delay_secs") == want, 1.2)
         c.eq("slider stops at %d" % want, c.settings().get("delay_secs"), want)
     s.shot("slider at 30")
     s.scroll()
     s.shot("shortcut list")
     s.scroll(-30)
-    time.sleep(1)
+    c.settle()
     c.be.drag(s.win["x"] + 385, y, s.win["x"] + 150, y)
-    time.sleep(1.2)
+    c.until(lambda: c.settings().get("delay_secs") == 1, 1.2)
     c.eq("back to 1", c.settings().get("delay_secs"), 1)
     c.be.key("Control", "w")
-    time.sleep(1)
+    c.until(lambda: not settings_window(c), 1)
     open_home(c)
     c.shot("home button")
-    close_all(c)
+    c.close_windows()
     c.set_marker()
     start = time.time()
     c.be.key("Super", "Shift", "t")
@@ -273,6 +272,7 @@ def pref17(c):
     c.open()
     s = open_settings(c, "screenshots")
     s.click("folder", 2)
+    c.until(c.dialog_window, 2)
     c.ok("a folder dialog opens", c.dialog_window() is not None)
     choose_folder(c, shots)
     c.eq("save_dir", c.settings().get("save_dir"), shots)
@@ -280,7 +280,7 @@ def pref17(c):
     c.be.move(s.win["x"] + 300, s.at("folder")[1])
     time.sleep(1.5)
     c.shot("hover")
-    close_all(c)
+    c.close_windows()
     capture_and_save(c)
     c.ok("file lands there", len(c.files(shots)) == 1, ", ".join(c.files(shots)))
     open_home(c)
@@ -300,8 +300,7 @@ def pref18(c):
     c.eq("files", len(c.files()), 1)
     c.be.key("Super", "Shift", "e")
     ed = c.window_editor(BLUE)
-    ed.click("more")
-    time.sleep(1)
+    c.act(lambda: ed.click("more"), 1, ed.win)
     c.shot("menu")
     c.eyes("the '…' menu offers Show in Files")
 
@@ -426,7 +425,7 @@ def pref32(c):
     c.cleanup(lambda: os.chmod(ro, 0o755))
     c.be.set_shortcut("folder1", "<Super><Shift>b")
     time.sleep(2)
-    close_all(c) if c.windows() else None
+    c.close_windows() if c.windows() else None
     c.set_marker()
     c.be.key("Super", "Shift", "b")
     c.wait("overlay", c.overlay)
@@ -470,9 +469,9 @@ def pref41(c):
     s.click("fps")
     c.shot("choices")
     c.be.click(s.win["x"] + 380, s.win["y"] + ui.TITLE[c.be.name] + 232)
-    time.sleep(1)
+    c.until(lambda: c.settings().get("fps") == 30, 1)
     c.eq("fps", c.settings().get("fps"), 30)
-    close_all(c)
+    c.close_windows()
     c.record_overlay()
     c.shot("record panel")
     c.be.click(*ui.RECORD["record"])
@@ -493,7 +492,7 @@ def pref43(c):
     s = open_settings(c, "video")
     s.click("save_as")
     c.be.click(s.win["x"] + 340, s.win["y"] + ui.TITLE[c.be.name] + 283)
-    time.sleep(1.2)
+    c.until(lambda: c.settings().get("video_format") == "Gif", 1.2)
     c.eq("format", c.settings().get("video_format"), "Gif")
     s.shot("GIF rows")
     c.eyes("three rows: GIF frame rate 10 fps, GIF quality High, GIF size 100%")
@@ -508,7 +507,7 @@ def pref46(c):
     s.click("video_folder", 2)
     choose_folder(c, other)
     c.eq("video_dir", c.settings().get("video_dir"), other)
-    close_all(c)
+    c.close_windows()
     record(c, 3)
     c.be.key("Control", "s")
     c.no_window(30)
@@ -535,8 +534,8 @@ def pref51(c):
     s.click("video")
     s.click("fps")
     c.be.click(s.win["x"] + 380, s.win["y"] + ui.TITLE[c.be.name] + 232)
-    time.sleep(1.5)
     want = {"sound": True, "autosave": True, "fps": 30}
+    c.until(lambda: all(c.settings().get(k) == v for k, v in want.items()), 1.5)
     quit_from_tray(c)
     c.may_quit = False
     c.launch()
@@ -575,7 +574,7 @@ def pref52(c):
 def pref53(c):
     start_with(c, '{"welcomed": true, "format": "Jp')
     c.ok("starts", c.running())
-    close_all(c)
+    c.close_windows()
     capture_and_save(c)
     names = c.files()
     c.ok("defaults", len(names) == 1 and re.fullmatch(SNAP_NAME + r"\.png", names[0]) is not None, ", ".join(names))
@@ -586,7 +585,7 @@ def pref54(c):
     start_with(c, json.dumps({"welcomed": True, "appearance": "Sepia", "format": "Jpg", "fps": 30}))
     s = open_settings(c)
     s.shot("General")
-    close_all(c)
+    c.close_windows()
     capture_and_save(c)
     names = c.files()
     c.ok("other values kept", len(names) == 1 and names[0].endswith(".jpg") and c.settings().get("fps") == 30,
@@ -624,6 +623,7 @@ def pref56(c):
     s.shot("list, scrolled")
     s.scroll(-25)
     s.click("autosave", 1.5)  # any change writes the file
+    c.until(lambda: len(c.settings().get("extra_dirs", [])) <= 9, 1.5)
     kept = c.settings().get("extra_dirs", [])
     paths, ids = [d["path"] for d in kept], [d["id"] for d in kept]
     c.ok("at most 9, unique, valid", 0 < len(kept) <= 9 and len(set(paths)) == len(paths)
@@ -646,8 +646,7 @@ def pref57(c):
 
 def resize(c, win, dw, dh):
     x, y = win["x"] + win["w"] + 2, win["y"] + win["h"] + 2
-    c.be.drag(x, y, x + dw, y + dh)
-    time.sleep(1.5)
+    c.act(lambda: c.be.drag(x, y, x + dw, y + dh), 1.5)
     return home_window(c) or c.app_window()
 
 
@@ -670,8 +669,7 @@ def pref58(c):
     c.launch()
     win = c.home()
     c.eq("after restart", (win["w"], win["h"]), size)
-    c.be.click(win["x"] + win["w"] // 2, win["y"] + 14, times=2)
-    time.sleep(1.5)
+    c.act(lambda: c.be.click(win["x"] + win["w"] // 2, win["y"] + 14, times=2), 1.5)
     big = c.app_window() or c.windows()[0]
     c.ok("maximized by double click", c.be.maximize_state(big))
     c.be.key("Control", "w")
@@ -700,12 +698,13 @@ def pref60(c):
         from common import Settings
         s = Settings(c, now)
         s.click("about")
+        c.until(lambda: s.title().endswith("About"), 0.8)
         c.ok("%s: tabs react" % label, s.title().endswith("About"), s.title())
         s.click("general")
 
     c.home()
     try_settings("with the home window")
-    close_all(c)
+    c.close_windows()
     c.be.tray_click("Settings…")
     c.wait("settings", lambda: settings_window(c))
     time.sleep(1.5)
@@ -730,7 +729,7 @@ def pref60(c):
     time.sleep(1)
     c.shot("title bar menu")
     c.be.key("Escape")
-    close_all(c)
+    c.close_windows()
     win = c.home()
     double_click_title(c, win)
     c.ok("home maximizes", c.be.maximize_state(c.app_window() or c.windows()[0]))
@@ -748,19 +747,20 @@ def pref61(c):
     home = c.home()
     s = open_settings(c)
     s.click("start_window", 1.2)
+    c.until(lambda: shown() is False, 1.2)
     c.eq("switch off", shown(), False)
     s.shot("switch off, box")
     c.be.key("Control", "w")
     c.wait("settings closed", lambda: not settings_window(c))
     home_click(c, "start_box", home)
-    time.sleep(1.2)
+    c.until(lambda: shown() is True, 1.2)
     c.eq("box ticks", shown(), True)
     s = open_settings(c)
     s.shot("box ticked, switch")
     c.be.key("Control", "w")
     c.wait("settings closed", lambda: not settings_window(c))
     home_click(c, "start_box", home)
-    time.sleep(1.2)
+    c.until(lambda: shown() is False, 1.2)
     c.eq("box unticks", shown(), False)
     c.be.key("Control", "w")
     c.no_window()
@@ -771,19 +771,21 @@ def pref61(c):
     s = Settings(c, settings_window(c))
     for want in (True, False):
         s.click("start_window", 1.2)
+        c.until(lambda: shown() is want, 1.2)
         c.eq("switch with home closed", shown(), want)
-    close_all(c)
+    c.close_windows()
     quit_from_tray(c)
     c.may_quit = False
     c.launch(background=False)
-    time.sleep(2)
+    time.sleep(3.2)  # watched from the start of the app
     c.ok("box off: no window at start", not c.windows())
     c.be.tray_click("Settings…")
     c.wait("settings", lambda: settings_window(c))
     time.sleep(1.5)
     Settings(c, settings_window(c)).click("start_window", 1.2)
+    time.sleep(1.2)  # the whole time: nothing may open
     c.eq("turning it on opens nothing", len(c.windows()), 1)
-    close_all(c)
+    c.close_windows()
     quit_from_tray(c)
     c.may_quit = False
     c.launch(background=False)
@@ -797,8 +799,7 @@ def pick(c, s, name, dy, x=None):
     """Open a list in Settings and click the entry `dy` below its button."""
     s.click(name)
     bx, by = s.at(name)
-    c.be.click(x + s.win["x"] if x else bx - 10, by + dy)
-    time.sleep(1)
+    c.act(lambda: c.be.click(x + s.win["x"] if x else bx - 10, by + dy), 1, s.win)
 
 
 @case("PREF-44")
@@ -807,13 +808,15 @@ def pref44(c):
     s = open_settings(c, "video")
     y = s.win["y"] + ui.TITLE[c.be.name] + 227
     c.be.drag(s.win["x"] + 334, y, s.win["x"] + 440, y)
-    time.sleep(1.2)
+    c.until(lambda: c.settings().get("gif_fps") == 30, 1.2)
     c.eq("maximum", c.settings().get("gif_fps"), 30)
     s.shot("maximum at 60 fps")
     pick(c, s, "fps", 39)
+    c.until(lambda: c.settings().get("fps") == 10, 1)
     c.eq("recording rate", c.settings().get("fps"), 10)
     s.shot("recording rate 10")
     pick(c, s, "fps", 123)
+    c.until(lambda: c.settings().get("fps") == 30, 1)
     c.eq("recording rate again", c.settings().get("fps"), 30)
     c.eq("old value returns", c.settings().get("gif_fps"), 30)
     s.shot("recording rate 30")
@@ -828,13 +831,12 @@ def pref45(c):
     at = 385
     for x, want in ((150, 10), (460, 100), (150, 10)):
         c.be.drag(s.win["x"] + at, y, s.win["x"] + x, y)
-        time.sleep(1.2)
+        c.until(lambda: c.settings().get("gif_size") == want, 1.2)
         c.eq("size stops at %d" % want, c.settings().get("gif_size"), want)
         at = 233 if want == 10 else 385
-    c.be.click(s.win["x"] + 400, s.win["y"] + ui.TITLE[c.be.name] + 267)
-    time.sleep(1)
+    c.act(lambda: c.be.click(s.win["x"] + 400, s.win["y"] + ui.TITLE[c.be.name] + 267), 1, s.win)
     c.be.click(s.win["x"] + 390, s.win["y"] + ui.TITLE[c.be.name] + 267 + 67)
-    time.sleep(1)
+    c.until(lambda: c.settings().get("gif_palette") == "Medium", 1)
     c.eq("quality", c.settings().get("gif_palette"), "Medium")
     c.be.key("Control", "w")
     c.wait("closed", lambda: not settings_window(c))

@@ -50,8 +50,9 @@ class Settings:
         return point(self.c, self.win, *ui.SETTINGS[name])
 
     def click(self, name, wait=0.8):
-        self.be.click(*self.at(name))
-        time.sleep(wait)
+        """Back when the window has redrawn, after `wait` seconds at the latest. What a click
+        does outside the window (a file, a dialog) is waited for by the case."""
+        self.c.act(lambda: self.be.click(*self.at(name)), wait, self.win)
 
     def scroll(self, steps=25):
         self.be.scroll(*point(self.c, self.win, 240, 400), steps)
@@ -74,7 +75,6 @@ def open_settings(c, tab="general"):
         time.sleep(0.5)
         c.be.key("Control", ",")
         c.wait("settings window", lambda: settings_window(c), 10)
-        time.sleep(0.8)
         c.settle()
     s = Settings(c, settings_window(c))
     if tab != "general":
@@ -170,14 +170,14 @@ def confirm_shortcuts(c, timeout=6):
 def record(c, seconds):
     """Record the default frame and stop with the shortcut; returns the video window."""
     c.start_recording()
-    time.sleep(seconds)
+    time.sleep(seconds)  # the length of the video
     return ui.Video(c, c.stop_recording())
 
 
 def video_window(c, what="video window", timeout=20):
     win = c.wait(what, lambda: (not c.overlay()) and next(
         (w for w in c.windows() if w["w"] > 500 and w["w"] < 1900 and c.is_video_window(w)), None), timeout)
-    time.sleep(2)
+    c.video_ready(2)
     c.settle()
     return ui.Video(c, c.app_window() or win)
 

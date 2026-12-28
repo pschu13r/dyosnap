@@ -145,7 +145,8 @@ def finish(c):
             c.cleanups.pop()()
         except Exception as e:
             c.env.log("  cleanup: %s" % e)
-    for step in (c.be.release_all, c.be.input_close, c.stop_app, c.stop_helpers):
+    # No pause after the input session: the next case starts the test picture and the app first.
+    for step in (c.be.release_all, lambda: c.be.input_close(pause=0), c.stop_app, c.stop_helpers):
         try:
             step()
         except Exception as e:

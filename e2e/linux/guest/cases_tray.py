@@ -174,7 +174,7 @@ def tray07(c):
     c.capture()
     c.be.key("Control", "s")  # saving through the app renews the menu
     c.no_window()
-    time.sleep(1.5)
+    c.until(lambda: len(latest_snaps(c)) == 10 and latest_snaps(c)[0].startswith("Snap "), 1.5)
     listed = latest_snaps(c)
     c.ok("10 files", len(listed) == 10, len(listed))
     newest = [n for n in c.files() if n.startswith("Snap ")]
@@ -416,7 +416,7 @@ def tray20(c):
     c.dialog()
     c.dialog_enter(os.path.join(c.env.files, "clip.mp4"))
     c.wait("video window", lambda: any(w["w"] > 800 for w in c.windows()), 15)
-    time.sleep(2)
+    c.video_ready(2)
     c.shot("video window")
     c.eq("same process after the video", pids(), pid)
     c.be.tray_click("Settings…")  # in front of the video window again
@@ -424,6 +424,7 @@ def tray20(c):
     if settings_window(c):
         s = open_settings(c)
         s.click("about")
+        c.until(lambda: s.title().endswith("About"), 0.8)
         c.ok("Settings stays usable", s.title() and s.title().endswith("About"), s.title())
     else:
         c.fails.append("Settings window is gone")

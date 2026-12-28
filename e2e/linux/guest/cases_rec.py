@@ -6,6 +6,7 @@ import time
 import images
 import ui
 from backend import run
+from common import settings_window
 from framework import BLUE, H, SNAP_NAME, W, Stop, case
 
 FX1, FY1, FX2, FY2 = ui.FRAME
@@ -175,16 +176,16 @@ def rec07(c):
     far = (30, 200, 200, 400)
     c.record_overlay()
     c.be.click(*ui.RECORD["full"])
-    time.sleep(0.8)
+    c.until(lambda: images.differing(before, c.screen(), far) == 0, 0.8)
     img = c.shot("full screen")
     c.ok("full screen: nothing dimmed", images.differing(before, img, far) == 0)
     # The full screen button sits in the top right corner of the frame.
     c.be.click(W - 33, 33)
-    time.sleep(0.8)
+    c.until(lambda: images.brightness(c.screen(), far) < images.brightness(before, far) * 0.85, 0.8)
     img = c.shot("toggled back")
     c.ok("back: dimmed again", images.brightness(img, far) < images.brightness(before, far) * 0.85)
     c.be.click(*ui.RECORD["full"])
-    time.sleep(0.8)
+    c.until(lambda: images.differing(before, c.screen(), far) == 0, 0.8)
     c.be.key("Return")
     took = c.wait_recording()
     time.sleep(6)
@@ -231,7 +232,7 @@ def rec08(c):
     off = images.differing(options, after, (850, 500, 1250, 780))
     c.ok("first Esc closes only the menu", c.overlay() is not None and off < 300, "%d pixels differ" % off)
     c.be.key("Escape")
-    time.sleep(1)
+    c.until(lambda: not c.windows(), 1)
     c.shot("after the second Esc")
     c.ok("second Esc cancels", not c.windows(), "%d windows" % len(c.windows()))
 
@@ -395,7 +396,8 @@ def rec26(c):
     clean = c.screen()
     c.capture()
     c.be.key("Control", ",")
-    time.sleep(1.5)
+    c.until(lambda: settings_window(c), 1.5)
+    c.settle()
     c.shot("editor and settings open")
     c.record_overlay()
     c.be.key("Return")

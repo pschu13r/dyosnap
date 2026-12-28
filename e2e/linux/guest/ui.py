@@ -129,27 +129,21 @@ class Editor:
 
     def menu(self, row, saved=False):
         """Choose a row of the "…" menu."""
-        self.click("more")
-        import time
-        time.sleep(0.6)
+        self.c.act(lambda: self.click("more"), 0.6, self.win)
         self.be.click(self.win["x"] + self.win["w"] - 200,
                       self.win["y"] + TITLE[self.be.name] + (MORE_SAVED if saved else MORE)[row])
 
     def camera(self, row):
-        import time
-        self.click("camera")
-        time.sleep(0.6)
+        self.c.act(lambda: self.click("camera"), 0.6, self.win)
         self.be.click(self.win["x"] + 170, self.win["y"] + TITLE[self.be.name] + CAMERA[row])
 
     def colour(self, name):
         """Pick a swatch of the colour popover."""
-        import time
-        self.click("colour")
-        time.sleep(0.6)
+        self.c.act(lambda: self.click("colour"), 0.6, self.win)
         i = SWATCHES.index(name)
         cx, _ = self.pos("colour")
-        self.be.click(cx + 40 * (i % 5), self.win["y"] + self.win["h"] - (175 if i < 5 else 135))
-        time.sleep(0.4)
+        swatch = (cx + 40 * (i % 5), self.win["y"] + self.win["h"] - (175 if i < 5 else 135))
+        self.c.act(lambda: self.be.click(*swatch), 0.4, self.win)
 
 
 class Video:
