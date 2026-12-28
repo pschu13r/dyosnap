@@ -3,6 +3,7 @@
 //! playing or scrubbing, so the app stays idle otherwise.
 
 use crate::editor::{MIN_WINDOW, TOP_BAR_H};
+use crate::platform::TempFile;
 use crate::settings::VideoFormat;
 use egui::{ColorImage, Vec2, vec2};
 use std::io::Read;
@@ -125,6 +126,9 @@ pub fn probe(ffmpeg: &Path, file: &Path) -> Option<Probe> {
 
 pub struct VideoView {
     pub path: PathBuf,
+    /// Set for a recording of this run: `path` is its temp file. `None` for the person's own
+    /// file, which is never deleted.
+    pub temp: Option<Arc<TempFile>>,
     pub ffmpeg: Option<PathBuf>,
     pub duration: f32,
     pub size: [u32; 2],
@@ -159,6 +163,16 @@ pub struct VideoView {
 }
 
 impl VideoView {
+    /// The file another app is to open: the saved copy, else the recording's temp file,
+    /// which `keep` then holds so that it stays when the video closes.
+    pub fn file_for_player(&self, keep: &mut Vec<Arc<TempFile>>) -> PathBuf {
+        if let Some(p) = &self.saved {
+            return p.clone();
+        }
+        keep.extend(self.temp.clone());
+        self.path.clone()
+    }
+
     pub fn new(
         path: PathBuf,
         ffmpeg: Option<PathBuf>,
@@ -180,6 +194,7 @@ impl VideoView {
         static SERIAL: AtomicU64 = AtomicU64::new(0);
         Self {
             path,
+            temp: None,
             ffmpeg: if pr.is_some() { ffmpeg } else { None },
             duration,
             size,
@@ -707,6 +722,48 @@ mod tests {
         });
         v.seek(&egui::Context::default(), 0.0);
         assert!(wait_for(|| v.preview_failed()));
+    }
+
+    /// A file in the temp folder and a video view of it.
+    fn video_of_a_file() -> (PathBuf, VideoView) {
+        let path = crate::platform::temp_file("test", "mp4");
+        std::fs::write(&path, b"x").unwrap();
+        let v = VideoView::new(path.clone(), None, String::new(), 1.0);
+        (path, v)
+    }
+
+    #[test]
+    fn a_recordings_temp_file_goes_with_its_last_holder() {
+        let (path, mut v) = video_of_a_file();
+        v.temp = Some(Arc::new(TempFile::new(path.clone())));
+        let export = v.temp.clone();
+        drop(v);
+        assert!(path.exists());
+        drop(export);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn the_persons_own_video_stays() {
+        let (path, v) = video_of_a_file();
+        let mut keep = Vec::new();
+        v.file_for_player(&mut keep);
+        drop(v);
+        assert!(keep.is_empty() && path.exists());
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_recording_given_to_a_player_stays_until_quit() {
+        let (path, mut v) = video_of_a_file();
+        v.temp = Some(Arc::new(TempFile::new(path.clone())));
+        let mut keep = Vec::new();
+        assert_eq!(v.file_for_player(&mut keep), path);
+        drop(v);
+        assert!(path.exists());
+        // What `prepare_quit` does.
+        keep.clear();
+        assert!(!path.exists());
     }
 
     #[test]

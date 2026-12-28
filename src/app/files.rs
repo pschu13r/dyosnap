@@ -765,10 +765,13 @@ impl DyoSnap {
             quality: self.settings.quality,
         };
         let (path, ff, name) = (v.path.clone(), v.ffmpeg.clone(), v.name.clone());
+        // The export reads the recording, also when its video is closed meanwhile.
+        let temp = v.temp.clone();
         let (tx, rx) = channel();
         let ctx = self.egui_ctx.clone();
         std::thread::spawn(move || {
             let res = VideoView::export(path, ff, opts, dest.clone());
+            drop(temp);
             if res.is_err() {
                 // No empty file for a failed export.
                 let _ = std::fs::remove_file(&dest);
@@ -808,6 +811,9 @@ impl DyoSnap {
         self.settings.save();
         // `exit` drops nothing: a playing video's sound would go on without DyoSnap.
         self.video = None;
+        // Also a recording that ended but was not shown yet.
+        self.finishing = None;
+        self.handed_out.clear();
         self.keep_edit();
         last_edit::wait_for_writes();
     }

@@ -337,6 +337,7 @@ impl Recorder {
             }
             Ok(dest)
         } else {
+            let _ = std::fs::remove_file(&dest);
             Err("Could not join the recorded pieces.".into())
         }
     }

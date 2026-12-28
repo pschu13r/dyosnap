@@ -75,7 +75,7 @@ impl DyoSnap {
         let (tx, rx) = channel();
         let ctx2 = ctx.clone();
         std::thread::spawn(move || {
-            let res = r.rec.finish(dest);
+            let res = r.rec.finish(dest).map(platform::TempFile::new);
             let _ = tx.send(res);
             crate::wake(&ctx2);
         });
