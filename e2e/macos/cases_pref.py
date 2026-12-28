@@ -8,7 +8,7 @@ import images
 import ui
 from cases_rec import record_button
 from common import (blue, close_settings, open_settings, press, scroll_settings, switch_on)
-from framework import FILES, MOVIES, SAND, SAVE, SNAP_NAME, Stop, case
+from framework import CONFIG, FILES, MOVIES, SAND, SAVE, SNAP_NAME, Stop, case
 
 SNAP_JPG = SNAP_NAME + r"\.jpg"
 AREA_KEY = {"cmd": False, "alt": True, "ctrl": True, "shift": False, "code": "KeyK"}
@@ -485,7 +485,13 @@ def pref61(c):
     common.forget_settings(c)
     c.launch()
     common.wait_start(c)
-    shown = lambda: c.settings().get("show_start_window", True)
+
+    def shown():
+        # A first start has no settings.json until something is changed.
+        if not c.vm.sh('[ -f "%s/settings.json" ] && echo yes; true' % CONFIG):
+            return True
+        return c.settings().get("show_start_window", True)
+
     open_settings(c)
     win = move_window(c, c.settings_window, (420, 22), 1300)
     home = move_window(c, lambda: common.start_window(c), (500, 22), 20)

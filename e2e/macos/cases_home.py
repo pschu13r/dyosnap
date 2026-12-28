@@ -9,7 +9,7 @@ import ui
 from cases_cap import MAGENTA as PICKED, two_windows
 from cases_rec import record_button
 from common import box_on, open_start, start_window, test_file, wait_start
-from framework import AREA, MOVIES, SAND, SAVE, H, W, case
+from framework import AREA, FILES, MOVIES, SAND, SAVE, H, W, case
 
 # The thumbnails' pictures.
 MAGENTA, CYAN, ORANGE, PURPLE = (200, 30, 160), (20, 190, 200), (240, 130, 20), (110, 50, 190)
@@ -160,6 +160,11 @@ def home08(c):
     tile(c, "open_picture")
     common.wait_panel(c, "open dialog")
     c.ok("a file dialog opens", True)
+    # A folder with every type and a text file: the dialog greys out what cannot be chosen.
+    c.vm.sh('rm -rf "${G:?}/files/types"; mkdir -p "$G/files/types"\n'
+            'for n in a.png b.jpg c.jpeg d.mp4 e.mov f.txt; do echo x > "$G/files/types/$n"; done')
+    c.input("type", "/", "wait", 1.5, "key", "cmd+a", "type", common.guest_path(c, FILES + "/types/"), "wait", 1.5,
+            "key", "return", "wait", 3, "key", "right", "wait", 2)  # into the selected folder
     c.shot("file dialog")
     common.panel_open(c, test_file("test.png"))
     ed = c.window_editor(SAND, "editor with test.png")
@@ -167,7 +172,8 @@ def home08(c):
     c.ok("the editor shows test.png", abs(size[0] - 792) <= 3 and abs(size[1] - 600) <= 3, "%dx%d points" % size)
     ed.park()
     c.shot("editor")
-    c.eyes("png, jpg, jpeg, mp4 and mov can be chosen in the dialog; the top bar names the file")
+    c.eyes("png, jpg, jpeg, mp4 and mov can be chosen in the dialog, the txt file cannot; the top bar "
+           "names the file")
 
 
 @case("HOME-13", timeout=300)
