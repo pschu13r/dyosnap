@@ -5,6 +5,18 @@ The cases are listed in [checklist-linux.md](checklist-linux.md) and
 one command runs cases in a test VM and prints one line per case. They run on request, not in CI.
 [Output](#output) and the rule that nothing unchecked is a `pass` are the same for both.
 
+Level S is scripted: every S case has a script or a reason why it cannot have one. An F case
+without a script is printed as `not scripted`, with a reason or `not yet`.
+
+## What has run
+
+- Linux, GNOME: all 124 S cases.
+- Linux, KDE: these 42 only, the ones that behave differently there:
+  TRAY-01/02/03/09/10/11/12/14, KEY-01/02/04/10, CAP-01/02/03/05/08/11/12/15/17/26,
+  REC-01/02/04/07/08/16/18/20/21, SYS-15, HOME-08, FILE-01/09, VID-07, PREF-01/17/26/46/60,
+  LOOK-07.
+- macOS: the S cases, and the F cases of CAP, REC, EDIT and FILE.
+
 # Linux
 
 ## Prerequisites
@@ -17,6 +29,8 @@ one command runs cases in a test VM and prints one line per case. They run on re
   `ffmpeg`, `xclip`, `wl-clipboard`, `gcc`, `libwayland-dev`, `libei-dev`,
   `plasma-wayland-protocols`, and `sudo` without password (KDE loads the `vgem` module).
 - The build under test, built or installed in the VM.
+- A screen of 1920 x 1080. The scripts start their own headless session with one such virtual
+  monitor; a session of another size stops the run with `ABORT the screen is not 1920x1080`.
 - Screen sharing and shortcut dialogs of the portals confirmed once per desktop. A run aborts
   with a `preflight` picture if the screen capture does not work.
 
@@ -26,9 +40,6 @@ one command runs cases in a test VM and prints one line per case. They run on re
     DYOSNAP_BIN='~/target/release/dyosnap' e2e/linux/run.sh gnome CAP REC-02
     DYOSNAP_BIN='~/target/release/dyosnap' e2e/linux/run.sh kde S
     limactl stop lightsnap
-
-On KDE only the S cases that behave differently there are run: tray, shortcuts, overlay and
-recording, notifications, file dialogs, window frame.
 
 Selectors are case IDs (`CAP-01`), sections (`CAP`) or levels (`S`, `F`), read from the
 checklist. Variables: `DYOSNAP_BIN` (required, path in the VM), `DYOSNAP_VM` (`lightsnap`),
@@ -80,7 +91,8 @@ The reason is printed with the case; all reasons are in
 resolution changes, microphones and audio, more than an hour, installing, updating and removing
 packages, Fedora and no-ffmpeg installs, logout and suspend, a clean user profile, portal
 permission dialogs that stay confirmed, some desktop settings pages, a mouse wheel, the custom
-colour picker. Every ID without a script prints `no script yet`.
+colour picker and single steps that are not automated. An ID without a script or a reason prints
+`no script yet`.
 
 ## Add a case
 
@@ -112,10 +124,12 @@ colour picker. Every ID without a script prints `no script yet`.
 
 - On the host: [Lima](https://lima-vm.io), Python 3, ffmpeg (decodes screenshots, makes the test
   files and the overview sheets). No other Python packages.
-- A running macOS 27 VM (default name `dyosnap-macos`) used only for tests, screen
-  1920 x 1200 points (3840 x 2400 pixels), auto login on, screen lock off (System Settings >
-  Lock Screen: never require the password, never turn the display off). A run stops if the screen
-  is locked.
+- A running macOS 27 VM (default name `dyosnap-macos`) used only for tests, auto login on, screen
+  lock off (System Settings > Lock Screen: never require the password, never turn the display
+  off). A run stops if the screen is locked.
+- A screen of 1920 x 1200 points (3840 x 2400 pixels). The scripts do not change it: if the VM
+  starts with another size, for example that of its window, set it first, else the run stops with
+  `ABORT the guest screen is not 1920x1200 points`.
 - In the VM, confirmed by hand once: the SSH shell (`sshd-keygen-wrapper`) under "Device Control
   and Data Access" and "Screen & System Audio Recording", and DyoSnap under "Screen & System
   Audio Recording" (window capture also asks once for the system's window picker). Nothing else
@@ -153,8 +167,9 @@ Screenshots are `<ID>-macos.png` (`-1`, `-2` ... when a case has several), detai
 - A known picture covers the desktop (`macos/guest/backdrop.js`).
 - Buttons are clicked at fixed positions relative to DyoSnap's windows (`macos/ui.py`): the app
   has no accessibility tree. A layout change shows as failing cases there.
-- A first drag on the capture overlay is sometimes lost in the VM: it is repeated once and noted
-  in the log.
+- The VM sometimes loses input on the overlays. A first drag on the capture overlay is repeated
+  once, clicks on Record and drags on the record overlay up to six times; each repeat is noted in
+  the log.
 - "Another app" is TextEdit, or the guest's pasteboard is read directly. Instead of Preview's
   New from Clipboard the clipboard is read.
 - "Open With", files opened from Finder and dropped files are `open -a DyoSnap <file>`; a second
@@ -168,10 +183,10 @@ Screenshots are `<ID>-macos.png` (`-1`, `-2` ... when a case has several), detai
 The reason is printed with the case; the reasons are in
 [macos/not_scripted.py](macos/not_scripted.py), some in the section's `macos/cases_*.py`. In short:
 two screens, microphones and audio, more than an hour, a virtual display of an odd width, a test
-copy without ffmpeg, installing and updating from release zips, permissions switched off, a logout,
-drag and drop from Finder, the custom colour picker, the crop buttons. F cases outside CAP, REC,
-EDIT and FILE are not scripted (`not yet`). Every other ID without a script prints
-`no script yet`.
+copy without ffmpeg, a fresh download, installing and updating from release zips, permissions
+switched off, a logout, switching the display mode, click marks in a video, drag and drop from
+Finder, the custom colour picker, the crop buttons. F cases are scripted in CAP, REC, EDIT and
+FILE only; most others say `not yet`. An ID without a script or a reason prints `no script yet`.
 
 ## Add a case
 
@@ -187,7 +202,6 @@ As for Linux, in `macos/cases_<section>.py` (new files are picked up by name):
 
 Helpers are in `macos/framework.py` (app, windows, input, clipboard, files, video, recording),
 `macos/common.py` (menu bar menu, file dialogs, test files, start window, Settings),
-`macos/ui.py` (positions,
-`Editor`, `Video`) and `macos/images.py` (picture checks). Screenshots are in points, files and
+`macos/ui.py` (positions, `Editor`, `Video`) and `macos/images.py` (picture checks). Screenshots are in points, files and
 the clipboard in pixels. Anything changed outside DyoSnap's folders is undone with
 `c.cleanup(fn)`. Delete files in the VM only below `${HOME:?}` or `${G:?}`.

@@ -6,7 +6,7 @@ import time
 import common
 import images
 import ui
-from framework import BACK, H, MOVIES, RUNTIME, SNAP_NAME, W, Stop, case
+from framework import BACK, H, MOVIES, RUNTIME, SNAP_NAME, TRIES, W, Stop, case
 
 FRAME_SIZE = (1440, 900)
 VIDEO_SIZE = (2 * FRAME_SIZE[0], 2 * FRAME_SIZE[1])
@@ -70,18 +70,15 @@ def record_button(c, img=None):
 
 def draw_frame(c, area):
     """Replace the default frame: a tiny frame outside it is dropped, then drag the new one."""
-    for attempt in (1, 2, 3):
-        c.input("move", 100, 90, "wait", 1)  # a drag as the pointer arrives is lost
-        c.drag(60, 60, 68, 66)
-        c.pause(2)
-        c.input("move", min(area[0] + 40, W - 1), area[1] + 20, "wait", 1)
-        c.drag(*area)
-        c.pause(2.5)
+    for attempt in range(1, TRIES + 1):
+        frame_drag(c, 60, 60, 68, 66)
+        frame_drag(c, *area)
         last = last_frame(c)
         want = [min(v, limit) for v, limit in zip(area, (W, H, W, H))]  # the app stops at the edges
         if last and all(abs(a - b) <= 6 for a, b in zip(last, want)):
             return
         c.env.log("  note: the new frame is %s, drawn again" % (last,))
+    raise Stop("the new frame is not drawn")
 
 
 def last_frame(c):
@@ -96,27 +93,12 @@ def record_button_pos(c):
     return c.wait("Record button on the overlay", lambda: record_button(c), 15)
 
 
-def click_record(c, pos):
-    """Click Record and wait for the recorder. The slow VM now and then loses a click on the
-    overlay (egui drops a press and release that fall into frames too far apart): while the
-    overlay stays, the click is repeated and noted in the log."""
-    for attempt in (1, 2, 3):
-        c.click(*pos)
-        try:
-            c.wait("overlay gone", lambda: not c.overlay(), 12)
-        except Stop:
-            c.env.log("  note: click %d on Record did nothing" % attempt)
-            continue
-        return c.wait_recording()
-    raise Stop("Record does not take a click")
-
-
 def frame_drag(c, x1, y1, x2, y2):
     """Drag on the record overlay. The VM often loses the first one after the overlay opened:
     a drag that the app did not log at all is repeated. What the drag did to the frame is for
     the case to check."""
     seen = c.log_count("drag stopped")
-    for attempt in (1, 2, 3):
+    for attempt in range(1, TRIES + 1):
         c.input("move", x1, y1, "wait", 2)
         c.drag(x1, y1, x2, y2)
         end = time.time() + 10
@@ -147,9 +129,9 @@ def record(c, seconds=4, area=None):
         c.open_record_overlay()
     if area:
         draw_frame(c, area)
-        click_record(c, record_button_pos(c))
+        c.click_record(record_button_pos(c))
     else:
-        click_record(c, ui.RECORD["record"])
+        c.click_record()
     time.sleep(seconds)
     return c.stop_recording()
 
@@ -217,8 +199,7 @@ def rec02(c):
     c.open_record_overlay()
     time.sleep(2)
     c.shot("overlay with the size pill")
-    c.click(*ui.RECORD["record"])
-    started = c.wait_recording()
+    started = c.click_record()
     c.ok("recording starts at once", started < 10, "running after %.0f s" % started)
     begin = time.time()
     c.moving()
@@ -277,7 +258,7 @@ def rec04(c):
     park(c)
     img = c.shot("new frame drawn outside")
     near_box(c, "new frame", undimmed(img, (900, 100, 1600, 640)) or (0, 0, 0, 0), area)
-    click_record(c, record_button_pos(c))
+    c.click_record(record_button_pos(c))
     time.sleep(3)
     c.stop_recording()
     path = c.recorded_file()
@@ -310,7 +291,7 @@ def rec05(c):
     c.eyes("hint 'Drag to choose the area to record'")
 
 
-@case("REC-06")
+@case("REC-06", timeout=420)
 def rec06(c):
     c.open()
     for name, area in (("small", (900, 500, 1020, 580)), ("near the bottom", (500, 1060, 800, 1170))):
@@ -384,7 +365,7 @@ def rec08(c):
 def set_rate(c, fps):
     """Choose a frame rate in the open options. The VM loses a click there now and then: the
     settings file tells whether the choice arrived."""
-    for attempt in (1, 2, 3):
+    for attempt in range(1, TRIES + 1):
         choose(c, *ui.OPTIONS["rate"])
         choose_item(c, *ui.OPTIONS["rate%d" % fps])
         if c.settings().get("fps") == fps:
@@ -399,7 +380,7 @@ def rec09(c):
         c.moving()
         open_options(c)
         set_rate(c, fps)
-        click_record(c, ui.RECORD["record"])
+        c.click_record()
         time.sleep(4)
         c.stop_recording()
         c.eq("video frames per second", c.video(c.recorded_file())["fps"], float(fps))
@@ -434,14 +415,14 @@ def rec10(c):
     c.eq("Low has half the size", "%dx%d" % dims["Low"], "%dx%d" % half)
 
 
-@case("REC-13")
+@case("REC-13", timeout=420)
 def rec13(c):
     spot = (900, 820)  # plain backdrop
     seen = {}
     for on in (True, False):
         c.open({"capture_cursor": on, "capture_clicks": False})
         c.open_record_overlay()
-        click_record(c, ui.RECORD["record"])
+        c.click_record()
         c.move(*spot)
         time.sleep(4)
         c.stop_recording()
@@ -452,14 +433,17 @@ def rec13(c):
     c.ok("pointer in the video with the switch on", seen[True] > 40, "%d dark pixels" % seen[True])
     c.ok("no pointer with it off", seen[False] == 0, "%d dark pixels" % seen[False])
     open_options(c)  # the switch is off: click it, then start again
-    for attempt in (1, 2, 3):  # a lost click leaves the settings as they are
+    for attempt in range(1, TRIES + 1):  # a lost click leaves the settings as they are
         choose(c, *ui.OPTIONS["cursor"])
         if c.settings().get("capture_cursor"):
             break
         c.env.log("  note: click %d on the switch did nothing" % attempt)
-    c.key("escape")
-    c.wait("overlay closed", lambda: not c.overlay(), 15)
-    c.eq("switch clicked on", c.settings().get("capture_cursor"), True)
+    clicked = c.settings().get("capture_cursor") is True
+    close_overlay(c)
+    if not clicked:
+        c.fails.append("input lost: none of %d clicks on the switch 'Capture mouse cursor' arrived" % TRIES)
+        return
+    c.ok("switch clicked on", clicked)
     c.restart()
     c.eq("kept after a restart", c.settings().get("capture_cursor"), True)
     open_options(c)
@@ -508,8 +492,7 @@ def amber(r, g, b):
 def rec18(c):
     c.open()
     c.open_record_overlay()
-    c.click(*ui.RECORD["record"])
-    c.wait_recording()
+    c.click_record()
     begin = time.time()
     c.moving()
     time.sleep(5)
@@ -549,8 +532,7 @@ REC_KEYS = {"rec_pause": {"cmd": False, "alt": True, "ctrl": True, "shift": Fals
 def rec19(c):
     c.open({"keys": REC_KEYS})
     c.open_record_overlay()
-    c.click(*ui.RECORD["record"])
-    c.wait_recording()
+    c.click_record()
     c.vm.sh('open -F -a TextEdit "$G/files/x.png"; true')
     c.cleanup(lambda: c.vm.sh("pkill -x TextEdit; true"))
     time.sleep(4)
@@ -653,8 +635,7 @@ def rec23(c):
     for name, area in areas:
         c.open_record_overlay()
         draw_frame(c, area)
-        c.click(*record_button_pos(c))
-        c.wait_recording()
+        c.click_record(record_button_pos(c))
         time.sleep(4)
         bar = c.bar()
         c.shot(name)
@@ -688,8 +669,7 @@ def rec26(c):
     c.open_record_overlay()
     c.ok("both closed before the screen froze", not c.app_windows())
     c.shot("record overlay")
-    c.click(*ui.RECORD["record"])
-    c.wait_recording()
+    c.click_record()
     time.sleep(3)
     c.stop_recording()
     wins = c.app_windows()

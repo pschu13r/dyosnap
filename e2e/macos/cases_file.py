@@ -179,7 +179,11 @@ def file09(c):
 def file10(c):
     ed = start(c)
     ed.menu("save_as")
-    common.panel_save(c, "photo.jpg")
+    common.wait_panel(c, "save dialog")
+    # The dialog selects the name without ".png", and Cmd+A does nothing in it (no Edit menu):
+    # the arrow keys select the whole name.
+    c.input("key", "down", "key", "shift+up", "type", "photo.jpg", "wait", 0.5)
+    common.panel_save(c)
     path = c.wait_file(SAVE, None)
     c.ok("name kept", c.files() == ["photo.jpg"], str(c.files()))
     c.ok("a real JPEG", c.file_type(path).startswith("JPEG"), c.file_type(path).split(",")[0])

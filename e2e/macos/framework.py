@@ -42,6 +42,8 @@ BLUE = (40, 90, 210)
 AREA = (260, 540, 760, 800)
 AREA_PIXELS = (1000, 520)
 
+TRIES = 6  # for clicks and drags on the record overlay, which the VM loses often
+
 SNAP_NAME = r"Snap \d{4}-\d\d-\d\d \d\d-\d\d-\d\d"
 
 
@@ -501,8 +503,24 @@ class Case:
     def start_recording(self):
         """Overlay with the default frame, click Record. Returns the seconds until it ran."""
         self.open_record_overlay()
-        self.click(*ui.RECORD["record"])
-        return self.wait_recording()
+        return self.click_record()
+
+    def click_record(self, pos=None):
+        """Click Record (at `pos`, else where the default frame has it) and wait for the
+        recorder. The slow VM now and then loses a click on the overlay (egui drops a press and
+        release that fall into frames too far apart): while the overlay stays, the click is
+        repeated and noted in the log. Returns the seconds from the click that counted."""
+        for attempt in range(1, TRIES + 1):
+            self.click(*(pos or ui.RECORD["record"]))
+            clicked = time.time()
+            try:
+                self.wait("overlay gone", lambda: not self.overlay(), 12)
+            except Stop:
+                self.env.log("  note: click %d on Record did nothing" % attempt)
+                continue
+            self.wait_recording()
+            return time.time() - clicked
+        raise Stop("Record does not take a click")
 
     def bar_click(self, name):
         bar = self.wait("recording bar", self.bar, 10)
