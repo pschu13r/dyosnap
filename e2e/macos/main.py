@@ -83,6 +83,16 @@ def install(vm, app):
     vm.sh('codesign --verify --deep --strict %s' % framework.APP, timeout=120)
 
 
+def keep_awake(vm):
+    """The guest locks itself when its display turns off, and a locked screen takes no input.
+    Stops if it is locked already, else keeps the display on; returns the pid to kill."""
+    if vm.sh('ioreg -n Root -d1 -a | grep -A1 IOConsoleLocked | grep -c "<true/>"; true') != "0":
+        fatal("the guest screen is locked. Unlock it in the VM window and, under Lock Screen, set the "
+              "password prompt and \"Turn display off\" to Never.")
+    # -t ends it even after a run that could not clean up.
+    return vm.sh("nohup caffeinate -dimsu -t 43200 >/dev/null 2>&1 </dev/null & echo $!")
+
+
 def preflight(env):
     """One screen capture before the first case: without the permission every case would fail."""
     c = framework.Case("preflight", env)
@@ -203,6 +213,7 @@ def main():
     try:
         env = framework.Env(vm, out, tmp, log)
         home = env.home
+        awake = keep_awake(vm)
         install(vm, app)
         common.make_files(os.path.join(tmp, "files"))
         vm.raw('tar -C "$HOME/dyosnap-e2e" -xf -', archive(os.path.join(tmp, "files"), "files"))
@@ -230,6 +241,7 @@ def main():
         try:
             vm.sh('pkill -x dyosnap; pkill -f "guest/backdrop.js"; rm -f "${G:?}/moving"; sleep 1; true')
             vm.sh(RESTORE, timeout=300)
+            vm.sh("kill %d 2>/dev/null; true" % int(awake))
         except Exception as e:
             print("ABORT could not restore the VM user's files (the next run does it): %s" % e, flush=True)
         shutil.rmtree(tmp, ignore_errors=True)

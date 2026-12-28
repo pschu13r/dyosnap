@@ -110,7 +110,9 @@ colour picker. Every ID without a script prints `no script yet`.
 - On the host: [Lima](https://lima-vm.io), Python 3, ffmpeg (decodes screenshots, makes the test
   files and the overview sheets). No other Python packages.
 - A running macOS 27 VM (default name `dyosnap-macos-scripts`) used only for tests, screen
-  1920 x 1200 points (3840 x 2400 pixels), auto login on, screen lock off.
+  1920 x 1200 points (3840 x 2400 pixels), auto login on, screen lock off (System Settings >
+  Lock Screen: never require the password, never turn the display off). A run stops if the screen
+  is locked.
 - In the VM, confirmed by hand once: the SSH shell (`sshd-keygen-wrapper`) under "Device Control
   and Data Access" and "Screen & System Audio Recording", and DyoSnap under "Screen & System
   Audio Recording" (window capture also asks once for the system's window picker). Nothing else
