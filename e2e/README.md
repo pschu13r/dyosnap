@@ -1,0 +1,182 @@
+# End-to-end tests
+
+The cases are listed in [checklist-linux.md](checklist-linux.md) and
+[checklist-macos.md](checklist-macos.md). `linux/` and `macos/` hold fixed scripts for them:
+one command runs cases in a test VM and prints one line per case. They run on request, not in CI.
+[Output](#output) and the rule that nothing unchecked is a `pass` are the same for both.
+
+# Linux
+
+## Prerequisites
+
+- On the host: [Lima](https://lima-vm.io), Python 3, ffmpeg (for the overview sheets).
+- A running Ubuntu VM (default name `lightsnap`) used only for tests. The scripts change its
+  desktop settings and start GNOME Shell with `--unsafe-mode` and KWin without permission checks.
+- In the VM: GNOME Shell with the AppIndicator extension, KDE Plasma 6 (`kwin-wayland`,
+  `plasma-workspace`, `xdg-desktop-portal-kde`), `python3-gi`, `python3-pil`, `gir1.2-gtk-4.0`,
+  `ffmpeg`, `xclip`, `wl-clipboard`, `gcc`, `libwayland-dev`, `libei-dev`,
+  `plasma-wayland-protocols`, and `sudo` without password (KDE loads the `vgem` module).
+- The build under test, built or installed in the VM.
+- Screen sharing and shortcut dialogs of the portals confirmed once per desktop. A run aborts
+  with a `preflight` picture if the screen capture does not work.
+
+## Usage
+
+    limactl start --tty=false lightsnap
+    DYOSNAP_BIN='~/target/release/dyosnap' e2e/linux/run.sh gnome CAP REC-02
+    DYOSNAP_BIN='~/target/release/dyosnap' e2e/linux/run.sh kde S
+    limactl stop lightsnap
+
+Selectors are case IDs (`CAP-01`), sections (`CAP`) or levels (`S`, `F`), read from the
+checklist. Variables: `DYOSNAP_BIN` (required, path in the VM), `DYOSNAP_VM` (`lightsnap`),
+`E2E_OUT` (`e2e/out`, ignored by git), `E2E_CHECKLIST` (`e2e/checklist-linux.md`).
+
+The run uses the VM user's own DyoSnap folders. Settings, screenshots, videos and the autostart
+file are saved before and put back after, also after an aborted run (at the next start). The same
+goes for the desktop settings that cases change (DyoSnap's shortcuts, light or dark look, GNOME
+extensions, notification banners), kept in `~/dyosnap-e2e/desktop-<desktop>.json` in the VM.
+A full run of both desktops takes several hours; run sections one at a time.
+
+## Output
+
+    CAP-01 pass  frozen (pixels changed in 1 s) 0; ...
+    CAP-02 look  dimmed brightness 217 -> 113; EYES: crosshair, round loupe, ...
+    CAP-09 fail  clipboard image 501x241 (want marker) [CAP-09-gnome-2.png]
+    CAP-22 not scripted  needs 200 % scaling
+
+- `pass`: everything in the case's Expected was checked by the shell.
+- `look`: the shell checks passed, the part after `EYES:` needs somebody to look. The
+  pictures of these cases are combined into overview sheets (4 per sheet), whose paths are
+  printed after the lines.
+- `fail`: a check, a step or a timeout failed, the app exited or wrote `crash.log`.
+- Screenshots are `<ID>-<gnome|kde>-<n>.png`; details are in `run-<desktop>.log`.
+- Exit code 0 without failures, 1 with a failed case, other if the run itself broke.
+
+## What differs from doing it by hand
+
+- Settings are written to `settings.json` before the app starts, not clicked in Settings
+  (capture cursor, delay, after-capture mode, autosave, quality and so on).
+- "Another app" for the clipboard is `xclip` or `wl-copy`/`wl-paste`.
+- Tray entries are chosen over D-Bus (`com.canonical.dbusmenu`), not clicked.
+- Buttons are clicked at fixed positions relative to DyoSnap's windows (`guest/ui.py`):
+  the app has no accessibility tree. A layout change shows as failing cases there.
+- Shortcuts are changed in GNOME Settings (clicked) and over kglobalaccel on KDE; writing
+  GNOME's setting alone reaches neither the shell nor the app.
+- Links and folders that DyoSnap opens go to a stand-in `xdg-open` that records them; without a
+  browser or video player in the VM such cases end in `look`.
+- "Open With" and file manager starts are done by running `dyosnap <file>`.
+- KDE notification popups cannot be read: the check is the D-Bus call plus a popup of
+  notification size; the desktop's own "Unread Notification" summary does not count.
+- The default folders are those of a system without XDG user folders unless
+  `~/.config/user-dirs.dirs` names them.
+
+## Not scripted
+
+The reason is printed with the case; all reasons are in
+[linux/guest/not_scripted.py](linux/guest/not_scripted.py). In short: two screens, scaling and
+resolution changes, microphones and audio, more than an hour, installing, updating and removing
+packages, Fedora and no-ffmpeg installs, logout and suspend, a clean user profile, portal
+permission dialogs that stay confirmed, some desktop settings pages, a mouse wheel, the custom
+colour picker. Every ID without a script prints `no script yet`.
+
+## Add a case
+
+1. Add the row to the checklist first; its ID and level come from there.
+2. In `linux/guest/cases_<section>.py` (new files are picked up by name) write
+
+       @case("HOME-01")
+       def home01(c):
+           c.reset()                       # default settings, empty folders, marker on the clipboard
+           c.launch(background=False)
+           win = c.wait_window("home window")
+           c.shot("first start")
+           c.eq("width", win["w"], 980)    # a check: shown in the line, a mismatch fails
+           c.eyes("heading, four tiles")   # what the shell cannot check: verdict "look"
+
+   `c.open()` is reset + test picture + app. Helpers are in `guest/framework.py` (app, windows,
+   clipboard, files, video, recording, notifications, dialogs), `guest/common.py` (Settings,
+   home and video windows, folder dialogs, the `xdg-open` stand-in) and `guest/ui.py`
+   (positions, `Editor`, `Video`). Use `desktops=("kde",)` for a case of one desktop.
+   A case that changes a desktop setting calls `c.keep_desktop()` first; anything else it
+   changes outside DyoSnap's folders is undone with `c.cleanup(fn)`.
+3. Remove the ID from `not_scripted.py` if it is there.
+4. Run it on GNOME and KDE and look at its pictures once. Never let a case print `pass`
+   for something it did not check.
+
+# macOS
+
+## Prerequisites
+
+- On the host: [Lima](https://lima-vm.io), Python 3, ffmpeg (decodes screenshots, makes the test
+  files and the overview sheets). No other Python packages.
+- A running macOS 27 VM (default name `dyosnap-macos-scripts`) used only for tests, screen
+  1920 x 1200 points (3840 x 2400 pixels), auto login on, screen lock off.
+- In the VM, confirmed by hand once: the SSH shell (`sshd-keygen-wrapper`) under "Device Control
+  and Data Access" and "Screen & System Audio Recording", and DyoSnap under "Screen & System
+  Audio Recording" (window capture also asks once for the system's window picker). Nothing else
+  is installed there: no Homebrew, Python or developer tools.
+- A build on the host (`scripts/bundle.sh`) signed with the same certificate as the one that got
+  the permission, else macOS asks again and the run stops at `preflight`.
+
+## Usage
+
+    limactl start --tty=false dyosnap-macos-scripts
+    e2e/macos/run.sh CAP REC-02
+    e2e/macos/run.sh S
+    limactl stop dyosnap-macos-scripts
+
+Selectors are as for Linux. Variables: `DYOSNAP_VM` (`dyosnap-macos-scripts`), `DYOSNAP_APP`
+(the `DyoSnap.app` under test on the host, default `dist/DyoSnap.app`; it is copied to
+`/Applications` in the VM), `E2E_OUT` (`e2e/out`), `E2E_CHECKLIST` (`e2e/checklist-macos.md`).
+
+The run uses the VM user's own DyoSnap folders. `~/Library/Application Support/DyoSnap`,
+`~/Pictures/DyoSnap` and the videos in `~/Movies` are copied to `~/dyosnap-e2e/backup` before
+the first case and put back after the last one, also after an aborted run (at the next start).
+The installed app is not put back. A case takes 20 seconds to a few minutes: the VM renders in
+software.
+
+Screenshots are `<ID>-macos.png` (`-1`, `-2` ... when a case has several), details are in
+`run-macos.log`.
+
+## What differs from doing it by hand
+
+- The scripts run on the host and drive the VM over SSH: input with `CGEvent`
+  (`macos/guest/input.js`), windows and clipboard with `macos/guest/probe.js`.
+- Settings are written to `settings.json`, not clicked in Settings. A case starts without welcome
+  and start window (`show_start_window` false) unless it needs the start window.
+- A known picture covers the desktop (`macos/guest/backdrop.js`).
+- Buttons are clicked at fixed positions relative to DyoSnap's windows (`macos/ui.py`): the app
+  has no accessibility tree. A layout change shows as failing cases there.
+- A first drag on the capture overlay is sometimes lost in the VM: it is repeated once and noted
+  in the log.
+- "Another app" is TextEdit, or the guest's pasteboard is read directly. Instead of Preview's
+  New from Clipboard the clipboard is read.
+- "Open With" and dropped files are `open -a DyoSnap <file>`.
+- Notification banners cannot be read: cases with a notification end in `look`, and a banner
+  only shows if the VM allows DyoSnap's notifications.
+
+## Not scripted
+
+The reason is printed with the case; all reasons are in
+[macos/not_scripted.py](macos/not_scripted.py). In short: two screens, microphones and audio,
+more than an hour, a virtual display of an odd width, a test copy without ffmpeg, drag and drop
+from Finder, the recording options menus, the custom colour picker, the crop buttons. Every ID
+without a script prints `no script yet`.
+
+## Add a case
+
+As for Linux, in `macos/cases_<section>.py` (new files are picked up by name):
+
+    @case("HOME-01")
+    def home01(c):
+        c.open({"show_start_window": True})   # reset, settings, app
+        win = c.wait_window("start window")
+        c.shot("first start")
+        c.eq("width", win["w"], 980)
+        c.eyes("heading, four tiles")
+
+Helpers are in `macos/framework.py` (app, windows, input, clipboard, files, video, recording),
+`macos/common.py` (menu bar menu, file dialogs, test files), `macos/ui.py` (positions,
+`Editor`, `Video`) and `macos/images.py` (picture checks). Screenshots are in points, files and
+the clipboard in pixels. Anything changed outside DyoSnap's folders is undone with
+`c.cleanup(fn)`. Delete files in the VM only below `${HOME:?}` or `${G:?}`.
