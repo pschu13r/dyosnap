@@ -6,7 +6,7 @@ import common
 import images
 import ui
 from cases_edit import draw_line, line_shown, red_near, stable_clip
-from framework import AREA, FILES, GREEN, SAND, SAVE, SNAP_NAME, case
+from framework import AREA, FILES, GREEN, SAND, SAVE, SNAP_NAME, Stop, case
 
 SNAP_FILE = SNAP_NAME + r"\.png"
 GREY = (110, 110, 110)
@@ -244,10 +244,17 @@ def saved_file_from_recent(c):
 @case("FILE-14", timeout=300)
 def file14(c):
     ed = saved_file_from_recent(c)
-    ed.menu("show_in_files", saved=True)
     c.cleanup(lambda: c.vm.sh("killall Finder; true"))
-    c.wait("Finder window", lambda: any(w["owner"] == "Finder" and w["layer"] == 0 and w["w"] > 300
-                                        for w in c.vm.windows()), 20)
+    finder = lambda: any(w["owner"] == "Finder" and w["layer"] == 0 and w["w"] > 300 for w in c.vm.windows())
+    for attempt in (1, 2, 3):  # the VM now and then loses a click on the menu
+        ed.menu("show_in_files", saved=True)
+        try:
+            c.wait("Finder window", finder, 20)
+            break
+        except Stop:
+            if attempt == 3:
+                raise
+            c.env.log("  note: attempt %d on the menu opened nothing" % attempt)
     time.sleep(2)
     c.ok("a Finder window opens", True)
     c.shot("Finder")

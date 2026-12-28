@@ -88,6 +88,8 @@ def cap02(c):
     before = images.brightness(c.screen(), patch)
     c.open_overlay()
     c.move(900, 640)
+    # The VM puts the overlay on the screen seconds after the app has painted it, at times.
+    c.wait("dimmed screen", lambda: images.brightness(c.screen(), patch) < before * 0.85, 30)
     time.sleep(3)
     img = c.shot("overlay, pointer at 900,640")
     now = images.brightness(img, patch)

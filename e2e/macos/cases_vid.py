@@ -51,11 +51,22 @@ def snap(c, win):
 
 
 def advances(c, win):
-    a, pa = snap(c, win)
-    time.sleep(1)
-    b, pb = snap(c, win)
-    c.env.log("  note: playhead %s -> %s" % (a, b))
-    return a is not None and b is not None and b > a + 0.02 and images.differing(pa, pb) > 200
+    """Playhead and picture move on. A tooltip of the play button may hide the playhead at
+    the start of the timeline for a moment, so a picture without it is taken again."""
+    first, seen = None, []
+    end = time.time() + 6
+    while time.time() < end:
+        at, picture = snap(c, win)
+        seen.append(at)
+        if at is not None:
+            if first is None:
+                first = (at, picture)
+            elif at > first[0] + 0.02 and images.differing(first[1], picture) > 200:
+                c.env.log("  note: playhead %s" % seen)
+                return True
+        time.sleep(1)
+    c.env.log("  note: playhead %s" % seen)
+    return False
 
 
 def stands(c, win):

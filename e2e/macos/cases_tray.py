@@ -15,6 +15,7 @@ REASONS.update({"KEY-%02d" % n: "not yet" for n in (6, 7, 8, 13)})
 
 ICON = (ui.TRAY_ICON[0] - 17, 3, ui.TRAY_ICON[0] + 15, 23)  # the icon moves a little with the clock
 MENU_BAR = (1400, 2, 1850, 25)
+SHADOW = 75  # the menu's window is this much larger than the menu on every side
 COVER_JS = """ObjC.import('AppKit')
 const app = $.NSApplication.sharedApplication
 app.setActivationPolicy($.NSApplicationActivationPolicyAccessory)
@@ -51,8 +52,10 @@ def other_app(c):
 
 # --- menu bar -----------------------------------------------------------------------
 def tray_menu(c):
-    return next((w for w in c.windows() if w["layer"] > 0 and w["y"] < 40 and 40 < w["h"] < 450
-                 and not w["title"]), None)
+    """The visible part of the open menu bar menu, or None."""
+    w = next((w for w in c.windows() if w["layer"] > 0 and w["y"] < 40 and 2 * SHADOW + 40 < w["h"] < 600
+              and not w["title"]), None)
+    return w and {"x": w["x"] + SHADOW, "y": w["y"] + SHADOW, "w": w["w"] - 2 * SHADOW, "h": w["h"] - 2 * SHADOW}
 
 
 def open_menu(c, at=ui.TRAY_ICON):
@@ -84,12 +87,6 @@ def rec_menu_click(c, y):
     c.click(menu["x"] + 60, y)
 
 
-def icon_ink(img):
-    """Pixels of the icon that stand out from the menu bar beside it."""
-    bg = img.pixel(ICON[0], ICON[1])
-    return images.find(img, lambda r, g, b: not images.near((r, g, b), bg, 60), ICON)[0]
-
-
 def image_size(c, label, want):
     kind = c.clip_kind()
     m = re.fullmatch(r"image (\d+)x(\d+)", kind)
@@ -104,9 +101,11 @@ def close_editor(c):
 
 @case("TRAY-01")
 def tray01(c):
-    c.open()
-    ink = icon_ink(c.shot("menu bar"))
-    c.ok("icon in the menu bar", ink > 30, "%d pixels stand out" % ink)
+    c.reset()
+    without = c.screen()
+    c.launch()
+    changed = images.differing(without, c.shot("menu bar"), ICON)
+    c.ok("icon in the menu bar", changed > 30, "%d pixels changed with the start" % changed)
     menu = open_menu(c)
     c.shot("menu")
     c.ok("menu with the height of ten entries and three lines", 270 <= menu["h"] <= 340, "%d points" % menu["h"])
