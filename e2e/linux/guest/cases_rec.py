@@ -54,9 +54,16 @@ def video_window(c, win):
 
 @case("REC-01")
 def rec01(c):
-    c.open(scene=("--moving",))
+    c.open(scene=("--moving",))  # default settings: Capture mouse cursor is on
+    spot, away = (300, 800), (1500, 300)  # plain colour inside the frame; away from it
+    c.be.move(*away)
     before = c.screen()
+    c.be.move(*spot)
+    time.sleep(0.6)
     c.record_overlay()
+    c.be.move(*away)
+    time.sleep(0.6)
+    c.settle()
     first = c.shot("record overlay")
     time.sleep(1)
     c.eq("frozen (pixels changed in 1 s)", images.differing(first, c.screen()), 0)
@@ -65,6 +72,9 @@ def rec01(c):
     was = images.brightness(before, (300, 200, 600, 300))
     c.ok("75% frame: inside clear, outside dimmed", abs(inside - was) < 4 and outside < was * 0.8,
          "inside %.0f, outside %.0f, before %.0f" % (inside, outside, was))
+    pointer = (spot[0] - 8, spot[1] - 8, spot[0] + 30, spot[1] + 36)
+    off = images.differing(before, first, pointer, tol=40)
+    c.ok("no pointer in the frozen picture", off == 0, "%d pixels differ at the old spot" % off)
     c.eyes("8 handles, size pill, full screen button, Record button with '15 fps · High · No audio', "
            "hint 'Drag to move or resize, Enter: record, Esc: cancel'")
     c.be.key("Escape")
@@ -253,6 +263,41 @@ def rec10(c):
     low = videos["Low"]
     c.ok("Low is half size", abs(low["w"] - DEFAULT[0] / 2) <= 2 and abs(low["h"] - DEFAULT[1] / 2) <= 2,
          "%dx%d" % (low["w"], low["h"]))
+
+
+@case("REC-13", timeout=240)
+def rec13(c):
+    spot, away = (300, 800), (1500, 300)  # plain colour inside the frame; away from it
+    pointer = (spot[0] - 8 - FX1, spot[1] - 8 - FY1, spot[0] + 30 - FX1, spot[1] + 36 - FY1)  # in the video
+    c.open()  # default settings: Capture mouse cursor is on
+    c.be.move(*away)
+    clean = c.screen().crop(ui.FRAME)
+    for n, on in enumerate((True, False, False), 1):
+        if n == 2:
+            c.stop_app()
+            c.write_settings(dict(c.settings(), capture_cursor=False))
+            c.launch()
+        mark = c.log_size()
+        c.start_recording()
+        c.be.move(*spot)
+        time.sleep(3)
+        c.stop_recording()
+        img = c.frame(c.recorded_file(), -0.5, "video%d" % n)
+        off = images.differing(img, clean, pointer, tol=40)
+        label = "recording %d, cursor %s" % (n, "on" if on else "off")
+        c.ok(label + ": pointer in the video" if on else label + ": no pointer in the video",
+             off > 50 if on else off == 0, "%d pixels differ at the pointer" % off)
+        shares = [line for line in c.log_from(mark).splitlines() if "screen share for" in line]
+        c.eq(label + ": shares started", len(shares), 2 if on else 1)
+        c.ok(label + ": no share dialog", not any(line.endswith("asking") for line in shares))
+    c.record_overlay()
+    c.be.click(*ui.RECORD["options"])
+    c.be.move(100, 900)
+    c.settle()
+    c.shot("recording options")
+    c.be.key("Escape")
+    c.eyes("'Capture mouse cursor' is off in the last picture; the script set it in settings.json, "
+           "so try the switch itself and a restart by hand")
 
 
 @case("REC-15")

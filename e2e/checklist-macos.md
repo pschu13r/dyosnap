@@ -124,7 +124,7 @@ Source: src/app/capture/overlay.rs, src/app/capture/look/overlay.rs, src/app/cap
 
 | ID | Level | Steps | Expected | Needs |
 |---|---|---|---|---|
-| REC-01 | S | Press ⌘3. | Screen freezes with a frame of 75 % of the screen, 8 round handles, size pill in pixels at top right, full screen button, panel with a red Record button and a summary like 15 fps · High · No audio. Hint: Drag to move or resize, also onto another screen, Enter: record, Esc: cancel. |  |
+| REC-01 | S | With Capture mouse cursor on, put the mouse on a plain spot, press ⌘3 and move the mouse away. | Screen freezes with a frame of 75 % of the screen, 8 round handles, size pill in pixels at top right, full screen button, panel with a red Record button and a summary like 15 fps · High · No audio. Hint: Drag to move or resize, also onto another screen, Enter: record, Esc: cancel. No mouse pointer is in the frozen picture at the old spot. |  |
 | REC-02 | S | In Settings > Video turn Autosave movies on. Press ⌘3, click Record, move windows for 10 s, click the Stop button on the pill. | Recording starts at once. The video window opens. ~/Movies/Snap YYYY-MM-DD HH-MM-SS.mp4 exists. ffprobe shows h264, 15 fps, about 10 s, no audio stream, frame size equal to the size pill. |  |
 | REC-03 | F | Autosave movies off. Record and stop. | The video window opens. No new file in ~/Movies until Save. |  |
 | REC-04 | S | Press ⌘3. Move the frame by its middle, resize by corner and side handles, draw a new one outside. Record. | Frame follows. Cursor shape shows move or resize. The size pill updates. Resize stops at a small minimum. The video shows exactly the area. |  |

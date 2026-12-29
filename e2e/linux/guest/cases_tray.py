@@ -66,10 +66,12 @@ def tray01(c):
         for dark in (False, True):
             c.be.set_dark(dark)
             c.shot("panel, %s" % ("dark" if dark else "light"))
-        c.eyes("the camera icon is readable on the light and on the dark panel")
+        c.eyes("the camera icon is readable on the light and on the dark panel, shaped as in the macOS menu bar "
+               "(rounded body and bump, one large round lens hole)")
     else:
         c.shot("panel")
-        c.eyes("the camera icon is readable in the panel (GNOME draws no keys)")
+        c.eyes("the camera icon is readable in the panel, shaped as in the macOS menu bar (rounded body and "
+               "bump, one large round lens hole); GNOME draws no keys")
 
 
 @case("TRAY-02")

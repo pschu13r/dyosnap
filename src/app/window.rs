@@ -5,6 +5,21 @@ use super::*;
 /// The smallest window with the start page.
 pub const START_MIN: Vec2 = vec2(900.0, 440.0);
 
+/// The size of the window with the start page until somebody chooses another. Linux has no
+/// header above the page, so it needs less height.
+pub const START_SIZE: Vec2 = vec2(
+    980.0,
+    if cfg!(target_os = "linux") {
+        588.0
+    } else {
+        620.0
+    },
+);
+
+/// Linux: the window the area is chosen in is made this size until somebody chooses another.
+/// The editor that follows can keep it (KDE), and needs more height than the start page.
+const SELECT_SIZE: Vec2 = vec2(980.0, 620.0);
+
 /// Linux: what a screen is taken to lose to the desktop's panel or dock and a window's title
 /// bar, in each direction (see `usable_screen`).
 pub const SCREEN_MARGIN: f32 = 80.0;
@@ -319,7 +334,11 @@ impl DyoSnap {
         self.settings
             .window_size
             .map(|[w, h]| vec2(w, h).max(START_MIN))
-            .unwrap_or(vec2(980.0, 620.0))
+            .unwrap_or(if self.select.is_some() {
+                SELECT_SIZE
+            } else {
+                START_SIZE
+            })
     }
 
     /// Whether a picture or video is open.

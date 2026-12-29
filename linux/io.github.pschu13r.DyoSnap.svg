@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Same shapes as examples/app_icon.rs and src/platform/macos/camera.rs. Keep them in sync. -->
+<!-- Same shapes as examples/app_icon.rs and src/platform/camera.rs. Keep them in sync. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <rect x="100" y="100" width="824" height="824" rx="185" ry="185" fill="#1F3A8C"/>
   <!-- The camera, with the lens cut out. -->

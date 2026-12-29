@@ -9,6 +9,9 @@
 use egui::{Pos2, Rect};
 use std::path::PathBuf;
 
+/// The camera of the app icon, the same on both systems.
+mod camera;
+
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
@@ -209,7 +212,8 @@ pub enum MenuEntry {
 pub type Sink = std::sync::Arc<dyn Fn(String) + Send + Sync>;
 
 /// The tray icon as RGBA pixels, `TRAY_PX` × `TRAY_PX`: a camera, or a red dot while recording.
-/// `light` draws the camera white for dark panels. macOS draws its own (macos/tray.rs).
+/// `light` draws the camera white for dark panels. The camera is the one of the macOS
+/// menu bar (camera.rs); macOS draws its red dot itself (macos/tray.rs).
 #[cfg(target_os = "linux")]
 pub fn tray_pixels(recording: bool, light: bool) -> Vec<u8> {
     use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
@@ -229,22 +233,16 @@ pub fn tray_pixels(recording: bool, light: bool) -> Vec<u8> {
     } else {
         let v = if light { 255 } else { 0 };
         paint.set_color_rgba8(v, v, v, 255);
-        if let Some(r) = tiny_skia::Rect::from_xywh(5.0, 13.0, 34.0, 23.0) {
-            pm.fill_rect(r, &paint, Transform::identity(), None);
-        }
-        if let Some(r) = tiny_skia::Rect::from_xywh(15.0, 8.0, 14.0, 6.0) {
-            pm.fill_rect(r, &paint, Transform::identity(), None);
-        }
-        paint.blend_mode = tiny_skia::BlendMode::Clear;
-        if let Some(c) = PathBuilder::from_circle(22.0, 24.5, 7.5) {
-            pm.fill_path(&c, &paint, FillRule::Winding, Transform::identity(), None);
-        }
-        paint.blend_mode = tiny_skia::BlendMode::SourceOver;
-        if let Some(c) = PathBuilder::from_circle(22.0, 24.5, 4.0) {
-            pm.fill_path(&c, &paint, FillRule::Winding, Transform::identity(), None);
-        }
+        camera::fill_tray_icon(&mut pm, &paint);
     }
-    pm.take()
+    // tiny-skia is premultiplied; the tray wants straight alpha.
+    pm.pixels()
+        .iter()
+        .flat_map(|p| {
+            let p = p.demultiply();
+            [p.red(), p.green(), p.blue(), p.alpha()]
+        })
+        .collect()
 }
 
 #[cfg(target_os = "linux")]

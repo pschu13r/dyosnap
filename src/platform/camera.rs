@@ -1,11 +1,30 @@
-//! The camera of the app icon and the menu-bar icon, drawn once for both.
-//! examples/app_icon.rs uses this file too, and
-//! linux/io.github.pschu13r.DyoSnap.svg has the same path.
+//! The camera of the app icon, the macOS menu-bar icon and the Linux tray icon, drawn
+//! once for all. examples/app_icon.rs uses this file too.
+//! linux/io.github.pschu13r.DyoSnap.svg and `CAMERA_SVG` in linux/tray.rs have the same
+//! path.
 
-use tiny_skia::{Path, PathBuilder, Point};
+use tiny_skia::{FillRule, Paint, Path, PathBuilder, Pixmap, Point, Transform};
 
 /// The middle of the camera (which spans x 124..700 and y 182..638).
-pub const CENTER: (f32, f32) = (412.0, 410.0);
+const CENTER: (f32, f32) = (412.0, 410.0);
+
+/// Fills the camera into the 44 px square of the menu-bar and tray icon, in its middle.
+pub fn fill_tray_icon(pm: &mut Pixmap, paint: &Paint) {
+    // 680 units of the camera's grid are 42 px.
+    let scale = 42.0 / 680.0;
+    let c = pm.width() as f32 / 2.0;
+    let t = Transform::from_row(
+        scale,
+        0.0,
+        0.0,
+        scale,
+        c - CENTER.0 * scale,
+        c - CENTER.1 * scale,
+    );
+    if let Some(p) = camera(124.0) {
+        pm.fill_path(&p, paint, FillRule::EvenOdd, t, None);
+    }
+}
 
 /// The camera silhouette with a lens of radius `lens` cut out. Fill it with
 /// `FillRule::EvenOdd`.

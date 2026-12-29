@@ -65,7 +65,7 @@ use theme::*;
 
 #[cfg(target_os = "linux")]
 pub use linux::Shared;
-pub use window::{SCREEN_MARGIN, START_MIN};
+pub use window::{SCREEN_MARGIN, START_MIN, START_SIZE};
 
 // ---------------------------------------------------------------- actions
 

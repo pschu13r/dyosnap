@@ -68,7 +68,7 @@ fn main() -> eframe::Result<()> {
         let mut viewport = egui::ViewportBuilder::default()
             .with_title("DyoSnap")
             .with_app_id(platform::APP_ID)
-            .with_inner_size([980.0, 620.0])
+            .with_inner_size(app::START_SIZE)
             .with_min_inner_size(app::START_MIN);
         // macOS: every window starts hidden and `DyoSnap::new` shows it, as only the running
         // app knows whether macOS started it at login.

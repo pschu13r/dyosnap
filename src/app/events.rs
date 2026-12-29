@@ -647,6 +647,8 @@ impl DyoSnap {
             JobOut::Pictures(pictures) => (None, pictures),
             // Handled one by one (see `screen_picture`).
             JobOut::Picture(..) | JobOut::Missing(..) => return,
+            #[cfg(target_os = "linux")]
+            JobOut::Reshared(res) => return self.reshared(ctx, res),
         };
         match (file, !pictures.is_empty(), for_record || select_shot) {
             _ if retried => {}

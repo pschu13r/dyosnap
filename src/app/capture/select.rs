@@ -113,6 +113,9 @@ pub(in crate::app) struct Select {
     /// (a plain Wayland window can't frame the area during the recording; GNOME shows no
     /// frame at all).
     pub(in crate::app) countdown: Option<Instant>,
+    /// Linux: Record was clicked and the screens are shared again first (see `reshare_for`).
+    #[cfg(target_os = "linux")]
+    pub(in crate::app) reshare: Option<Reshare>,
     /// Linux: choosing the area of a screenshot, not of a recording. Holds whether the
     /// window was open before (it opens again afterwards). As with `screencapture -i` on
     /// macOS, the picture is taken when the mouse is let go: no button, no Enter.
@@ -169,6 +172,8 @@ impl Select {
             focus: None,
             resent: 0,
             countdown: None,
+            #[cfg(target_os = "linux")]
+            reshare: None,
             shot: false,
             target: None,
             placed: false,
@@ -202,6 +207,15 @@ impl Select {
         let rect = Rect::from_center_size(b.center(), b.size() * 0.75);
         Select::new(action, screens, Some(rect), started)
     }
+}
+
+/// Linux: where `reshare_for` is.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy, PartialEq)]
+pub(in crate::app) enum Reshare {
+    Running,
+    /// The new share is there: the recording starts with the next frame.
+    Done,
 }
 
 /// Linux: how long the chosen area is shown before the recording starts.

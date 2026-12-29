@@ -47,6 +47,8 @@ impl DyoSnap {
             focus,
             #[cfg(target_os = "linux")]
             countdown,
+            #[cfg(target_os = "linux")]
+            reshare,
             shot,
             shown,
             instant,
@@ -172,6 +174,7 @@ impl DyoSnap {
                         && !*touched
                         && before_full.is_none()
                         && countdown.is_none()
+                        && reshare.is_none()
                     {
                         *rect = Some(Rect::from_center_size(
                             scr.bounds.center(),
@@ -247,14 +250,18 @@ impl DyoSnap {
                     ctx.request_repaint_after(Duration::from_millis(20));
                     return SelectOut::None;
                 }
+                // Record was clicked: the area only, while the screens are shared again and
+                // while the countdown runs.
                 #[cfg(target_os = "linux")]
-                if let (Some(t0), Some(r)) = (*countdown, *rect) {
+                if let Some(r) = *rect
+                    && (reshare.is_some() || countdown.is_some())
+                {
                     return look::countdown(
                         ui,
                         &painter,
                         full,
                         r.translate(-offset),
-                        t0,
+                        countdown.filter(|_| reshare.is_none()),
                         r,
                         si == main_i,
                     );

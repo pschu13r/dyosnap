@@ -263,6 +263,24 @@ impl eframe::App for DyoSnap {
                 ctx.request_repaint_after(Duration::from_millis(100));
             }
         }
+        // Linux: the screens are shared again for this recording: now as if Record was just
+        // clicked.
+        #[cfg(target_os = "linux")]
+        if let Some(s) = &mut self.select
+            && s.reshare == Some(capture::Reshare::Done)
+            && !matches!(sel_out, SelectOut::Cancel)
+            && let Some(r) = s.rect
+        {
+            s.reshare = None;
+            sel_out = SelectOut::Record(r);
+        }
+        // Linux: before the countdown and the recording, the share may have to be started again.
+        #[cfg(target_os = "linux")]
+        if let SelectOut::Record(r) = sel_out
+            && self.reshare_for(&ctx, r)
+        {
+            sel_out = SelectOut::None;
+        }
         // Linux: without a red frame during the recording (GNOME), a countdown shows the area first.
         #[cfg(target_os = "linux")]
         let framed = platform::frame_supported();
@@ -399,9 +417,7 @@ impl eframe::App for DyoSnap {
                         self.visible = true;
                         self.hide_window(&ctx);
                     } else {
-                        ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
-                        ctx.send_viewport_cmd(ViewportCommand::Decorations(true));
-                        ctx.send_viewport_cmd(ViewportCommand::InnerSize(self.window_size()));
+                        self.leave_full_screen(&ctx);
                     }
                 }
             }

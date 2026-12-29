@@ -60,7 +60,7 @@ Source: src/platform/linux/tray.rs, src/platform/linux/gnome_ext.rs, src/app/lin
 
 | ID | Level | Steps | Expected | Needs |
 |---|---|---|---|---|
-| TRAY-01 | S | Start DyoSnap and open the tray menu. On KDE check a light and a dark panel. | A camera icon that stays readable. Entries in order: Capture Area, Capture Previous Area, Capture Fullscreen, Record Video, line, Open…, Open from Clipboard, Open Latest Image, line, Latest Snaps, Saved Snaps Folder, line, Settings…, Quit. If the panel draws keys, they are the ones the desktop has (such as Super+Shift+C), and an action without a key shows none. | GNOME needs the AppIndicator extension on |
+| TRAY-01 | S | Start DyoSnap and open the tray menu. On KDE check a light and a dark panel. | A camera icon that stays readable, in the shape and size of the macOS menu bar camera (the camera of the app icon: rounded body, rounded bump on top, one large round hole as the lens). Entries in order: Capture Area, Capture Previous Area, Capture Fullscreen, Record Video, line, Open…, Open from Clipboard, Open Latest Image, line, Latest Snaps, Saved Snaps Folder, line, Settings…, Quit. If the panel draws keys, they are the ones the desktop has (such as Super+Shift+C), and an action without a key shows none. | GNOME needs the AppIndicator extension on |
 | TRAY-02 | S | Click Capture Area in the tray menu and drag an area. Then Capture Fullscreen. Then Capture Previous Area. | Each gives a picture that opens in the editor in front and is on the clipboard. |  |
 | TRAY-03 | S | Click Record Video in the tray menu. | The record area overlay opens. Esc closes it. |  |
 | TRAY-04 | F | With no DyoSnap window open, click Open… in the tray menu and pick a PNG. | The file dialog appears alone. The picture opens in the editor. |  |
@@ -141,7 +141,7 @@ Source: src/app/capture/overlay.rs, src/app/capture/look/, src/app/capture/rec_s
 
 | ID | Level | Steps | Expected | Needs |
 |---|---|---|---|---|
-| REC-01 | S | Press Super+Shift+V. | Screen freezes with a 75 % frame on the screen with the mouse, 8 handles, size pill, full screen button, panel with Record and summary 15 fps · High · No audio. Hint: Drag to move or resize, Enter: record, Esc: cancel. |  |
+| REC-01 | S | With Capture mouse cursor on, put the mouse on a plain spot, press Super+Shift+V and move the mouse away. | Screen freezes with a 75 % frame on the screen with the mouse, 8 handles, size pill, full screen button, panel with Record and summary 15 fps · High · No audio. Hint: Drag to move or resize, Enter: record, Esc: cancel. No mouse pointer is baked into the frozen picture at the old spot. | saved screen share |
 | REC-02 | S | In Settings > Video turn Autosave movies on. Press Super+Shift+V, click Record, move windows for 10 s, stop with Super+Shift+V. | KDE: starts at once. GNOME: after the countdown. The video window opens. ~/Videos/Snap YYYY-MM-DD HH-MM-SS.mp4 exists. ffprobe shows h264, 15 fps, no audio, size equal to the size pill. |  |
 | REC-03 | F | Autosave movies off. Record and stop. | The video window opens. No new file in ~/Videos until Save. |  |
 | REC-04 | S | Press Super+Shift+V. Move, resize and redraw the frame. Record. | Frame follows and stays on its screen. The size pill updates. The video shows exactly the area without overlay. |  |
@@ -153,7 +153,7 @@ Source: src/app/capture/overlay.rs, src/app/capture/look/, src/app/capture/rec_s
 | REC-10 | F | Record the same moving area (wider than 640 px) with High, Medium and Low (half size). | High largest, Medium smaller, Low half width and height. |  |
 | REC-11 | S | Audio input: choose a microphone. Record speech 10 s. Then Do Not Record Audio and record. | First video has an aac stream with your voice. Second has no audio stream. No monitor (speaker loopback) source is in the list. | microphone |
 | REC-12 | F | Select an external microphone, unplug it, record. | Recording works without sound. No error. The setting still names the device. | removable microphone |
-| REC-13 | F | Record with Capture mouse cursor on. Turn it off, record again, then a third time. | Pointer is in the video when on. Turning it off takes effect from the next recording at the latest. The switch keeps its value after a restart. |  |
+| REC-13 | F | Record with Capture mouse cursor on. Turn it off, record again, then a third time. | Pointer is in the video when on and not when off, from the first recording after the change. With it on and a saved screen share, DyoSnap shares the screen again at Record: the recording starts after a short moment and no second share dialog appears. The switch keeps its value after a restart. | saved screen share |
 | REC-15 | F | Open Recording options. | There is no Capture mouse clicks switch. |  |
 | REC-16 | S | Record a small area in the middle of the screen. Look at the screen, then at the video. | KDE: red frame outside the area and a light bar below with red dot, time, collapse button, Stop, pause icon and Cancel. GNOME: no frame and no bar. Nothing of DyoSnap is in the video. |  |
 | REC-17 | F | On GNOME press Super+Shift+V and Record. Watch. Repeat and press Esc during the countdown. | Red frame and countdown 3, 2, 1 with Recording starts and Esc: cancel, then recording. The countdown is not in the video. Esc cancels, no file. | GNOME |
@@ -170,6 +170,7 @@ Source: src/app/capture/overlay.rs, src/app/capture/look/, src/app/capture/rec_s
 | REC-28 | F | Start recording, then pkill ffmpeg. | Recording ends, camera icon is back, a window shows a message starting with Recording stopped. |  |
 | REC-29 | F | Tarball install on a system without ffmpeg. Press Super+Shift+V and Record. | With the options open, panel note: Install ffmpeg for frame rate, quality, pause and trimming. After Record the message Recording needs ffmpeg. Install it with your package manager. No crash, no recording state in the tray. | no ffmpeg |
 | REC-30 | F | Fedora with ffmpeg-free only: open Recording options and record. | Note Larger files: this ffmpeg has no x264 (see README). The video is h264 and plays. | Fedora with ffmpeg-free |
+| REC-31 | F | Delete ~/.config/DyoSnap/screencast-shares. With Capture mouse cursor on press Super+Shift+V, untick Remember this selection and share. Click Record, then stop. | No second share dialog. The recording starts (GNOME after the countdown) with the pointer in the video. The frozen picture has the pointer where it was when the screen was shared. screencast-shares has no line for this layout. | no saved share |
 
 ## SYS System behaviour
 
@@ -200,7 +201,7 @@ Source: src/app/home_view.rs, src/app/home_art.rs, src/app/files.rs, src/app/eve
 
 | ID | Level | Steps | Expected | Needs |
 |---|---|---|---|---|
-| HOME-01 | S | Delete ~/.config/DyoSnap/settings.json while DyoSnap is not running. Start DyoSnap. | The home window opens. Heading "Capture something", line "Screenshots and screen recordings stay on this computer. Nothing is uploaded." Four tiles "Capture Area", "Capture Full Screen", "Capture Window", "Record Video". Buttons "Timed Capture (5 s)" and "Open Picture…". A "…" button. Section "Recent" with link "Open folder". |  |
+| HOME-01 | S | Delete ~/.config/DyoSnap/settings.json while DyoSnap is not running. Start DyoSnap. | The home window opens. Heading "Capture something", line "Screenshots and screen recordings stay on this computer. Nothing is uploaded." Four tiles "Capture Area", "Capture Full Screen", "Capture Window", "Record Video". Buttons "Timed Capture (5 s)" and "Open Picture…". A "…" button. Section "Recent" with link "Open folder". Below it the checkbox "Show this window at every start" with only little space under it: the window is 980 x 588 below the title bar. |  |
 | HOME-02 | F | Fresh settings. Read the keys shown on the home tiles and on the timed button. | The key stands on a second line under each name: Super+Shift+C, Super+Shift+F, Super+Shift+W, Super+Shift+V. Timed shows Super+Shift+T. If the desktop assigned other keys, its keys are shown. |  |
 | HOME-03 | S | Click the tile "Capture Area" and drag an area. | The home window closes first. After the drag the editor opens with that area. |  |
 | HOME-04 | S | Click the tile "Capture Full Screen". | The editor opens with the whole screen. No DyoSnap window is in the picture. |  |
@@ -365,7 +366,7 @@ Source: src/settings.rs, src/prefs.rs, src/prefs_view.rs, src/app/window.rs, src
 
 | ID | Level | Steps | Expected | Needs |
 |---|---|---|---|---|
-| PREF-01 | S | Open Settings (Ctrl+comma from the home window). | Window 480 x 600 with a title reading DyoSnap, a vertical bar, then General, which follows the tab. Tabs General, Screenshots, Video, About. Not resizable. No minimize or maximize (KDE may draw them disabled). |  |
+| PREF-01 | S | Open Settings (Ctrl+comma from the home window). | Window 480 x 600 with a title reading DyoSnap, a vertical bar, then General, which follows the tab. Tabs General, Screenshots, Video, About. Not resizable. No minimize or maximize (KDE may draw them disabled). Known, not a failure: on KDE the minimize button is active and works, because winit 0.30.13 does not implement set_enabled_buttons on Wayland. |  |
 | PREF-02 | F | Close Settings with Ctrl+W, open it, close it with the close button. Press Ctrl+comma twice. | Both ways close it. Only one settings window exists. |  |
 | PREF-03 | F | Fresh settings. Read every value on General. | Launch at login off, Show start window at launch on, Sound effects off, Appearance System, Filename template "Snap %Y-%m-%d %H-%M-%S", Apply to reopened files off, "Reset all settings". No Permissions card. The whole tab fits without scrolling. |  |
 | PREF-04 | F | Turn Launch at login on, reopen Settings, then turn it off. | The switch stays on and ~/.config/autostart/io.github.pschu13r.DyoSnap.desktop exists with "--background". After off the file is gone. |  |
