@@ -320,10 +320,10 @@ def record_keys(c, win, from_bottom, action, mods, key):
     img = c.shot("recording the keys")
     blue = images.find(img, lambda r, g, b: b > 190 and r < 110, (x - 80, y - 15, x + 25, y + 15))[0]
     c.ok("the row waits for keys", blue > 300, "%d blue pixels" % blue)
-    words = []
+    words = []  # no waits: keys that arrive in one frame must not get lost
     for m in mods:
-        words += ["keydown", m, "wait", 0.3]
-    words += ["key", key, "wait", 0.3]
+        words += ["keydown", m]
+    words += ["key", key]
     for m in reversed(mods):
         words += ["keyup", m]
     c.cleanup(lambda: c.input(*[w for m in mods for w in ("keyup", m)]))
