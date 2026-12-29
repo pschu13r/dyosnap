@@ -37,11 +37,12 @@ fi
 in_vm() { limactl shell --workdir / "$vm" -- "$@"; }
 
 mkdir -p "$out"
+# shellcheck disable=SC2016  # $HOME is the one in the VM
 COPYFILE_DISABLE=1 tar --no-xattrs --exclude=__pycache__ -C "$here" -cf - guest session kde-input |
   in_vm bash -c 'rm -rf "$HOME/dyosnap-e2e/scripts" && mkdir -p "$HOME/dyosnap-e2e/scripts" && tar -C "$HOME/dyosnap-e2e/scripts" -xf -'
 
 rc=0
-# shellcheck disable=SC2086  # the IDs are single words
+# shellcheck disable=SC2016,SC2086  # $HOME is the one in the VM; the IDs are single words
 in_vm bash -lc 'exec python3 "$HOME/dyosnap-e2e/scripts/guest/main.py" "$@"' e2e "$desktop" "$DYOSNAP_BIN" $ids || rc=$?
 
 # Only the pictures of the cases of this run are replaced.
@@ -49,6 +50,7 @@ for id in $ids; do
   rm -f "$out/$id-$desktop-"*.png
 done
 rm -f "$out/sheet-$desktop-"*.png "$out/look-$desktop.txt" "$out/run-$desktop.log"
+# shellcheck disable=SC2016  # $HOME is the one in the VM
 in_vm bash -c '[ ! -d "$HOME/dyosnap-e2e/out" ] || tar -C "$HOME/dyosnap-e2e/out" -cf - .' |
   tar -C "$out" -xf - || echo "could not copy the results back" >&2
 

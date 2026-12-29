@@ -16,11 +16,11 @@ export KDE_FULL_SESSION=true KDE_SESSION_VERSION=6 QT_QPA_PLATFORM=wayland XDG_M
 export KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 KWIN_SCREENSHOT_NO_PERMISSION_CHECKS=1
 # Without trailing slashes, else KService finds no apps.
 export XDG_DATA_DIRS=/usr/local/share:/usr/share:/var/lib/snapd/desktop
-VARS="WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE KDE_FULL_SESSION KDE_SESSION_VERSION QT_QPA_PLATFORM XDG_MENU_PREFIX XDG_DATA_DIRS KWIN_WAYLAND_NO_PERMISSION_CHECKS KWIN_SCREENSHOT_NO_PERMISSION_CHECKS"
-systemctl --user import-environment $VARS
-dbus-update-activation-environment --systemd $VARS
-E=""
-for v in $VARS; do E="$E -E $v"; done
+VARS=(WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE KDE_FULL_SESSION KDE_SESSION_VERSION QT_QPA_PLATFORM XDG_MENU_PREFIX XDG_DATA_DIRS KWIN_WAYLAND_NO_PERMISSION_CHECKS KWIN_SCREENSHOT_NO_PERMISSION_CHECKS)
+systemctl --user import-environment "${VARS[@]}"
+dbus-update-activation-environment --systemd "${VARS[@]}"
+E=()
+for v in "${VARS[@]}"; do E+=(-E "$v"); done
 
 kwriteconfig6 --file kscreenlockerrc --group Daemon --key Autolock false
 kwriteconfig6 --file kscreenlockerrc --group Daemon --key LockOnResume false
@@ -31,19 +31,19 @@ pw-cli ls Node 2>/dev/null | grep -q 'node.name = "dummy-sink"' || pw-cli create
 
 # No GPU: vgem gives KWin a render node, without it ScreenShot2 is cancelled.
 [ -e /dev/dri/renderD128 ] || sudo -n modprobe vgem
-[ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] || sudo -n chmod 666 /dev/dri/renderD128 /dev/dri/card0
+{ [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; } || sudo -n chmod 666 /dev/dri/renderD128 /dev/dri/card0
 
 # A stale wayland-0 socket of an earlier session is replaced by KWin itself.
-systemd-run --user --quiet --unit=e2e-kde-kwin $E \
+systemd-run --user --quiet --unit=e2e-kde-kwin "${E[@]}" \
   kwin_wayland --virtual --width 1920 --height 1080 --no-lockscreen --socket $D
 for _ in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/$D" ] && break; sleep 0.1; done
 for _ in $(seq 50); do busctl --user status org.kde.KWin >/dev/null 2>&1 && break; sleep 0.1; done
 # KWin shows the pointer only while a pointer device exists.
-systemd-run --user --quiet --unit=e2e-kcursor $E python3 "$BIN_DIR/kcursor.py"
+systemd-run --user --quiet --unit=e2e-kcursor "${E[@]}" python3 "$BIN_DIR/kcursor.py"
 kbuildsycoca6 >/dev/null 2>&1 || true
-systemd-run --user --quiet --unit=e2e-kde-kded $E kded6
-systemd-run --user --quiet --unit=e2e-kde-plasmashell $E plasmashell --no-respawn
-systemd-run --user --quiet --unit=e2e-kde-portal $E "/usr/lib/$(uname -m)-linux-gnu/libexec/xdg-desktop-portal-kde"
+systemd-run --user --quiet --unit=e2e-kde-kded "${E[@]}" kded6
+systemd-run --user --quiet --unit=e2e-kde-plasmashell "${E[@]}" plasmashell --no-respawn
+systemd-run --user --quiet --unit=e2e-kde-portal "${E[@]}" "/usr/lib/$(uname -m)-linux-gnu/libexec/xdg-desktop-portal-kde"
 sleep 1
 systemctl --user start xdg-desktop-portal
 for _ in $(seq 100); do busctl --user status org.kde.plasmashell >/dev/null 2>&1 && break; sleep 0.1; done
