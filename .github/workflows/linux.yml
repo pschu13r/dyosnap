@@ -64,6 +64,8 @@ concurrency:
 
 jobs:
   build:
+    # Not "build" as in ci.yml: those checks are required on main and need a name of their own.
+    name: package (${{ matrix.runner }})
     if: ${{ !inputs.repo_only }}
     permissions:
       contents: read
