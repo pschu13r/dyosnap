@@ -13,8 +13,10 @@
 # write access, which only this job gets: it runs no project code, so none can use them to
 # attest other files.
 #
-# Pushes to main and pull requests that change the packaging only build and lint the
-# packages; the release and repo jobs run for tags only.
+# Pushes to main and pull requests that change the packaging, the crate versions or the
+# license notice templates only build and lint the packages; the release and repo jobs run
+# for tags only. The tests run in ci.yml, not here. A newer push cancels the older build of
+# the same branch or pull request; tag and manual runs are never cancelled.
 #
 # "Run workflow" with repo_only skips the build and only rebuilds the repositories from the
 # last 3 releases (to seed them, or to rebuild them at any time). It only works on main: the
@@ -32,10 +34,13 @@ on:
   push:
     tags: ["v*"]
     branches: [main]
-    # Tags always build; for branches only changes to the packaging do.
+    # Tags always build; for branches only changes that can affect the packages do.
     paths:
       - linux/**
       - Cargo.toml
+      - Cargo.lock
+      - about.toml
+      - about.hbs
       - scripts/bundle-linux.sh
       - scripts/lint-packages.sh
       - .github/workflows/linux.yml
@@ -43,11 +48,19 @@ on:
     paths:
       - linux/**
       - Cargo.toml
+      - Cargo.lock
+      - about.toml
+      - about.hbs
       - scripts/bundle-linux.sh
       - scripts/lint-packages.sh
       - .github/workflows/linux.yml
 
 permissions: {}
+
+# Manual runs get a group of their own, so none waits for or cancels another.
+concurrency:
+  group: linux-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
@@ -76,9 +89,6 @@ jobs:
           rustup default stable
           cargo install --locked --features cli cargo-about@0.9.3
           cargo install --locked cargo-deb@3.8.0 cargo-generate-rpm@0.21.1
-
-      - name: Test
-        run: cargo test --locked
 
       - name: Build the package
         run: ./scripts/bundle-linux.sh

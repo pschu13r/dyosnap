@@ -37,7 +37,7 @@ CARGO_ENCODED_RUSTFLAGS=$(printf '%s\x1f' \
 export CARGO_ENCODED_RUSTFLAGS="${CARGO_ENCODED_RUSTFLAGS%$'\x1f'}"
 
 echo "==> Building DyoSnap $VERSION ($TARGET)"
-cargo build --release
+cargo build --release --locked
 
 echo "==> Checking the binary for local paths"
 if strings -a "$BIN" | grep -qF -e "$HOME" -e "$PWD"; then
