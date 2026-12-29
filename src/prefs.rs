@@ -378,56 +378,63 @@ impl Prefs {
         }
     }
 
-    /// Records a new shortcut from the next key press.
+    /// Records a new shortcut from the next key press that can be one; Esc cancels.
     fn record_key(&mut self, ui: &mut Ui, s: &mut Settings, out: &mut PrefsOut) {
         let Some(id) = self.capturing.clone() else {
             return;
         };
+        // Modifiers are keys of their own and can arrive in the same frame as the key they
+        // belong to, so look past every press that is no shortcut. `None` stands for Esc.
         let pressed = ui.input(|i| {
             i.events.iter().find_map(|e| match e {
                 egui::Event::Key {
                     key,
                     pressed: true,
-                    modifiers,
+                    modifiers: m,
                     ..
-                } => Some((*key, *modifiers)),
+                } => {
+                    if *key == Key::Escape && !m.any() {
+                        return Some(None);
+                    }
+                    let code = key_to_code(*key)?;
+                    let is_fkey = code.starts_with('F')
+                        && code.len() > 1
+                        && code[1..].chars().all(|c| c.is_ascii_digit());
+                    (m.mac_cmd || m.command || m.alt || m.ctrl || is_fkey)
+                        .then_some(Some((code, *m)))
+                }
                 _ => None,
             })
         });
-        if let Some((key, m)) = pressed {
-            if key == Key::Escape && !m.any() {
-                self.cancel_capture(out);
-            } else if let Some(code) = key_to_code(key) {
-                let is_fkey = code.starts_with('F')
-                    && code.len() > 1
-                    && code[1..].chars().all(|c| c.is_ascii_digit());
-                if m.mac_cmd || m.command || m.alt || m.ctrl || is_fkey {
-                    // On Linux `command` is Ctrl; `cmd` stands for it, so `ctrl` stays off.
-                    let ctrl = m.ctrl && cfg!(target_os = "macos");
-                    let hk = Hotkey {
-                        cmd: m.mac_cmd || m.command,
-                        alt: m.alt,
-                        ctrl,
-                        shift: m.shift,
-                        super_key: false,
-                        code,
-                    };
-                    // One shortcut, one action: across the actions of every tab.
-                    let others: Vec<String> = screenshot_actions(s)
-                        .into_iter()
-                        .chain(video_actions())
-                        .map(|(i, _)| i)
-                        .filter(|i| *i != id && s.hotkey(i).as_ref() == Some(&hk))
-                        .collect();
-                    for o in others {
-                        s.keys.insert(o, None);
-                    }
-                    s.keys.insert(id.clone(), Some(hk));
-                    out.changed = true;
-                    out.hotkeys_changed = true;
-                    self.cancel_capture(out);
+        match pressed {
+            Some(None) => self.cancel_capture(out),
+            Some(Some((code, m))) => {
+                // On Linux `command` is Ctrl; `cmd` stands for it, so `ctrl` stays off.
+                let ctrl = m.ctrl && cfg!(target_os = "macos");
+                let hk = Hotkey {
+                    cmd: m.mac_cmd || m.command,
+                    alt: m.alt,
+                    ctrl,
+                    shift: m.shift,
+                    super_key: false,
+                    code,
+                };
+                // One shortcut, one action: across the actions of every tab.
+                let others: Vec<String> = screenshot_actions(s)
+                    .into_iter()
+                    .chain(video_actions())
+                    .map(|(i, _)| i)
+                    .filter(|i| *i != id && s.hotkey(i).as_ref() == Some(&hk))
+                    .collect();
+                for o in others {
+                    s.keys.insert(o, None);
                 }
+                s.keys.insert(id.clone(), Some(hk));
+                out.changed = true;
+                out.hotkeys_changed = true;
+                self.cancel_capture(out);
             }
+            None => {}
         }
         ui.ctx().request_repaint();
     }
@@ -547,18 +554,31 @@ mod tests {
         key: Key,
         modifiers: egui::Modifiers,
     ) -> PrefsOut {
+        press_in_one_frame(p, s, id, &[(key, modifiers)])
+    }
+
+    /// Like `press`, with all the keys arriving in the same frame.
+    fn press_in_one_frame(
+        p: &mut Prefs,
+        s: &mut Settings,
+        id: &str,
+        keys: &[(Key, egui::Modifiers)],
+    ) -> PrefsOut {
         let ctx = egui::Context::default();
         let mut out = PrefsOut::default();
         p.capturing = Some(id.to_string());
-        let event = egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers,
-        };
+        let events = keys
+            .iter()
+            .map(|&(key, modifiers)| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            })
+            .collect();
         let input = egui::RawInput {
-            events: vec![event],
+            events,
             ..Default::default()
         };
         ctx.run_ui(input, |ui| p.record_key(ui, s, &mut out))
@@ -575,6 +595,51 @@ mod tests {
             super_key: false,
             code: code.to_string(),
         }
+    }
+
+    /// Control as the system reports it: on Linux it sets `command` too.
+    fn control() -> egui::Modifiers {
+        egui::Modifiers {
+            ctrl: true,
+            command: !cfg!(target_os = "macos"),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn modifier_keys_in_the_same_frame_do_not_hide_the_key() {
+        let (mut p, mut s) = (Prefs::default(), Settings::default());
+        let both = control() | egui::Modifiers::ALT;
+
+        let held = [(Key::ControlLeft, control()), (Key::AltLeft, both)];
+        let out = press_in_one_frame(&mut p, &mut s, "area", &held);
+        assert!(
+            p.capturing.is_some() && !out.changed,
+            "modifiers alone keep recording"
+        );
+
+        let keys = [held[0], held[1], (Key::Num1, both)];
+        let out = press_in_one_frame(&mut p, &mut s, "area", &keys);
+        assert!(p.capturing.is_none() && out.changed && out.hotkeys_changed);
+        let want = Hotkey {
+            cmd: !cfg!(target_os = "macos"),
+            alt: true,
+            ctrl: cfg!(target_os = "macos"),
+            ..command("Digit1")
+        };
+        assert!(s.hotkey("area") == Some(want));
+    }
+
+    #[test]
+    fn a_bare_letter_in_the_same_frame_does_not_hide_the_shortcut() {
+        let (mut p, mut s) = (Prefs::default(), Settings::default());
+        let keys = [
+            (Key::J, egui::Modifiers::NONE),
+            (Key::K, egui::Modifiers::COMMAND),
+        ];
+        let out = press_in_one_frame(&mut p, &mut s, "area", &keys);
+        assert!(p.capturing.is_none() && out.changed);
+        assert!(s.hotkey("area") == Some(command("KeyK")));
     }
 
     #[test]
