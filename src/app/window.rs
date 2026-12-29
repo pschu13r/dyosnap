@@ -31,6 +31,11 @@ impl DyoSnap {
             if let Some(w) = &self.mac_window {
                 w.restore_animation();
             }
+            // macOS refuses a focus request that is older than the last click elsewhere, and
+            // dates it by the last event DyoSnap got. Until a window of its own has been on
+            // screen, that can be the capture shortcut, older than the click in the window
+            // picker. With the window up there is a new event: `logic` asks again.
+            self.ask_focus = (!platform::app_active()).then(platform::uptime);
         }
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(ViewportCommand::Focus);

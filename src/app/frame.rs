@@ -4,6 +4,14 @@ use super::window::chosen_size;
 use super::*;
 
 impl eframe::App for DyoSnap {
+    // macOS: not in `logic`, which sees no new events while the window is hidden or covered.
+    #[cfg(target_os = "macos")]
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {
+        if input.events.contains(&egui::Event::WindowFocused(true)) {
+            self.ask_focus = None;
+        }
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         #[cfg(target_os = "linux")]
         {
@@ -46,6 +54,24 @@ impl eframe::App for DyoSnap {
             self.visible = true;
         }
 
+        // macOS: the focus was refused (see `show_window`): ask once more, when DyoSnap has got
+        // an event newer than the window. Once, and at once: egui's `Focus` command waits for
+        // the frame to be painted, and could reach macOS after the person switched away.
+        // `raw_input_hook` ends this if DyoSnap has had the focus meanwhile.
+        #[cfg(target_os = "macos")]
+        if let Some(shown) = self.ask_focus.take()
+            && !platform::app_active()
+            && platform::uptime() - shown < 2.0
+        {
+            if platform::got_event_since(shown)
+                && let Some(w) = _frame.winit_window()
+            {
+                w.focus_window();
+            } else {
+                self.ask_focus = Some(shown);
+                ctx.request_repaint_after(Duration::from_millis(10));
+            }
+        }
         #[cfg(not(target_os = "linux"))]
         self.poll_pending_rec(ctx);
         self.resend_lost_uploads(ctx);
