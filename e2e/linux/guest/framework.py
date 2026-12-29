@@ -28,6 +28,9 @@ GREEN = (0x2E, 0x8B, 0x57)
 SAND = (0xE8, 0xD9, 0xB0)
 GREY = (0x6E, 0x6E, 0x6E)
 
+# Pixels of the test picture that no panel, text line or moving square covers: one per quadrant.
+CORNERS = ((12, 200), (W - 12, 200), (12, H - 200), (W - 12, H - 200))
+
 # The area most cases drag: 500 x 240 pixels of plain blue in the top left quadrant.
 AREA = (200, 260, 700, 500)
 
@@ -195,7 +198,19 @@ class Case:
         self.unit("e2e-scene", "/usr/bin/python3", os.path.join(os.path.dirname(__file__), "scene.py"),
                   *opts, GDK_BACKEND="wayland")
         self.wait("test picture window", self.scene_window, 10)
-        time.sleep(1.2)
+        if "--swap" in opts:
+            # Kept, for CAP-15: the app shows its full screen window for about 0.1 s also when
+            # there is nothing to choose, and the case looks for one every 0.2 s. With a shorter
+            # pause here the app answers sooner and a look falls into that moment.
+            time.sleep(1.2)
+            return
+        # Drawn and fully opaque: the exact colours reach the edges when the map animation is over.
+        self.until(lambda: self.shows(CORNERS, (BLUE, GREEN, SAND, GREY)), 1.2)
+
+    def shows(self, points, colours):
+        img = self.screen()
+        return all(max(abs(a - b) for a, b in zip(images.pixel(img, *p), colour)) <= 3
+                   for p, colour in zip(points, colours))
 
     def scene_window(self):
         return next((w for w in self.be.windows() if w["title"] == "E2E scene"), None)
@@ -211,14 +226,18 @@ class Case:
 
     def launch(self, *args, background=True, tray=True):
         args = (["--background"] if background else []) + list(args)
+        before = self.log_size()
         self.unit("dyosnap", self.env.bin, *args, RUST_BACKTRACE="1", **self.app_vars)
         self.launched = True
-        if not tray:  # no tray host: only give it time to start
+        if not tray:  # Kept: without a tray host nothing shows the start, and INS-12 then watches for no window.
             time.sleep(3)
             return
         self.wait("DyoSnap tray icon", self.be.tray_item, 15)
-        # The shortcuts are bound through the portal shortly after the tray icon.
-        time.sleep(1.5)
+        # The shortcuts are bound through the portal shortly after the tray icon; the app logs
+        # them once the desktop has answered. Without that line (shortcuts off, a dialog of the
+        # desktop still open) the case goes on after 1.5 s.
+        self.until(lambda: "global shortcuts: {" in self.log_from(before), 1.5)
+        time.sleep(0.3)  # the tray menu and the panel take them over just after that line
 
     def restart(self):
         """Quit and start the app again, keeping settings and folders."""
@@ -243,6 +262,10 @@ class Case:
         return unit_active("dyosnap")
 
     # --- waiting ------------------------------------------------------------------
+    # Fixed pauses that are left are on purpose: the time is what is tested (a delay, the
+    # length of a recording, "nothing happens"), or there is no state to read (a tooltip's
+    # delay, a dialog of the desktop that takes keys some time after it shows, the pointer
+    # and key pauses in backend.py).
     def wait(self, what, fn, timeout=10):
         end = time.time() + timeout
         while True:
@@ -251,7 +274,67 @@ class Case:
                 return value
             if time.time() > end:
                 raise Stop("timeout %ds: %s" % (timeout, what))
+            time.sleep(0.1)
+
+    def until(self, fn, timeout):
+        """Before a check, instead of a fixed pause: back as soon as fn() holds, else after
+        `timeout` seconds. It never fails a case itself: the check that follows decides."""
+        end = time.time() + timeout
+        while True:
+            try:
+                value = fn()
+            except (Stop, OSError, ValueError, TypeError, KeyError, IndexError):  # not there yet
+                value = None
+            if value or time.time() >= end:
+                return value
+            time.sleep(0.1)
+
+    def act(self, do, timeout, win=None):
+        """Run do(), then wait until the screen (or the window `win`) has changed and two
+        pictures in a row are equal; `timeout` seconds at the latest. For input that opens a
+        menu, switches a tab and the like, where the next input needs the new picture."""
+        rect = win and (win["x"], win["y"], win["x"] + win["w"], win["y"] + win["h"])
+        before = self.screen()
+        do()
+        end = time.time() + timeout
+        last = None
+        while time.time() < end:
+            time.sleep(0.1)
+            img = self.screen()
+            if last is not None and images.differing(last, img, rect) == 0 \
+                    and images.differing(before, img, rect) != 0:
+                return
+            last = img
+
+    def window_picker(self, timeout=3):
+        """After the window capture key: GNOME's screenshot picker (KDE: DyoSnap's overlay) is
+        up and still."""
+        if self.be.name == "gnome":
+            self.until(lambda: self.be.shell("Main.screenshotUI.visible"), timeout)
+        else:
+            self.until(self.overlay, timeout)
+        self.settle()
+
+    def video_ready(self, timeout):
+        """The video window has its pictures: no ffmpeg reads the file any more and the screen
+        stands still. `timeout` seconds at the latest."""
+        def ready():
+            if self.ffmpeg_count():
+                return False
+            first = self.screen()
             time.sleep(0.2)
+            return images.differing(first, self.screen()) == 0 and not self.ffmpeg_count()
+        self.until(ready, timeout)
+
+    def close_windows(self):
+        """Ctrl+W until no DyoSnap window is left."""
+        for _ in range(4):
+            count = len(self.windows())
+            if count:
+                self.be.key("Control", "w")
+                self.until(lambda: len(self.windows()) < count, 0.8)
+                time.sleep(0.2)  # the next window takes the keyboard focus
+        self.no_window()
 
     def settle(self, tries=8):
         """Wait until the screen stops changing."""
@@ -339,7 +422,7 @@ class Case:
             except Stop:
                 if time.time() > end:
                     raise
-                time.sleep(0.7)
+                time.sleep(0.2)
                 win = self.app_window() or win
 
     def is_video_window(self, win):
@@ -357,8 +440,7 @@ class Case:
     def home_menu(self, row):
         win = self.home()
         x, y = ui.at(self.be.name, win, *ui.HOME["more"])
-        self.be.click(x, y)
-        time.sleep(0.7)
+        self.act(lambda: self.be.click(x, y), 0.7, win)
         self.be.click(x - 90, win["y"] + ui.TITLE[self.be.name] + ui.HOME_MORE[row])
 
     def dialog_window(self):
@@ -415,8 +497,11 @@ class Case:
         """Record the Notify calls on the session bus from now on."""
         self.notify = os.path.join(self.env.tmp, "notify.log")
         rule = "type='method_call',interface='org.freedesktop.Notifications',member='Notify'"
+        if os.path.exists(self.notify):
+            os.unlink(self.notify)
         self.unit("e2e-notify", "/bin/sh", "-c", 'exec dbus-monitor --session "$0" > "$1"', rule, self.notify)
-        time.sleep(0.7)
+        # dbus-monitor loses its bus name when it has become a monitor, and prints that.
+        self.until(lambda: "member=NameLost" in open(self.notify, errors="replace").read(), 0.7)
 
     def notify_calls(self):
         """The strings of each recorded Notify call."""
@@ -478,7 +563,7 @@ class Case:
     def after_recording(self, timeout=25):
         self.wait("recorder gone", lambda: not self.recording(), timeout)
         win = self.wait_window("video window", timeout)
-        time.sleep(1.5)
+        self.video_ready(1.5)
         return win
 
     def recorded_file(self):
@@ -580,6 +665,21 @@ class Case:
         try:
             with open(os.path.join(self.env.state, "dyosnap.log"), errors="replace") as f:
                 f.seek(min(self.log_start, os.path.getsize(f.name)))
+                return f.read()
+        except OSError:
+            return ""
+
+    def log_size(self):
+        try:
+            return os.path.getsize(os.path.join(self.env.state, "dyosnap.log"))
+        except OSError:
+            return 0
+
+    def log_from(self, offset):
+        """The app log behind `offset`; all of it if the app has started it over."""
+        try:
+            with open(os.path.join(self.env.state, "dyosnap.log"), errors="replace") as f:
+                f.seek(offset if offset <= os.path.getsize(f.name) else 0)
                 return f.read()
         except OSError:
             return ""

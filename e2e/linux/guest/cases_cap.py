@@ -5,6 +5,7 @@ import time
 
 import images
 import ui
+from common import settings_window
 from framework import AREA, BLUE, GREEN, H, SNAP_NAME, W, Stop, case
 
 SIZE = (AREA[2] - AREA[0], AREA[3] - AREA[1])  # the app may include the last pixel row
@@ -166,7 +167,7 @@ def cap07(c):
     c.open_overlay()
     red = images.red(c.screen(), (800, 520, 905, 560))
     c.be.key("Super", "Shift", "v")
-    time.sleep(1.5)
+    c.until(lambda: c.overlay() and images.red(c.screen(), (800, 520, 905, 560)) > 800, 1.5)
     img = c.shot("after Super+Shift+V")
     now = images.red(img, (800, 520, 905, 560))
     c.ok("record overlay replaced it", c.overlay() is not None and now > 800 > red, "Record button red px %d" % now)
@@ -191,7 +192,7 @@ def cap08(c):
         c.shot("editor")
         c.eyes("hint 'Click a window, Drag for an area, Esc: cancel' and the highlight")
     else:
-        time.sleep(3)
+        c.window_picker()
         c.shot("GNOME picker")
         c.be.key("Return")
         c.wait("picture on the clipboard", c.clip_is_image, 15)
@@ -207,7 +208,7 @@ def cap09(c):
     c.open()
     before = c.screen()
     c.be.key("Super", "Shift", "w")
-    time.sleep(3)
+    c.window_picker()
     c.shot("picker or overlay")
     c.be.key("Escape")
     time.sleep(2)
@@ -256,8 +257,9 @@ def cap11(c):
 @case("CAP-12")
 def cap12(c):
     c.open({"delay_secs": 3}, scene=("--menu",))
-    time.sleep(1)
     region = (1100, 150, 1850, 450)
+    c.until(lambda: images.share(c.screen(), GREEN, region) < 0.9, 1)  # the menu pops up late
+    c.settle()
     img = c.shot("menu open in the other app")
     if images.share(img, GREEN, region) >= 0.9:
         raise Stop("the menu of the other app did not open")
@@ -435,7 +437,8 @@ def cap26(c):
     clean = c.screen()
     c.capture()
     c.be.key("Control", ",")
-    time.sleep(1.5)
+    c.until(lambda: settings_window(c), 1.5)
+    c.settle()
     c.shot("editor and settings open")
     c.set_marker()
     windows_not_in_picture(c, clean, "editor mode")
@@ -446,7 +449,8 @@ def cap26(c):
     clean = c.screen()
     c.home()
     c.be.key("Control", ",")
-    time.sleep(1.5)
+    c.until(lambda: settings_window(c), 1.5)
+    c.settle()
     c.set_marker()
     windows_not_in_picture(c, clean, "copy mode")
     stays_closed(c, 1.5, "copy mode: nothing opens")

@@ -121,11 +121,12 @@ class Backend:
         self._motion(x, y)
         time.sleep(0.3)
 
-    def input_close(self):
+    def input_close(self, pause=0.4):
+        """`pause` lets the desktop take away its sharing indicator before a picture."""
         if self._input:
             self._input = False
             self._input_stop()
-            time.sleep(0.4)
+            time.sleep(pause)
 
     def move(self, x, y):
         self.input_open()
@@ -143,6 +144,8 @@ class Backend:
         self._button(BUTTONS[button], False)
         time.sleep(0.05)
 
+    # The pauses around pointer and keys stay: nothing tells when the app under test has handled
+    # a motion or a key, and input that comes too fast gets lost.
     def click(self, x, y, button="left", times=1):
         self.move(x - 3, y)
         time.sleep(0.08)

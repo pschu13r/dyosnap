@@ -51,8 +51,7 @@ def has_thumb(c, win, i):
 
 def menu_row(c, row):
     win = home_window(c) or c.home()
-    home_click(c, "more", win)
-    time.sleep(0.8)
+    c.act(lambda: home_click(c, "more", win), 0.8, win)
     c.be.click(ui.at(c.be.name, win, *ui.HOME["more"])[0] - 90, win["y"] + ui.TITLE[c.be.name] + ui.HOME_MORE[row])
 
 
@@ -130,9 +129,9 @@ def home05(c):
         c.wait("picture", c.clip_is_image, 12)
         c.eq("picture is the window", c.clip_kind(), "image %dx%d" % (target["w"], target["h"]))
     else:
-        time.sleep(3)
-        c.be.key("w")  # the picker starts with an area; W is its window mode
-        time.sleep(1.5)
+        c.window_picker()
+        # The picker starts with an area; W is its window mode.
+        c.act(lambda: c.be.key("w"), 1.5)
         c.shot("GNOME picker, window mode")
         c.be.key("Return")
         c.wait("picture", c.clip_is_image, 15)
@@ -191,8 +190,7 @@ def home09(c):
     c.be.move(x, y)
     time.sleep(1.5)
     c.shot("tooltip")
-    c.be.click(x, y)
-    time.sleep(0.8)
+    c.act(lambda: c.be.click(x, y), 0.8, win)
     c.shot("menu")
     c.eyes("tooltip 'More'; rows Capture Previous Area, line, Open Picture…, Open from Clipboard, "
            "Open Latest Image, Open Saved Snaps Folder, line, Settings… (Ctrl+,), line, Quit DyoSnap")
@@ -218,7 +216,7 @@ def home11(c):
     open_home(c)
     menu_row(c, "settings")
     c.wait("settings", lambda: settings_window(c))
-    time.sleep(1.2)
+    c.settle()
     c.shot("from the menu")
     c.be.key("Control", "w")
     c.wait("settings closed", lambda: not settings_window(c))
@@ -261,7 +259,8 @@ def home14(c):
     video(c, os.path.join(save, "clip.mp4"), 200)
     solid(c, os.path.join(save, "d.png"), MAGENTA, 100)
     win = open_home(c)
-    time.sleep(2)
+    c.until(lambda: near(thumb_colour(c, 0, win), MAGENTA) and near(thumb_colour(c, 2, win), CYAN), 2)
+    c.video_ready(2)  # the video's thumbnail is made by ffmpeg
     c.shot("thumbnails")
     c.ok("newest first", near(thumb_colour(c, 0, win), MAGENTA) and near(thumb_colour(c, 2, win), CYAN),
          "first %s third %s" % (images.hexa(thumb_colour(c, 0, win)), images.hexa(thumb_colour(c, 2, win))))
@@ -282,7 +281,7 @@ def home15(c):
     c.be.key("Control", "w")
     c.no_window()
     win = open_home(c)
-    time.sleep(1.5)
+    c.video_ready(1.5)
     c.be.click(*point(c, win, *ui.THUMBS[1]))
     video_window(c)
     c.ok("video opens in the video window", True)
@@ -302,7 +301,8 @@ def home16(c):
             from PIL import Image
             Image.new("RGB", (400, 300), ORANGE).save(f, "GIF")
     win = open_home(c)
-    time.sleep(2)
+    c.until(lambda: near(thumb_colour(c, 1, win), CYAN) and near(thumb_colour(c, 2, win), MAGENTA), 2)
+    c.video_ready(2)
     c.shot("pictures and the video folder")
     c.ok("sorted by time, no GIF", near(thumb_colour(c, 1, win), CYAN) and near(thumb_colour(c, 2, win), MAGENTA),
          "second %s third %s" % (images.hexa(thumb_colour(c, 1, win)), images.hexa(thumb_colour(c, 2, win))))
@@ -342,7 +342,7 @@ def home18(c):
             c.be.key("Control", "w")
             time.sleep(0.8)
     win = open_home(c)
-    time.sleep(1.5)
+    c.until(lambda: near(thumb_colour(c, 0, win), CYAN), 1.5)
     c.ok("thumbnail gone after reopening", near(thumb_colour(c, 0, win), CYAN) and not has_thumb(c, win, 1))
     c.eyes("message 'Could not open the picture: …' after the click")
 
@@ -409,18 +409,17 @@ def home22(c):
     c.shot("fresh")
     for name, want in (("start_label", False), ("start_box", True)):
         home_click(c, name, win)
-        time.sleep(1)
+        c.until(lambda: shown() == want, 1)
         c.eq("%s toggles" % name, shown(), want)
     # Without the pointer: the box is the last thing in the tab order.
     c.be.key("Control", "w")
     c.no_window()
     c.restart()
     win = open_home(c)
-    c.be.key("Shift", "Tab")
-    time.sleep(0.6)
+    c.act(lambda: c.be.key("Shift", "Tab"), 0.6, win)
     c.shot("focus ring")
     c.be.key("space")
-    time.sleep(1)
+    c.until(lambda: shown() is False, 1)
     c.eq("Space toggles", shown(), False)
     c.be.key("Control", "w")
     c.no_window()

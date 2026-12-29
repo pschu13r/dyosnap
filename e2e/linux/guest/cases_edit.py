@@ -5,6 +5,7 @@ import time
 
 import images
 import ui
+from common import home_window
 from framework import AREA, BLUE, GREEN, SAND, SNAP_NAME, Stop, case
 
 TEXT_AREA = (40, 34, 760, 214)  # the two text lines of the test picture
@@ -227,8 +228,7 @@ def edit08(c):
     ed = c.editor()
     c.be.key("t")
     before = c.clip_hash()
-    ed.tap(150, 70)
-    time.sleep(0.5)
+    c.act(lambda: ed.tap(150, 70), 0.5, ed.win)
     c.be.type("abc")
     c.be.key("Shift", "Return")
     c.be.type("def")
@@ -248,14 +248,12 @@ def edit09(c):
     ed = c.editor()
     pristine = c.clip_hash()
     c.be.key("t")
-    ed.tap(100, 80)
-    time.sleep(0.5)
+    c.act(lambda: ed.tap(100, 80), 0.5, ed.win)
     c.be.type("xyz")
     img = ed.key_change("Escape")
     c.ok("Esc keeps the text", images.red(img) > 50 and len(c.windows()) == 1, "%d red px" % images.red(img))
     kept = c.clip_hash()
-    ed.tap(300, 180)
-    time.sleep(0.5)
+    c.act(lambda: ed.tap(300, 180), 0.5, ed.win)
     c.be.key("Return")
     time.sleep(2.5)
     c.ok("empty box adds nothing", c.clip_hash() == kept)
@@ -270,8 +268,7 @@ def edit11(c):
     c.be.key("r")
     plain = ed.draw((350, 50), (450, 130))
     c.be.key("c")
-    ed.drag((60, 200), (345, 95))
-    time.sleep(0.5)
+    c.act(lambda: ed.drag((60, 200), (345, 95)), 0.5, ed.win)
     c.be.type("here")
     before = c.clip_hash()
     c.be.key("Return")
@@ -314,8 +311,7 @@ def edit14(c):
         before = c.clip_hash()
         ed.tap(x, 70)
         c.clip_changed(before)
-    ed.tap(180, 70)
-    time.sleep(0.6)
+    c.act(lambda: ed.tap(180, 70), 0.6, ed.win)
     img = ed.key_change("Delete")
     c.ok("marker 2 deleted", red_near(img, (180, 70), 16) == 0)
     before = c.clip_hash()
@@ -343,8 +339,7 @@ def edit15(c):
     one = ed.draw(title[:2], title[2:])
     was, now = images.contrast(base, title), images.contrast(one, title)
     c.ok("title line loses its contrast", now < 0.6 * was, "contrast %d -> %d" % (was, now))
-    c.be.key("Escape")  # deselect, else a drag near the first area moves it
-    time.sleep(0.5)
+    c.act(lambda: c.be.key("Escape"), 0.5, ed.win)  # deselect, else a drag near the first area moves it
     # Over the second text line, below the first area.
     start = (dark[0] + 100, dark[1] + 40)
     two = ed.draw(start, (start[0] + 50, start[1] + 30), hold=("Shift",))
@@ -373,15 +368,13 @@ def edit16(c):
     c.open()
     ed = c.editor()
     c.be.key("l")
-    ed.click("colour")
-    time.sleep(0.7)
+    c.act(lambda: ed.click("colour"), 0.7, ed.win)
     ed.park()
     pop = c.shot("colour popover")
     cx = ed.pos("colour")[0]
     bottom = ed.win["y"] + ed.win["h"]
     swatches = [images.pixel(pop, cx + 40 * (i % 5), bottom - (175 if i < 5 else 135)) for i in range(10)]
-    ed.click("colour")
-    time.sleep(0.5)
+    c.act(lambda: ed.click("colour"), 0.5, ed.win)
     good, drawn = [], []
     for i, name in enumerate(ui.SWATCHES):
         ed.colour(name)
@@ -409,14 +402,12 @@ def edit18(c):
     sizes = []
     for end, y in (("slider_left", 40), ("slider_right", 170)):
         x, sy = ed.pos(end)
-        c.be.click(x + (2 if end == "slider_left" else -2), sy)
-        time.sleep(0.4)
+        c.act(lambda: c.be.click(x + (2 if end == "slider_left" else -2), sy), 0.4, ed.win)
         c.be.key("l")
         plain = c.clip()
         line = ed.draw((30, y), (150, y))
         c.be.key("t")
-        ed.tap(200, y - 14)
-        time.sleep(0.4)
+        c.act(lambda: ed.tap(200, y - 14), 0.4, ed.win)
         c.be.type("ab")
         text = ed.key_change("Return")
         c.be.key("n")
@@ -456,8 +447,8 @@ def edit19(c):
     ed.key_change("Control", "Shift", "z")
     ed.key_change("Control", "Shift", "z")
     c.ok("redo both", stable_clip(c)[0] == thick)
-    ed.tap(121, 120)  # select the rectangle again, if undo and redo dropped the selection
-    time.sleep(0.5)
+    # select the rectangle again, if undo and redo dropped the selection
+    c.act(lambda: ed.tap(121, 120), 0.5, ed.win)
     mid = ((left[0] + right[0]) // 2, left[1])
     first = slide((right[0] - 2, right[1]), mid)
     second = slide(mid, (left[0] + 2, left[1]))
@@ -508,8 +499,7 @@ def edit21(c):
     img = ed.draw((260, 180), (400, 80))
     rect = images.red_bbox(img, (0, 0, 220, 241))
     arrow = images.red_bbox(img, (230, 0, 501, 241))
-    ed.tap(330, 130)
-    time.sleep(0.6)
+    c.act(lambda: ed.tap(330, 130), 0.6, ed.win)
     c.shot("arrow clicked")
     img = ed.draw((330, 130), (370, 160))
     moved = images.red_bbox(img, (230, 0, 501, 241))
@@ -562,8 +552,7 @@ def edit24(c):
     ed.draw((260, 60), (420, 160))
     ed.key_change("Delete")
     c.ok("Delete removes the selected shape", c.clip_hash() == one)
-    ed.tap(41, 110)
-    time.sleep(0.6)
+    c.act(lambda: ed.tap(41, 110), 0.6, ed.win)
     ed.key_change("BackSpace")
     c.ok("BackSpace removes the other", c.clip_hash() == pristine)
 
@@ -654,8 +643,7 @@ def edit27(c):
 
 def crop_frame(c, ed, a=(100, 50), b=(350, 180)):
     c.be.key("x")
-    ed.drag(a, b)
-    time.sleep(0.6)
+    c.act(lambda: ed.drag(a, b), 0.6, ed.win)
 
 
 def crop_buttons(ed, a=(100, 50), b=(350, 180)):
@@ -728,10 +716,8 @@ def dialog_point(ed, dx, dy):
 
 
 def resize(c, ed, preset_dx):
-    ed.click("resize")
-    time.sleep(0.8)
-    c.be.click(*dialog_point(ed, preset_dx, 51))
-    time.sleep(0.4)
+    c.act(lambda: ed.click("resize"), 0.8, ed.win)
+    c.act(lambda: c.be.click(*dialog_point(ed, preset_dx, 51)), 0.4, ed.win)
     before = c.clip_hash()
     c.be.click(*dialog_point(ed, 104, 104))
     return c.clip_changed(before)
@@ -742,12 +728,11 @@ def edit30(c):
     c.open()
     ed = c.editor()
     size = c.clip().size
-    ed.click("resize")
-    time.sleep(0.8)
+    c.act(lambda: ed.click("resize"), 0.8, ed.win)
     ed.park()
+    c.settle()
     c.shot("resize dialog")
-    c.be.click(*dialog_point(ed, 0, 51))  # 50%
-    time.sleep(0.5)
+    c.act(lambda: c.be.click(*dialog_point(ed, 0, 51)), 0.5, ed.win)  # 50%
     c.shot("50% chosen")
     before = c.clip_hash()
     c.be.click(*dialog_point(ed, 104, 104))
@@ -767,8 +752,7 @@ def edit31(c):
     w, h = c.clip().size
 
     def width(value):
-        ed.click("resize")
-        time.sleep(0.8)
+        c.act(lambda: ed.click("resize"), 0.8, ed.win)
         c.be.click(*dialog_point(ed, 70, -75))
         c.be.key("Control", "a")
         c.be.type(value)
@@ -781,8 +765,7 @@ def edit31(c):
     c.ok("Enter applies, height follows width", img.width == 300 and abs(img.height - 300 * h / w) <= 1,
          "%dx%d" % img.size)
     ed.key_change("Control", "z")
-    ed.click("resize")
-    time.sleep(0.8)
+    c.act(lambda: ed.click("resize"), 0.8, ed.win)
     c.be.click(*dialog_point(ed, 120, 6))  # Keep proportions off
     time.sleep(0.3)
     c.be.click(*dialog_point(ed, 70, -34))
@@ -942,7 +925,7 @@ def edit40(c):
     c.be.key("Control", "w")
     c.no_window()
     c.home_menu("latest")
-    time.sleep(1)
+    c.until(lambda: not home_window(c), 1)  # the home window shows the picture too
     ed = reopened(c, BLUE, "Open Latest Image")
     ed.park()
     c.settle()
@@ -1023,8 +1006,7 @@ def edit43(c):
 def edit45(c):
     c.open()
     ed = c.editor()
-    ed.click("camera")
-    time.sleep(0.8)
+    c.act(lambda: ed.click("camera"), 0.8, ed.win)
     c.shot("camera menu")
     c.be.click(ed.win["x"] + 170, ed.win["y"] + ui.TITLE[c.be.name] + ui.CAMERA["area"])
     c.wait("capture overlay", c.overlay, 8)
@@ -1038,8 +1020,7 @@ def edit45(c):
 def edit46(c):
     c.open()
     ed = c.editor()
-    ed.click("more")
-    time.sleep(0.8)
+    c.act(lambda: ed.click("more"), 0.8, ed.win)
     c.shot("more menu")
     c.eyes("Save As…, Open in Default App, Close (Ctrl+W), separator, Open Picture…, Open Saved "
            "Snaps Folder, Settings… (Ctrl+,), separator, Quit DyoSnap; no Show in Files / Copy File Path")
@@ -1050,8 +1031,7 @@ def edit47(c):
     c.open()
     ed = c.editor()
     c.be.key("t")
-    ed.tap(150, 80)
-    time.sleep(0.5)
+    c.act(lambda: ed.tap(150, 80), 0.5, ed.win)
     c.be.type("abc")
     c.be.key("Control", "s")
     path = c.wait_file(c.env.save)
@@ -1123,8 +1103,7 @@ def edit52(c):
     ed = c.editor()
     offer_text(c, "first line\nsecond line")
     c.be.key("t")
-    ed.tap(120, 60)
-    time.sleep(0.5)
+    c.act(lambda: ed.tap(120, 60), 0.5, ed.win)
     c.be.key("Control", "v")
     time.sleep(0.5)
     before = c.clip_hash()
@@ -1176,8 +1155,7 @@ def edit54(c):
     c.open()
     ed = c.editor()
     c.be.key("t")
-    ed.tap(150, 80)
-    time.sleep(0.5)
+    c.act(lambda: ed.tap(150, 80), 0.5, ed.win)
     c.be.type("abc")
     c.be.key("Control", "a")
     c.be.key("Control", "c")
@@ -1200,8 +1178,7 @@ def edit54(c):
 
 
 def double_click(c, ed, x, y):
-    c.be.click(*ed.screen(x, y), times=2)
-    time.sleep(0.6)
+    c.act(lambda: c.be.click(*ed.screen(x, y), times=2), 0.6, ed.win)
 
 
 def replace_text(c, ed, box, text):
@@ -1223,8 +1200,7 @@ def edit10(c):
     ed = c.editor()
     pristine = c.clip_hash()
     c.be.key("t")
-    ed.tap(100, 80)
-    time.sleep(0.5)
+    c.act(lambda: ed.tap(100, 80), 0.5, ed.win)
     c.be.type("abc")
     img = ed.key_change("Return")
     box = images.red_bbox(img)
@@ -1246,8 +1222,7 @@ def edit12(c):
     c.open()
     ed = c.editor()
     c.be.key("c")
-    ed.tap(300, 150)
-    time.sleep(0.6)
+    c.act(lambda: ed.tap(300, 150), 0.6, ed.win)
     c.be.type("note")
     img = ed.key_change("Return")
     box = images.red_bbox(img)
@@ -1277,7 +1252,7 @@ def edit23(c):
          and red_near(img, (200, 60), 6) == 0, images.red_bbox(img))
     c.be.key("Control", "a")
     c.be.key("Delete")
-    time.sleep(1.5)
+    c.until(lambda: images.red(c.clip()) == 0, 1.5)
     c.be.key("r")
     ed.draw((60, 40), (120, 80))
     img = ed.draw((120, 80), (180, 120))
@@ -1298,8 +1273,7 @@ def edit36(c):
     c.open()
     ed = c.editor()
     c.be.key("t")
-    ed.tap(100, 80)
-    time.sleep(0.5)
+    c.act(lambda: ed.tap(100, 80), 0.5, ed.win)
     c.be.type("rotbx")
     img = ed.key_change("Return")
     ed.park()

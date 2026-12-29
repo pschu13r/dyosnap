@@ -9,14 +9,6 @@ from common import (close_others, home_window, open_home, open_settings, park, r
 from framework import AREA, BLUE, H, SAND, Stop, W, case
 
 
-def close_all(c):
-    for _ in range(4):
-        if c.windows():
-            c.be.key("Control", "w")
-            time.sleep(0.8)
-    c.no_window()
-
-
 def picture(c, name, size, colour=SAND):
     from PIL import Image
     path = os.path.join(c.env.files, name)
@@ -42,17 +34,17 @@ def look(c, dark):
     s = open_settings(c)
     seen["settings"] = level(c, settings_window(c))
     s.shot("%s settings" % word)
-    close_all(c)
+    c.close_windows()
     c.capture()
     seen["editor"] = level(c, c.app_window())
     c.shot("%s editor" % word)
-    close_all(c)
+    c.close_windows()
     c.ok("%s: home, editor and Settings" % word, all(ok(v) for v in seen.values()),
          " ".join("%s %.0f" % (k, v) for k, v in seen.items()))
     v = record(c, 2)
     c.ok("%s: the video window is dark" % word, c.is_video_window(v.win))
     c.shot("%s video window" % word)
-    close_all(c)
+    c.close_windows()
 
 
 @case("LOOK-01", timeout=220)
@@ -81,7 +73,8 @@ def look03(c):
     open_settings(c)
     for dark in (False, True):
         c.be.set_dark(dark)
-        time.sleep(1.5)
+        c.until(lambda: (level(c, settings_window(c)) < 100) if dark else (level(c, settings_window(c)) > 170), 1.5)
+        c.settle()
         v = level(c, settings_window(c))
         c.ok("Settings follows %s" % ("dark" if dark else "light"), v < 100 if dark else v > 170, "%.0f" % v)
         c.shot("dark" if dark else "light")
@@ -90,8 +83,7 @@ def look03(c):
 
 def corner_drag(c, win, dw, dh):
     x, y = win["x"] + win["w"] + 2, win["y"] + win["h"] + 2
-    c.be.drag(x, y, max(5, x + dw), max(40, y + dh))
-    time.sleep(1.5)
+    c.act(lambda: c.be.drag(x, y, max(5, x + dw), max(40, y + dh)), 1.5)
     return c.app_window() or win
 
 
@@ -145,7 +137,7 @@ def look06(c):
         ratio = (box[2] - box[0]) / max(1, box[3] - box[1])
         c.ok("%s whole picture" % name, abs(ratio / (size[0] / size[1]) - 1) < 0.03,
              "%dx%d" % (box[2] - box[0], box[3] - box[1]))
-        close_all(c)
+        c.close_windows()
 
 
 @case("LOOK-07")
@@ -173,8 +165,7 @@ def look07(c):
     smaller = corner_drag(c, bigger, -900, -600)
     c.ok("resizes smaller", smaller["w"] < bigger["w"] - 200, "%dx%d" % (smaller["w"], smaller["h"]))
     measure("smaller", smaller)
-    c.be.click(smaller["x"] + 100, smaller["y"] + 14, times=2)
-    time.sleep(1.5)
+    c.act(lambda: c.be.click(smaller["x"] + 100, smaller["y"] + 14, times=2), 1.5)
     big = c.app_window() or c.windows()[0]
     c.ok("maximizes", c.be.maximize_state(big), "%dx%d" % (big["w"], big["h"]))
     measure("maximized", big)
@@ -190,11 +181,9 @@ def look08(c):
     ed = ui.Editor(c, small)
     c.note("smallest %dx%d" % (small["w"], small["h"]))
     for name in ("colour", "camera", "more"):
-        ed.click(name)
-        time.sleep(1)
+        c.act(lambda: ed.click(name), 1, ed.win)
         c.shot(name)
-        c.be.key("Escape")
-        time.sleep(0.6)
+        c.act(lambda: c.be.key("Escape"), 0.6, ed.win)
     c.ok("editor still open", len(c.windows()) == 1)
     c.eyes("colour popover, New capture menu and '…' menu are fully inside the window")
 
@@ -204,10 +193,10 @@ def look11(c):
     c.open()
     c.home()
     c.shot("home")
-    close_all(c)
+    c.close_windows()
     c.capture()
     c.shot("editor")
-    close_all(c)
+    c.close_windows()
     record(c, 2)
     c.shot("video window")
     c.eyes("normal desktop title bar above the DyoSnap bar, no empty gap for window buttons")
@@ -217,11 +206,11 @@ def look11(c):
 def look15(c):
     c.open()
     first = c.capture()
-    close_all(c)
+    c.close_windows()
     second = c.capture((100, 200, 1300, 900))
     c.ok("size made for the new screenshot", second["w"] > first["w"] + 100,
          "%dx%d then %dx%d" % (first["w"], first["h"], second["w"], second["h"]))
-    close_all(c)
+    c.close_windows()
     c.second(picture(c, "small.png", (200, 120), BLUE))
     third = c.window_editor(BLUE).win
     c.ok("and for the opened picture", third["w"] < second["w"] - 100, "%dx%d" % (third["w"], third["h"]))
@@ -238,21 +227,16 @@ def look16(c):
     ed.park()
     c.settle()
     for i in range(1, 5):
-        c.be.key("Tab")
-        time.sleep(0.5)
+        c.act(lambda: c.be.key("Tab"), 0.5, ed.win)
         c.shot("Tab %d" % i)
     for _ in range(3):
         c.be.key("Shift", "Tab")
-    time.sleep(0.5)
     before = c.settle()
-    c.be.key("space")
-    time.sleep(1)
+    c.act(lambda: c.be.key("space"), 1, ed.win)
     c.shot("Space on the focused button")
     c.ok("the key acts like a click", images.differing(before, c.screen()) > 2000)
-    c.be.key("Escape")
-    time.sleep(0.6)
-    ed.tap(250, 120)
-    time.sleep(0.6)
+    c.act(lambda: c.be.key("Escape"), 0.6, ed.win)
+    c.act(lambda: ed.tap(250, 120), 0.6, ed.win)
     ed.park()
     c.shot("after a mouse click")
     c.eyes("the ring moves through the buttons in order, greyed ones skipped, and goes after a click")
@@ -270,8 +254,7 @@ def look17(c):
         return c.screen().crop((left - 2, y - 4, right + 2, y + 4))
 
     def press(key):
-        c.be.key(key)
-        time.sleep(0.8)
+        c.act(lambda: c.be.key(key), 0.8, ed.win)
         return slider()
 
     def ring():
@@ -283,8 +266,7 @@ def look17(c):
     plain = ring()
     # Only Tab: arrow keys on other controls move the focus on.
     for i in range(1, 30):
-        c.be.key("Tab")
-        time.sleep(0.5)
+        c.act(lambda: c.be.key("Tab"), 0.5, ed.win)
         if not same(plain, ring()):
             break
     else:
@@ -305,13 +287,11 @@ def look18(c):
     c.open()
     open_home(c)
     for i in range(1, 4):
-        c.be.key("Tab")
-        time.sleep(0.5)
+        c.act(lambda: c.be.key("Tab"), 0.5)
         c.shot("Tab %d" % i)
     c.be.key("Shift", "Tab")
     c.be.key("Shift", "Tab")
-    time.sleep(0.5)
-    before = c.screen()
+    before = c.settle()
     c.be.key("Return")
     time.sleep(2)
     c.shot("after Enter")
@@ -331,15 +311,13 @@ def look19(c):
         c.be.key("Tab")
         time.sleep(0.2)
     s.shot("focus on Appearance")
-    c.be.key("Return")
-    time.sleep(0.8)
+    c.act(lambda: c.be.key("Return"), 0.8, s.win)
     c.shot("list")
     c.be.key("Down")
     c.be.key("Return")
-    time.sleep(1)
+    c.until(lambda: c.settings().get("appearance") == "Light", 1)
     c.eq("chosen with the keyboard", c.settings().get("appearance"), "Light")
-    c.be.key("Return")
-    time.sleep(0.8)
+    c.act(lambda: c.be.key("Return"), 0.8, s.win)
     c.be.key("Escape")
     time.sleep(0.8)
     c.ok("Esc closes only the list", settings_window(c) is not None)
@@ -361,7 +339,7 @@ def look20(c):
     open_home(c)
     time.sleep(1.5)
     c.shot("thumbnail")
-    close_all(c)
+    c.close_windows()
     c.second(path)
     c.window_editor(SAND)
     park(c)
@@ -373,13 +351,11 @@ def look20(c):
 def look21(c):
     c.open()
     ed = c.editor()
-    ed.click("name")
-    time.sleep(0.5)
+    c.act(lambda: ed.click("name"), 0.5, ed.win)
     c.be.key("Control", "a")
     c.be.clip_set(b"x" * 300, "text/plain")
-    time.sleep(0.6)
-    c.be.key("Control", "v")
-    time.sleep(0.8)
+    time.sleep(0.6)  # the clipboard's way to the app cannot be read
+    c.act(lambda: c.be.key("Control", "v"), 0.8, ed.win)
     c.be.key("Return")
     c.be.key("Control", "s")
     time.sleep(2)
@@ -425,12 +401,9 @@ def look23(c):
     c.be.clip_set("Grüße äöü".encode(), "text/plain")
     time.sleep(0.6)
     c.be.key("t")
-    ed.tap(500, 100)
-    time.sleep(0.5)
-    c.be.key("Control", "v")
-    time.sleep(0.8)
-    c.be.key("Return")
-    time.sleep(1)
+    c.act(lambda: ed.tap(500, 100), 0.5, ed.win)
+    c.act(lambda: c.be.key("Control", "v"), 0.8, ed.win)
+    c.act(lambda: c.be.key("Return"), 1, ed.win)
     ed.park()
     c.shot("name and text")
     c.be.key("Control", "s")

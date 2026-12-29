@@ -23,14 +23,6 @@ def settings_keys(c, label):
     return s
 
 
-def close_all(c):
-    for _ in range(4):
-        if c.windows():
-            c.be.key("Control", "w")
-            time.sleep(0.8)
-    c.no_window()
-
-
 @case("KEY-01")
 def key01(c):
     c.open()
@@ -86,7 +78,7 @@ def key03(c):
         c.be.move(600, 300)
         c.settle()
     else:
-        time.sleep(3)
+        c.window_picker()
     c.shot("window capture")
     c.be.key("Escape")
     time.sleep(1.5)
@@ -96,7 +88,7 @@ def key03(c):
 def give_clipboard_key(c):
     c.keep_desktop()
     c.be.set_shortcut("clipboard", "<Super><Shift>b")
-    time.sleep(2)
+    c.until(lambda: tray_key(c, "Open from Clipboard") == "Super+Shift+b", 2)
 
 
 @case("KEY-04")
@@ -106,7 +98,7 @@ def key04(c):
     c.ok("tray data shows the new key", tray_key(c, "Open from Clipboard") == "Super+Shift+b",
          tray_key(c, "Open from Clipboard") or "no key")
     settings_keys(c, "Settings after the change")
-    close_all(c)
+    c.close_windows()
     with open(os.path.join(c.env.files, "other.png"), "rb") as f:
         c.be.clip_set(f.read(), "image/png")
     time.sleep(0.8)
@@ -121,10 +113,10 @@ def key08(c):
     c.open()
     c.keep_desktop()
     c.be.set_shortcut("area", None)
-    time.sleep(2)
+    c.until(lambda: tray_key(c, "Capture Area") == "", 2)
     c.eq("tray key of Capture Area", tray_key(c, "Capture Area"), "")
     settings_keys(c, "Settings without the key")
-    close_all(c)
+    c.close_windows()
     c.be.key("Super", "Shift", "c")
     time.sleep(3)
     c.ok("the key does nothing", not c.windows())
@@ -153,7 +145,7 @@ def key10(c):
     c.keep_desktop()
     work, asked = add_work_folder(c)
     c.ok("the desktop asked to confirm the new shortcut", asked)
-    close_all(c)
+    c.close_windows()
     c.watch_notifications()
     c.set_marker()
     c.be.key("Super", "Shift", "b")

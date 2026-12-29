@@ -42,8 +42,10 @@ def save(c, timeout=12):
 
 def open_file(c, path, colour=SAND):
     """Open a file as "Open With" does: run dyosnap with it."""
+    had = c.windows()
     c.second(path)
-    time.sleep(1)
+    if had:  # a window of an earlier picture would be taken for the new one
+        time.sleep(1)
     return c.window_editor(colour, "editor with %s" % os.path.basename(path))
 
 
@@ -66,7 +68,7 @@ def file01(c):
     c.watch_notifications()
     ed = c.editor()
     c.be.move(*ed.pos("save"))
-    time.sleep(1.5)
+    time.sleep(1.5)  # a tooltip comes after a delay
     c.shot("tooltip of Save")
     ed.click("save")
     path = c.wait_file(c.env.save)
@@ -393,7 +395,7 @@ def file23(c):
     c.shot("PNG")
     c.second(os.path.join(c.env.files, "clip.mp4"))
     c.wait("video window", lambda: c.app_window() and c.is_video_window(c.app_window()), 15)
-    time.sleep(2)
+    c.video_ready(2)
     c.shot("MP4")
     n = len(os.popen("pgrep -x dyosnap").read().split())
     c.eq("processes", n, 1)

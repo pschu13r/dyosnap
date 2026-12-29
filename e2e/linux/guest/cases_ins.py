@@ -76,7 +76,7 @@ def ins12(c):
             quit_from_tray(c)
     win = home_window(c)
     home_click(c, "start_box", win)
-    time.sleep(1.2)
+    c.until(lambda: c.settings().get("show_start_window") is False, 1.2)
     c.eq("box off", c.settings().get("show_start_window"), False)
     quit_from_tray(c)
     c.may_quit = False
@@ -120,7 +120,7 @@ def ins20(c):
         c.reset(off)
         c.scene()
         c.launch(background=False)
-        c.ok("no start window", never_a_window(c, 2))
+        c.ok("no start window", never_a_window(c, 3.5))  # watched from the start of the app
 
     start()
     c.capture()

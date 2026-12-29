@@ -46,8 +46,7 @@ def saved_file(c, ext=".mp4", count=1, timeout=30):
 
 
 def menu(c, v, row, rows):
-    v.click("more")
-    time.sleep(0.8)
+    c.act(lambda: v.click("more"), 0.8, v.win)
     c.be.click(v.win["x"] + v.win["w"] - 200, v.win["y"] + ui.TITLE[c.be.name] + rows[row])
 
 
@@ -136,14 +135,16 @@ def vid04(c):
     v = opened_clip(c)
     first = picture_of(c, v)
     c.be.click(v.line_x(0.5), v.line_y())
-    time.sleep(1.5)
+    c.until(lambda: abs((v.playhead(c.screen()) or -1) - 0.5) < 0.04
+            and images.differing(first, picture_of(c, v)) > 300, 1.5)
     img = shot(c, v, "clicked in the middle")
     mid = v.playhead(img)
     c.ok("playhead in the middle", mid is not None and abs(mid - 0.5) < 0.04, "%.2f" % (mid or -1))
     c.ok("frame follows", images.differing(first, img.crop(v.picture())) > 300)
     before = picture_of(c, v)
     c.be.drag(v.line_x(0.5), v.line_y(), v.line_x(0.8), v.line_y())
-    time.sleep(1.5)
+    c.until(lambda: abs((v.playhead(c.screen()) or -1) - 0.8) < 0.04
+            and images.differing(before, picture_of(c, v)) > 300, 1.5)
     img = shot(c, v, "playhead dragged")
     at = v.playhead(img)
     c.ok("playhead follows the drag", at is not None and abs(at - 0.8) < 0.04, "%.2f" % (at or -1))
@@ -403,8 +404,7 @@ def vid21(c):
 @case("VID-22")
 def vid22(c):
     v = recorded(c)
-    v.click("more")
-    time.sleep(1)
+    c.act(lambda: v.click("more"), 1, v.win)
     c.shot("unsaved")
     c.be.key("Escape")
     v = opened_clip(c, {"autosave_movies": True})
@@ -412,8 +412,7 @@ def vid22(c):
     c.no_window()
     v = record(c, 3)
     saved_file(c)
-    v.click("more")
-    time.sleep(1)
+    c.act(lambda: v.click("more"), 1, v.win)
     c.shot("saved")
     c.eyes("unsaved: Open in Video Player, Close (Ctrl+W), Open Picture…, Open Saved Snaps Folder, Settings…, "
            "Quit DyoSnap; saved: also Show in Files and Copy File Path")
@@ -472,8 +471,7 @@ def vid25(c):
 @case("VID-27")
 def vid27(c):
     v = recorded(c, 3)
-    v.click("camera")
-    time.sleep(1)
+    c.act(lambda: v.click("camera"), 1, v.win)
     c.shot("new capture menu")
     c.be.click(v.win["x"] + 170, v.win["y"] + ui.TITLE[c.be.name] + ui.CAMERA["area"])
     c.wait("overlay", c.overlay)
@@ -487,8 +485,7 @@ def vid27(c):
 def resize(c, win, dw, dh):
     """Drag the bottom right resize border of a window."""
     x, y = win["x"] + win["w"] + 2, win["y"] + win["h"] + 2
-    c.be.drag(x, y, x + dw, y + dh)
-    time.sleep(1.5)
+    c.act(lambda: c.be.drag(x, y, x + dw, y + dh), 1.5)
     return c.app_window()
 
 
