@@ -237,6 +237,78 @@ def cap08(c):
     c.eyes("the hovered window was highlighted; the picture has title bar and shadow")
 
 
+def front_app(c):
+    return c.vm.probe("front")
+
+
+@case("CAP-34")
+def cap34(c):
+    """A window capture straight after a start without a window: the editor gets the focus."""
+    c.open({"keys": WINDOW_KEY})
+    c.eq("no window after the start", len(c.app_windows()), 0)
+    c.vm.sh('printf aaa > "$G/front.txt"; open -F -a TextEdit "$G/front.txt"')
+    c.cleanup(lambda: c.vm.sh("pkill -x TextEdit; true"))
+    text = c.wait("TextEdit window", lambda: next((w for w in c.vm.windows()
+                                                   if w["owner"] == "TextEdit" and w["layer"] == 0), None), 15)
+    time.sleep(1.5)
+    spot = (text["x"] + text["w"] // 2, text["y"] + text["h"] // 2)
+    c.click(*spot)
+    c.key("cmd+down")  # type at the end
+    window_picker(c)
+    c.click(*spot)
+    win = c.wait_window(timeout=30)
+    c.wait("picture on the clipboard", c.clip_is_image, 20)
+    time.sleep(2)
+    front = c.eq("app in front", front_app(c), "DyoSnap")
+    order = [w["owner"] for w in c.vm.windows() if w["layer"] == 0 and w["owner"] in ("DyoSnap", "TextEdit")]
+    c.ok("editor above TextEdit", order[:1] == ["DyoSnap"], " > ".join(order))
+    c.type("r")  # the rectangle tool; no click into the editor before
+    time.sleep(1)
+    if front:
+        x, y = win["x"] + win["w"] // 2, win["y"] + win["h"] // 2
+        c.drag(x - 80, y - 50, x + 80, y + 50)
+        c.move(20, 620)
+        time.sleep(3)
+        img = c.shot("editor")
+        edge = images.red(img, (x - 40, y - 56, x + 40, y - 44))
+        middle = images.red(img, (x - 20, y - 15, x + 20, y + 15))
+        c.ok("R reached the editor: a rectangle", edge > 40 and middle == 0,
+             "red points on the top edge %d, in the middle %d" % (edge, middle))
+    else:
+        c.shot("editor behind")
+    c.vm.sh("open -a TextEdit")
+    c.wait("TextEdit in front", lambda: front_app(c) == "TextEdit", 10)
+    time.sleep(1)
+    c.key("cmd+a", "cmd+c")
+    time.sleep(1)
+    c.eq("TextEdit's text", c.clip_text(), "aaa")
+    for n in (1, 2, 3):  # DyoSnap pulled back in some tries only
+        switch_away(c, n)
+
+
+def switch_away(c, n):
+    """Switch to TextEdit as soon as the editor has the focus: DyoSnap must not take it back."""
+    c.restart()  # without a window again
+    c.vm.sh("open -a TextEdit")
+    c.wait("TextEdit in front", lambda: front_app(c) == "TextEdit", 10)
+    text = next(w for w in c.vm.windows() if w["owner"] == "TextEdit" and w["layer"] == 0)
+    spot = (text["x"] + text["w"] // 2, text["y"] + text["h"] // 2)
+    c.click(*spot)
+    c.key("right")  # drop the selection
+    c.vm.sh('rm -f "$G/switch.txt"; nohup osascript -l JavaScript "$G/guest/switch.js" '
+            '>"$G/switch.txt" 2>&1 </dev/null & true')
+    window_picker(c)
+    c.click(*spot)
+    out = c.wait("switch to TextEdit", lambda: c.vm.sh('cat "$G/switch.txt" 2>/dev/null; true'), 45)
+    c.eq("switch %d" % n, out, "switched")
+    time.sleep(1.5)
+    c.eq("app in front after switch %d" % n, front_app(c), "TextEdit")
+    c.type("b")
+    c.key("cmd+a", "cmd+c")
+    time.sleep(1)
+    c.eq("TextEdit's text after switch %d" % n, c.clip_text(), "aaa" + "b" * n)
+
+
 @case("CAP-09")
 def cap09(c):
     c.open({"keys": WINDOW_KEY})

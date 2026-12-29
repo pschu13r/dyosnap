@@ -364,6 +364,42 @@ fn in_app_bundle() -> bool {
         .is_some_and(|p| p.to_string_lossy().contains(".app/Contents/MacOS/"))
 }
 
+/// Whether DyoSnap is the active app, the one that gets the keys.
+pub fn app_active() -> bool {
+    let Some(cls) = AnyClass::get(c"NSApplication") else {
+        return true;
+    };
+    // SAFETY: the shared application and a BOOL property of it, on the main thread.
+    unsafe {
+        let app: Option<Retained<AnyObject>> = msg_send![cls, sharedApplication];
+        app.is_none_or(|app| msg_send![&*app, isActive])
+    }
+}
+
+/// Seconds since the system started, the clock that events are dated with.
+pub fn uptime() -> f64 {
+    // SAFETY: the shared process info and a double property of it.
+    unsafe {
+        let info: Retained<AnyObject> = msg_send![objc2::class!(NSProcessInfo), processInfo];
+        msg_send![&*info, systemUptime]
+    }
+}
+
+/// Whether the last event DyoSnap got happened after `time` (see `uptime`). macOS dates a
+/// focus request by that event.
+pub fn got_event_since(time: f64) -> bool {
+    // SAFETY: the shared application, its current event (may be nil) and a double property
+    // of that, on the main thread.
+    unsafe {
+        let app: Retained<AnyObject> = msg_send![objc2::class!(NSApplication), sharedApplication];
+        let event: Option<Retained<AnyObject>> = msg_send![&*app, currentEvent];
+        event.is_some_and(|event| {
+            let at: f64 = msg_send![&*event, timestamp];
+            at > time
+        })
+    }
+}
+
 /// Puts DyoSnap's window whose title starts with `title` in front of all windows, also
 /// those of other apps, and makes it the key window. Since macOS 14 a menu-bar app can't
 /// take the front with winit's "focus" (the old activation call is ignored).

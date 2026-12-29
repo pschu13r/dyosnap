@@ -117,6 +117,7 @@ Source: src/app/capture/mod.rs, src/app/capture/overlay.rs, src/app/capture/sele
 | CAP-31 | F | Drag an area across two screens with different scale. | Record what is saved. The result is cut to one screen's pixels, size in the card equals the file, no crash. | 2 screens |
 | CAP-32 | F | Put a full screen app in front, press ⌘4 and capture. Also cover the menu bar and Dock area. | The overlay is above the full screen app, the menu bar and the Dock, and all of them can be captured. |  |
 | CAP-33 | F | Start a recording. Press ⌘4, ⌥⌘6, ⌘2. | Nothing happens, no overlay, the recording goes on. |  |
+| CAP-34 | S | Turn Show this window at every start off, assign ⌃⌥W to Capture window, quit and start DyoSnap (no window). Type in TextEdit, press ⌃⌥W, click the TextEdit window. Without clicking the editor press R and drag on the picture. Quit, start, capture again and switch to TextEdit as soon as the editor has the focus. Repeat after a login-item start (SYS-01). | DyoSnap is the active app and the editor is in front of TextEdit. R reaches the editor: the drag draws a rectangle. TextEdit's text is unchanged. After the switch TextEdit stays in front and gets the keys. |  |
 
 ## REC Screen recording
 

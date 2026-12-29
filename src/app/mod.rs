@@ -220,6 +220,10 @@ pub struct DyoSnap {
     /// macOS: show the window once its new contents are painted (see `show_document`).
     #[cfg(target_os = "macos")]
     show_after_paint: bool,
+    /// macOS: when the window was shown, while `logic` still has to ask again for the focus
+    /// (see `show_window`). In `platform::uptime` seconds.
+    #[cfg(target_os = "macos")]
+    ask_focus: Option<f64>,
     /// macOS: the window was just hidden: the next frame paints no start page into it.
     #[cfg(target_os = "macos")]
     put_away: bool,
@@ -357,6 +361,8 @@ impl DyoSnap {
             picking: false,
             #[cfg(target_os = "macos")]
             show_after_paint: false,
+            #[cfg(target_os = "macos")]
+            ask_focus: None,
             #[cfg(target_os = "macos")]
             put_away: false,
             #[cfg(target_os = "linux")]
