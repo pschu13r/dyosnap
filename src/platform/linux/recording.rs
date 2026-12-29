@@ -4,7 +4,10 @@
 //!    kept as a restore token) and hands out a PipeWire stream per screen. KDE can also
 //!    share the whole desktop as one stream.
 //! 2. A PipeWire thread per stream keeps its newest frame.
-//! 3. The first frames are the still pictures the area is chosen on, one per screen.
+//! 3. The first frames are the still pictures the area is chosen on, one per screen. For a
+//!    recording they are taken without the pointer. Whether a share shows the pointer is
+//!    fixed when it starts, so a recording that wants it starts the share again (see
+//!    `restart_screen_session`).
 //! 4. While recording, a writer thread cuts the recorded screen out of its stream and
 //!    feeds it at a steady rate into a named pipe that ffmpeg reads as raw video; ffmpeg
 //!    crops and encodes as on macOS.
@@ -49,11 +52,17 @@ struct Source {
 struct Cast {
     session: ashpd::desktop::Session<Screencast>,
     sources: Vec<Source>,
+    /// Whether the streams show the pointer, and whether this portal can show it at all.
+    pointer: bool,
+    can_embed: bool,
 }
 
 static CAST: Mutex<Option<Cast>> = Mutex::new(None);
 /// Numbers the frames of all streams in the order they come.
 static SEQ: AtomicU64 = AtomicU64::new(0);
+/// Counts the calls that end a share, so one that comes while a share is still starting on
+/// another thread ends that one too.
+static ENDED: AtomicU64 = AtomicU64::new(0);
 /// Whether DyoSnap's main window is on screen, and the number of the newest frame when
 /// it last closed. Frames up to that one may still show it (see `feed`).
 static WINDOW_OPEN: AtomicBool = AtomicBool::new(false);
@@ -128,7 +137,9 @@ fn save_token(layout: &str, token: &str) {
 /// Starts sharing the screens: asks the portal (a dialog the first time), then connects
 /// to the PipeWire streams. Blocks until every stream sent its first frame.
 fn start_cast(cursor: bool) -> Result<(), String> {
-    end_screen_session();
+    // Also ends a share that is just starting on another thread.
+    let started_as = end_share();
+    let ended = || ENDED.load(Ordering::SeqCst) != started_as;
     super::portal::register();
     let layout = super::layout_key();
     let (mut token, mut from_old_file) = match saved_token(&layout) {
@@ -136,47 +147,59 @@ fn start_cast(cursor: bool) -> Result<(), String> {
         None => (None, false),
     };
     log::info!(target: "dyosnap", "screen share for {layout:?}: {}", if token.is_some() { "saved" } else { "asking" });
-    let (session, streams, fds) = loop {
+    let (session, streams, fds, can_embed) = loop {
         let res: Result<_, ashpd::Error> = pollster::block_on(async {
             let proxy = Screencast::new().await?;
             let session = proxy.create_session(Default::default()).await?;
-            let modes = proxy
-                .available_cursor_modes()
-                .await
-                .unwrap_or(CursorMode::HIDDEN);
-            let cursor_mode = if cursor && modes.contains(CursorMode::EMBEDDED) {
-                CursorMode::EMBEDDED
-            } else {
-                CursorMode::HIDDEN
-            };
-            proxy
-                .select_sources(
-                    &session,
-                    SelectSourcesOptions::default()
-                        .set_cursor_mode(cursor_mode)
-                        .set_sources(SourceType::MONITOR)
-                        .set_multiple(true)
-                        .set_persist_mode(PersistMode::ExplicitlyRevoked)
-                        .set_restore_token(token.as_deref().filter(|t| !t.is_empty())),
-                )
-                .await?
-                .response()?;
-            let streams = proxy
-                .start(&session, None, Default::default())
-                .await?
-                .response()?;
-            // One PipeWire connection per stream: each runs in its own thread.
-            let mut fds = Vec::new();
-            for _ in streams.streams() {
-                fds.push(
-                    proxy
-                        .open_pipe_wire_remote(&session, Default::default())
-                        .await?,
-                );
+            // An error from here on closes the session: no share stays open.
+            let shared = async {
+                let modes = proxy
+                    .available_cursor_modes()
+                    .await
+                    .unwrap_or(CursorMode::HIDDEN);
+                let can_embed = modes.contains(CursorMode::EMBEDDED);
+                let cursor_mode = if cursor && can_embed {
+                    CursorMode::EMBEDDED
+                } else {
+                    CursorMode::HIDDEN
+                };
+                proxy
+                    .select_sources(
+                        &session,
+                        SelectSourcesOptions::default()
+                            .set_cursor_mode(cursor_mode)
+                            .set_sources(SourceType::MONITOR)
+                            .set_multiple(true)
+                            .set_persist_mode(PersistMode::ExplicitlyRevoked)
+                            .set_restore_token(token.as_deref().filter(|t| !t.is_empty())),
+                    )
+                    .await?
+                    .response()?;
+                let streams = proxy
+                    .start(&session, None, Default::default())
+                    .await?
+                    .response()?;
+                // One PipeWire connection per stream: each runs in its own thread.
+                let mut fds = Vec::new();
+                for _ in streams.streams() {
+                    fds.push(
+                        proxy
+                            .open_pipe_wire_remote(&session, Default::default())
+                            .await?,
+                    );
+                }
+                Ok::<_, ashpd::Error>((streams, fds, can_embed))
             }
-            Ok((session, streams, fds))
+            .await;
+            match shared {
+                Ok((streams, fds, can_embed)) => Ok((session, streams, fds, can_embed)),
+                Err(e) => {
+                    let _ = session.close().await;
+                    Err(e)
+                }
+            }
         });
-        let (session, streams, fds) = match res {
+        let (session, streams, fds, can_embed) = match res {
             Ok(v) => v,
             Err(e) => return Err(format!("{e}")),
         };
@@ -200,7 +223,7 @@ fn start_cast(cursor: bool) -> Result<(), String> {
             from_old_file = false;
             continue;
         }
-        break (session, streams, fds);
+        break (session, streams, fds, can_embed);
     };
     if let Some(t) = streams.restore_token() {
         save_token(&layout, t);
@@ -237,10 +260,28 @@ fn start_cast(cursor: bool) -> Result<(), String> {
     }
     let frames: Vec<_> = sources.iter().map(|s| s.frame.clone()).collect();
     CLOSED_AT_SEQ.store(0, Ordering::Relaxed);
-    *CAST.lock().map_err(|e| e.to_string())? = Some(Cast { session, sources });
+    let cast = Cast {
+        session,
+        sources,
+        pointer: cursor && can_embed,
+        can_embed,
+    };
+    {
+        let mut slot = CAST.lock().map_err(|e| e.to_string())?;
+        // Looked at under the lock, so `end_screen_session` can't slip in between.
+        if ended() {
+            drop(slot);
+            close(cast);
+            return Err("screen sharing was stopped".into());
+        }
+        *slot = Some(cast);
+    }
     // The compositor sends a frame right away.
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
+        if ended() {
+            return Err("screen sharing was stopped".into());
+        }
         if frames
             .iter()
             .all(|f| f.lock().map(|f| f.is_some()).unwrap_or(false))
@@ -255,16 +296,47 @@ fn start_cast(cursor: bool) -> Result<(), String> {
 
 /// Stops sharing the screen. Safe to call when nothing is shared.
 pub fn end_screen_session() {
+    end_share();
+}
+
+/// Ends the share, and returns the new value of `ENDED`.
+fn end_share() -> u64 {
+    let ended = ENDED.fetch_add(1, Ordering::SeqCst) + 1;
     let cast = CAST.lock().ok().and_then(|mut c| c.take());
-    if let Some(mut c) = cast {
-        for s in &mut c.sources {
-            let _ = s.stop.send(());
-            if let Some(t) = s.thread.take() {
-                let _ = t.join();
-            }
-        }
-        let _ = pollster::block_on(c.session.close());
+    if let Some(c) = cast {
+        close(c);
     }
+    ended
+}
+
+fn close(mut c: Cast) {
+    for s in &mut c.sources {
+        let _ = s.stop.send(());
+        if let Some(t) = s.thread.take() {
+            let _ = t.join();
+        }
+    }
+    let _ = pollster::block_on(c.session.close());
+}
+
+/// Whether sharing again would change if the shared screens show the pointer, for a
+/// recording that is to show it as `cursor` says. False while nothing is shared.
+pub fn pointer_differs(cursor: bool) -> bool {
+    let Ok(cast) = CAST.lock() else { return false };
+    cast.as_ref()
+        .is_some_and(|c| c.pointer != (cursor && c.can_embed))
+}
+
+/// Shares the screens again, with or without the pointer. The restore token keeps the portal
+/// from asking. The screen `bounds`, which is to be recorded, must still be shared then; else,
+/// and on any other failure, nothing stays shared. Blocks like `capture_all_screens`.
+pub fn restart_screen_session(cursor: bool, bounds: egui::Rect) -> Result<(), String> {
+    start_cast(cursor)?;
+    if locate(bounds, &super::displays()).is_none() {
+        end_screen_session();
+        return Err("the screen of the area is not shared any more".into());
+    }
+    Ok(())
 }
 
 /// Called by main.rs when the main window opens and after it closed. A recording starts

@@ -19,7 +19,6 @@ REASONS = {
     "REC-09": "choosing in the recording options and remembering it is not scripted",
     "REC-11": "needs a microphone",
     "REC-12": "needs a removable microphone",
-    "REC-13": "needs the pointer judged in a video",
     "REC-17": "GNOME countdown: see REC-02 for its length; look at it by hand",
     "REC-19": "needs keys set in the desktop settings",
     "REC-22": "dragging the KDE bar is not scripted",

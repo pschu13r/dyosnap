@@ -7,15 +7,16 @@ use super::*;
 /// Radius of the circle with the number.
 const RADIUS: f32 = 56.0;
 
-/// Esc cancels; when the time is up the area is recorded. `main`: this is the screen with the
-/// area `r` (`lr` in the window). Only that one is gray, counts down and ends it; the others
-/// keep their picture as it is.
+/// Esc cancels; when the time is up the area is recorded. Without `t0` no time runs yet: the
+/// screens are still being shared for the recording, only the area shows. `main`: this is the
+/// screen with the area `r` (`lr` in the window). Only that one is gray, counts down and ends
+/// it; the others keep their picture as it is.
 pub(in crate::app::capture) fn countdown(
     ui: &mut Ui,
     painter: &egui::Painter,
     full: Rect,
     lr: Rect,
-    t0: Instant,
+    t0: Option<Instant>,
     r: Rect,
     main: bool,
 ) -> SelectOut {
@@ -29,6 +30,9 @@ pub(in crate::app::capture) fn countdown(
     }
     dim_around(painter, full, lr);
     painter.rect_stroke(lr, 0.0, Stroke::new(3.0, tone(false)), StrokeKind::Outside);
+    let Some(t0) = t0 else {
+        return SelectOut::None;
+    };
     let elapsed = t0.elapsed();
     let left = COUNTDOWN_SECS.saturating_sub(elapsed.as_secs());
     if left == 0 {

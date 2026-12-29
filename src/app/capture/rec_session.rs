@@ -151,12 +151,22 @@ impl DyoSnap {
                 self.set_tray_recording(true);
                 ctx.send_viewport_cmd(ViewportCommand::RequestPaintWhileHidden);
             }
-            Err(e) => {
-                platform::end_screen_session();
-                self.show_window(ctx);
-                self.toast(e, None);
-            }
+            Err(e) => self.recording_failed(ctx, e),
         }
+    }
+
+    /// A recording that could not start: nothing stays shared, and the window says why.
+    pub(in crate::app) fn recording_failed(&mut self, ctx: &egui::Context, error: String) {
+        platform::end_screen_session();
+        self.show_window(ctx);
+        self.toast(error, None);
+    }
+
+    /// The main window was the record selection (Linux): a normal window again.
+    pub(in crate::app) fn leave_full_screen(&mut self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
+        ctx.send_viewport_cmd(ViewportCommand::Decorations(true));
+        ctx.send_viewport_cmd(ViewportCommand::InnerSize(self.window_size()));
     }
 
     pub(in crate::app) fn recording_overlays(&mut self, ctx: &egui::Context) -> Option<Action> {

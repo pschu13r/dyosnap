@@ -38,6 +38,9 @@ pub(super) enum JobOut {
     /// macOS: ScreenCaptureKit failed. The overlay that waited for the picture goes, and the
     /// capture runs again with `screencapture`.
     Retry,
+    /// Linux: the screens were shared again for a recording, or why not (see `reshare_for`).
+    #[cfg(target_os = "linux")]
+    Reshared(Result<(), String>),
 }
 
 /// Loads the files of `screencapture` as pictures to choose an area on; they go away.
@@ -152,6 +155,91 @@ impl DyoSnap {
             self.visible = true;
             if !restart && cfg!(target_os = "linux") {
                 self.hide_window(ctx);
+            }
+        }
+    }
+
+    /// Linux: the share that took the frozen picture leaves the pointer out. A recording that
+    /// is to show it needs a new share first: whether the pointer is in it is fixed when it
+    /// starts. That runs on a thread, as a capture job, so Esc and the shortcuts cancel it.
+    /// Returns true while `area` can't be recorded yet: the overlay then only shows it (see
+    /// `Reshare`).
+    #[cfg(target_os = "linux")]
+    pub(super) fn reshare_for(&mut self, ctx: &egui::Context, area: Rect) -> bool {
+        let Some(sel) = &mut self.select else {
+            return false;
+        };
+        if sel.reshare.is_some() {
+            return true;
+        }
+        let cursor = self.settings.capture_cursor;
+        // Without ffmpeg the recording fails anyway: not after sharing again.
+        if self.ffmpeg.is_none() || !platform::pointer_differs(cursor) {
+            return false;
+        }
+        let at = area.center();
+        let Some(bounds) = sel.screens.iter().map(|s| s.bounds).min_by(|a, b| {
+            a.distance_sq_to_pos(at)
+                .total_cmp(&b.distance_sq_to_pos(at))
+        }) else {
+            return false;
+        };
+        sel.rect = Some(area);
+        sel.drag = None;
+        sel.settings_open = false;
+        sel.reshare = Some(Reshare::Running);
+        let (tx, rx) = channel();
+        let ctx2 = ctx.clone();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let stop = cancelled.clone();
+        let generation = JOB_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+        std::thread::spawn(move || {
+            if stop.load(Ordering::SeqCst) {
+                return;
+            }
+            let res = platform::restart_screen_session(cursor, bounds);
+            // Cancelled meanwhile (see `cancel_choosing`): no share stays open.
+            if tx.send(JobOut::Reshared(res)).is_err()
+                && JOB_GEN.load(Ordering::SeqCst) == generation
+            {
+                platform::end_screen_session();
+            }
+            crate::wake(&ctx2);
+        });
+        self.job = Some(Job {
+            action: sel.action,
+            cancelled,
+            rx,
+            kind: CaptureKind::FullScreen,
+            for_record: true,
+            select_shot: false,
+            target: None,
+            windows: Default::default(),
+            started: Instant::now(),
+            indices: Vec::new(),
+            pending: false,
+            waiting: 0,
+        });
+        ctx.request_repaint();
+        true
+    }
+
+    /// Linux: the new share of `reshare_for` is there, or it failed: then like any other
+    /// recording that could not start.
+    #[cfg(target_os = "linux")]
+    pub(super) fn reshared(&mut self, ctx: &egui::Context, res: Result<(), String>) {
+        match res {
+            Ok(()) => {
+                if let Some(sel) = &mut self.select {
+                    sel.reshare = Some(Reshare::Done);
+                }
+                ctx.request_repaint();
+            }
+            Err(e) => {
+                log::warn!(target: "dyosnap", "screen cast: {e}");
+                self.select = None;
+                self.recording_failed(ctx, format!("Could not share the screen: {e}"));
+                self.leave_full_screen(ctx);
             }
         }
     }
@@ -343,12 +431,15 @@ impl DyoSnap {
             let r = if for_record || select_shot {
                 // A frozen picture of every screen to choose the area on. Area screenshots
                 // leave the mouse pointer out, as on macOS; full-screen ones follow the setting.
+                // Recordings leave it out here too, else it would stand still in the picture;
+                // Linux shares the screens again for the video (see `reshare_for`).
                 let choosing = select_shot
                     && matches!(
                         kind,
                         CaptureKind::Area | CaptureKind::Previous | CaptureKind::Window
                     );
-                let files = platform::capture_all_screens(count, cursor && !choosing);
+                let files =
+                    platform::capture_all_screens(count, cursor && !choosing && !for_record);
                 log::info!(target: "dyosnap", "select: screencapture took {} ms", t0.elapsed().as_millis());
                 JobOut::Pictures(decode_screens(files))
             } else {
