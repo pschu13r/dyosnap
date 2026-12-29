@@ -11,6 +11,8 @@ stamp=$(cat "$src"/*.c | md5sum | cut -c1-32)
 xml=/usr/share/plasma-wayland-protocols/fake-input.xml
 wayland-scanner client-header "$xml" "$out/fake-input-client.h"
 wayland-scanner private-code "$xml" "$out/fake-input-protocol.c"
+# shellcheck disable=SC2046  # the pkg-config flags have to be split
 gcc -O2 -Wall -I"$out" -o "$out/kfake" "$src/kfake.c" "$out/fake-input-protocol.c" $(pkg-config --cflags --libs wayland-client)
+# shellcheck disable=SC2046  # the pkg-config flags have to be split
 gcc -O2 -Wall -o "$out/keis" "$src/keis.c" $(pkg-config --cflags --libs libei-1.0)
 echo "$stamp" >"$out/stamp"

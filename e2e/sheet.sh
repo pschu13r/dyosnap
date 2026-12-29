@@ -2,7 +2,7 @@
 # Overview of up to 4 screenshots, 2 per row, in the given order: sheet.sh out.png a.png b.png ...
 set -euo pipefail
 out=$1; shift
-[ $# -ge 1 ] && [ $# -le 4 ] || { echo "1 to 4 pictures" >&2; exit 1; }
+{ [ $# -ge 1 ] && [ $# -le 4 ]; } || { echo "1 to 4 pictures" >&2; exit 1; }
 args=(); f=""; l=""; i=0
 pos=(0_0 960_0 0_600 960_600)
 for p in "$@"; do

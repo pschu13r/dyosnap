@@ -22,7 +22,7 @@ cargo test --quiet
 
 step "shellcheck"
 if command -v shellcheck > /dev/null; then
-    shellcheck scripts/*.sh .githooks/*
+    git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck
 else
     echo "SKIPPED: needs shellcheck (CI runs it)"
 fi

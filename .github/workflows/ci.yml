@@ -2,7 +2,7 @@
 #  - fmt: the code is formatted with rustfmt (default style).
 #  - build: clippy (warnings are errors) and the tests on macOS, Linux x86_64 and Linux arm64.
 #  - deny: crate licenses, known vulnerabilities and crate sources (deny.toml).
-#  - shellcheck: lint of the shell scripts in scripts/ and .githooks/.
+#  - shellcheck: lint of all tracked shell scripts and the hooks in .githooks/.
 #  - zizmor: security lint of the workflows and the Dependabot config.
 #  - linux-files: the AppStream metainfo and the .desktop file (GNOME Software and KDE
 #    Discover read them from the .deb/.rpm). The packages themselves are linted in linux.yml.
@@ -114,7 +114,7 @@ jobs:
           persist-credentials: false
 
       - name: shellcheck
-        run: shellcheck scripts/*.sh .githooks/*
+        run: git ls-files -z '*.sh' '.githooks/*' | xargs -0 shellcheck
 
   zizmor:
     permissions:
