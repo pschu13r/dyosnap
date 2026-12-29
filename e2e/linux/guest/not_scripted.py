@@ -27,6 +27,7 @@ REASONS = {
     "REC-25": SCREENS,
     "REC-29": "needs a tarball install without ffmpeg",
     "REC-30": "needs Fedora with ffmpeg-free",
+    "REC-31": "needs the sharing dialog confirmed by hand",
     "EDIT-17": "custom colour picker is not scripted",
     "EDIT-34": "needs a mouse wheel",
     "EDIT-51": "needs a large photo with faces and careful looking",

@@ -159,9 +159,9 @@ impl DyoSnap {
         }
     }
 
-    /// Linux: the share that took the frozen picture leaves the pointer out. A recording that
-    /// is to show it needs a new share first: whether the pointer is in it is fixed when it
-    /// starts. That runs on a thread, as a capture job, so Esc and the shortcuts cancel it.
+    /// Linux: the share that took the frozen picture may leave the pointer out. A recording
+    /// that is to show it needs a new share first: whether the pointer is in it is fixed when
+    /// it starts. That runs on a thread, as a capture job, so Esc and the shortcuts cancel it.
     /// Returns true while `area` can't be recorded yet: the overlay then only shows it (see
     /// `Reshare`).
     #[cfg(target_os = "linux")]
@@ -431,15 +431,20 @@ impl DyoSnap {
             let r = if for_record || select_shot {
                 // A frozen picture of every screen to choose the area on. Area screenshots
                 // leave the mouse pointer out, as on macOS; full-screen ones follow the setting.
-                // Recordings leave it out here too, else it would stand still in the picture;
-                // Linux shares the screens again for the video (see `reshare_for`).
+                // Recordings leave it out here too, else it would stand still in the picture,
+                // but only where Linux can share the screens again for the video without a
+                // dialog (see `reshare_for`).
                 let choosing = select_shot
                     && matches!(
                         kind,
                         CaptureKind::Area | CaptureKind::Previous | CaptureKind::Window
                     );
+                #[cfg(target_os = "linux")]
+                let shares_again = for_record && platform::can_reshare();
+                #[cfg(not(target_os = "linux"))]
+                let shares_again = false;
                 let files =
-                    platform::capture_all_screens(count, cursor && !choosing && !for_record);
+                    platform::capture_all_screens(count, cursor && !choosing && !shares_again);
                 log::info!(target: "dyosnap", "select: screencapture took {} ms", t0.elapsed().as_millis());
                 JobOut::Pictures(decode_screens(files))
             } else {

@@ -7,7 +7,8 @@
 //! 3. The first frames are the still pictures the area is chosen on, one per screen. For a
 //!    recording they are taken without the pointer. Whether a share shows the pointer is
 //!    fixed when it starts, so a recording that wants it starts the share again (see
-//!    `restart_screen_session`).
+//!    `restart_screen_session`). Only with a restore token: else the portal would ask a
+//!    second time, so then the pointer is as the setting says from the start.
 //! 4. While recording, a writer thread cuts the recorded screen out of its stream and
 //!    feeds it at a steady rate into a named pipe that ffmpeg reads as raw video; ffmpeg
 //!    crops and encodes as on macOS.
@@ -117,12 +118,13 @@ fn use_restored_share(from_old_file: bool, streams: usize, screens: usize) -> bo
     !from_old_file || streams >= screens
 }
 
-/// Keeps the share for this screen layout (the portal gives a new token each time).
-fn save_token(layout: &str, token: &str) {
+/// Keeps the share for this screen layout (the portal gives a new token each time). Without
+/// a token the saved one goes: the portal no longer stands behind it.
+fn save_token(layout: &str, token: Option<&str>) {
     let Some(path) = shares_path() else { return };
     let mut shares = read_shares();
     shares.retain(|(l, _)| l != layout);
-    shares.push((layout.to_string(), token.to_string()));
+    shares.extend(token.map(|t| (layout.to_string(), t.to_string())));
     let text: String = shares.iter().map(|(l, t)| format!("{l}\t{t}\n")).collect();
     if let Some(d) = path.parent() {
         let _ = std::fs::create_dir_all(d);
@@ -225,9 +227,7 @@ fn start_cast(cursor: bool) -> Result<(), String> {
         }
         break (session, streams, fds, can_embed);
     };
-    if let Some(t) = streams.restore_token() {
-        save_token(&layout, t);
-    }
+    save_token(&layout, streams.restore_token());
     if streams.streams().is_empty() {
         let _ = pollster::block_on(session.close());
         return Err("no screen was shared".into());
@@ -319,17 +319,28 @@ fn close(mut c: Cast) {
     let _ = pollster::block_on(c.session.close());
 }
 
+/// Whether these screens can be shared again without the portal asking: a restore token is
+/// saved for their layout. The old single share does not count, it may not cover them all.
+pub fn can_reshare() -> bool {
+    let layout = super::layout_key();
+    read_shares().iter().any(|(l, _)| *l == layout)
+}
+
 /// Whether sharing again would change if the shared screens show the pointer, for a
-/// recording that is to show it as `cursor` says. False while nothing is shared.
+/// recording that is to show it as `cursor` says. False while nothing is shared, and when
+/// sharing again would ask.
 pub fn pointer_differs(cursor: bool) -> bool {
-    let Ok(cast) = CAST.lock() else { return false };
-    cast.as_ref()
-        .is_some_and(|c| c.pointer != (cursor && c.can_embed))
+    let differs = CAST.lock().is_ok_and(|cast| {
+        cast.as_ref()
+            .is_some_and(|c| c.pointer != (cursor && c.can_embed))
+    });
+    differs && can_reshare()
 }
 
 /// Shares the screens again, with or without the pointer. The restore token keeps the portal
-/// from asking. The screen `bounds`, which is to be recorded, must still be shared then; else,
-/// and on any other failure, nothing stays shared. Blocks like `capture_all_screens`.
+/// from asking (see `can_reshare`). The screen `bounds`, which is to be recorded, must still
+/// be shared then; else, and on any other failure, nothing stays shared. Blocks like
+/// `capture_all_screens`.
 pub fn restart_screen_session(cursor: bool, bounds: egui::Rect) -> Result<(), String> {
     start_cast(cursor)?;
     if locate(bounds, &super::displays()).is_none() {
