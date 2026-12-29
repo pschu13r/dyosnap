@@ -1,6 +1,5 @@
 //! macOS implementation of `crate::platform`.
 
-mod camera;
 mod capture;
 mod clipboard;
 mod displays;

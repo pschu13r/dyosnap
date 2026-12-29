@@ -60,7 +60,7 @@ Source: src/platform/linux/tray.rs, src/platform/linux/gnome_ext.rs, src/app/lin
 
 | ID | Level | Steps | Expected | Needs |
 |---|---|---|---|---|
-| TRAY-01 | S | Start DyoSnap and open the tray menu. On KDE check a light and a dark panel. | A camera icon that stays readable. Entries in order: Capture Area, Capture Previous Area, Capture Fullscreen, Record Video, line, Open…, Open from Clipboard, Open Latest Image, line, Latest Snaps, Saved Snaps Folder, line, Settings…, Quit. If the panel draws keys, they are the ones the desktop has (such as Super+Shift+C), and an action without a key shows none. | GNOME needs the AppIndicator extension on |
+| TRAY-01 | S | Start DyoSnap and open the tray menu. On KDE check a light and a dark panel. | A camera icon that stays readable, in the shape and size of the macOS menu bar camera (the camera of the app icon: rounded body, rounded bump on top, one large round hole as the lens). Entries in order: Capture Area, Capture Previous Area, Capture Fullscreen, Record Video, line, Open…, Open from Clipboard, Open Latest Image, line, Latest Snaps, Saved Snaps Folder, line, Settings…, Quit. If the panel draws keys, they are the ones the desktop has (such as Super+Shift+C), and an action without a key shows none. | GNOME needs the AppIndicator extension on |
 | TRAY-02 | S | Click Capture Area in the tray menu and drag an area. Then Capture Fullscreen. Then Capture Previous Area. | Each gives a picture that opens in the editor in front and is on the clipboard. |  |
 | TRAY-03 | S | Click Record Video in the tray menu. | The record area overlay opens. Esc closes it. |  |
 | TRAY-04 | F | With no DyoSnap window open, click Open… in the tray menu and pick a PNG. | The file dialog appears alone. The picture opens in the editor. |  |
@@ -200,7 +200,7 @@ Source: src/app/home_view.rs, src/app/home_art.rs, src/app/files.rs, src/app/eve
 
 | ID | Level | Steps | Expected | Needs |
 |---|---|---|---|---|
-| HOME-01 | S | Delete ~/.config/DyoSnap/settings.json while DyoSnap is not running. Start DyoSnap. | The home window opens. Heading "Capture something", line "Screenshots and screen recordings stay on this computer. Nothing is uploaded." Four tiles "Capture Area", "Capture Full Screen", "Capture Window", "Record Video". Buttons "Timed Capture (5 s)" and "Open Picture…". A "…" button. Section "Recent" with link "Open folder". |  |
+| HOME-01 | S | Delete ~/.config/DyoSnap/settings.json while DyoSnap is not running. Start DyoSnap. | The home window opens. Heading "Capture something", line "Screenshots and screen recordings stay on this computer. Nothing is uploaded." Four tiles "Capture Area", "Capture Full Screen", "Capture Window", "Record Video". Buttons "Timed Capture (5 s)" and "Open Picture…". A "…" button. Section "Recent" with link "Open folder". Below it the checkbox "Show this window at every start" with only little space under it: the window is 980 x 588 below the title bar. |  |
 | HOME-02 | F | Fresh settings. Read the keys shown on the home tiles and on the timed button. | The key stands on a second line under each name: Super+Shift+C, Super+Shift+F, Super+Shift+W, Super+Shift+V. Timed shows Super+Shift+T. If the desktop assigned other keys, its keys are shown. |  |
 | HOME-03 | S | Click the tile "Capture Area" and drag an area. | The home window closes first. After the drag the editor opens with that area. |  |
 | HOME-04 | S | Click the tile "Capture Full Screen". | The editor opens with the whole screen. No DyoSnap window is in the picture. |  |
@@ -365,7 +365,7 @@ Source: src/settings.rs, src/prefs.rs, src/prefs_view.rs, src/app/window.rs, src
 
 | ID | Level | Steps | Expected | Needs |
 |---|---|---|---|---|
-| PREF-01 | S | Open Settings (Ctrl+comma from the home window). | Window 480 x 600 with a title reading DyoSnap, a vertical bar, then General, which follows the tab. Tabs General, Screenshots, Video, About. Not resizable. No minimize or maximize (KDE may draw them disabled). |  |
+| PREF-01 | S | Open Settings (Ctrl+comma from the home window). | Window 480 x 600 with a title reading DyoSnap, a vertical bar, then General, which follows the tab. Tabs General, Screenshots, Video, About. Not resizable. No minimize or maximize (KDE may draw them disabled). Known, not a failure: on KDE the minimize button is active and works, because winit 0.30.13 does not implement set_enabled_buttons on Wayland. |  |
 | PREF-02 | F | Close Settings with Ctrl+W, open it, close it with the close button. Press Ctrl+comma twice. | Both ways close it. Only one settings window exists. |  |
 | PREF-03 | F | Fresh settings. Read every value on General. | Launch at login off, Show start window at launch on, Sound effects off, Appearance System, Filename template "Snap %Y-%m-%d %H-%M-%S", Apply to reopened files off, "Reset all settings". No Permissions card. The whole tab fits without scrolling. |  |
 | PREF-04 | F | Turn Launch at login on, reopen Settings, then turn it off. | The switch stays on and ~/.config/autostart/io.github.pschu13r.DyoSnap.desktop exists with "--background". After off the file is gone. |  |

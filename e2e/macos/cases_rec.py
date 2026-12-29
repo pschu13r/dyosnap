@@ -180,10 +180,18 @@ def movie_files(c):
 
 @case("REC-01")
 def rec01(c):
-    c.open()
+    c.open()  # default settings: Capture mouse cursor is on
+    spot = (340, 300)  # on the red patch, inside the frame
+    park(c)
+    before = c.screen()
+    c.move(*spot)
+    time.sleep(1)
     c.open_record_overlay()
+    park(c)
     time.sleep(2)
     img = c.shot("record overlay")
+    off = images.differing(before, img, (spot[0] - 8, spot[1] - 8, spot[0] + 30, spot[1] + 36), tol=40)
+    c.ok("no pointer in the frozen picture", off == 0, "%d pixels differ at the old spot" % off)
     near_box(c, "frame of 75 %", lit(c, img), ui.FRAME)
     pos = record_button(c, img)
     c.ok("red Record button", bool(pos) and abs(pos[1] - ui.RECORD["record"][1]) <= 20,

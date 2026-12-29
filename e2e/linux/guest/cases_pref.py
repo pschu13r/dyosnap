@@ -55,7 +55,7 @@ def pref01(c):
     w = settings_window(c)
     c.eq("not resizable", (w["w"], w["h"]), (s.win["w"], s.win["h"]))
     s.shot("settings")
-    c.eyes("four tabs; no minimize or maximize (KDE may draw them disabled)")
+    c.eyes("four tabs; no minimize or maximize (on KDE they may be drawn disabled, and minimize works: known)")
 
 
 @case("PREF-02")

@@ -121,11 +121,13 @@ fn write_icons() -> Option<std::path::PathBuf> {
     Some(dir)
 }
 
-/// The camera of `tray_pixels` as SVG (44 × 44): body, top bump, lens ring and lens.
+/// The camera of `tray_pixels` as SVG (44 × 44): the path of platform/camera.rs with a
+/// lens of radius 124, placed as `fill_tray_icon` places it.
 const CAMERA_SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 44 44">
 <style id="current-color-scheme" type="text/css">.ColorScheme-Text { color: #ffffff; }</style>
 <path class="ColorScheme-Text" fill="currentColor" fill-rule="evenodd"
- d="M5 13h34v23H5z M15 8h14v5H15z M14.5 24.5a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0z M18 24.5a4 4 0 1 0 8 0a4 4 0 1 0 -8 0z"/>
+ transform="translate(22 22) scale(0.0617647) translate(-412 -410)"
+ d="M196 262h92l38-58a48 48 0 0 1 40-22h92a48 48 0 0 1 40 22l38 58h92a72 72 0 0 1 72 72v232a72 72 0 0 1-72 72H196a72 72 0 0 1-72-72V334a72 72 0 0 1 72-72zM412 316a124 124 0 1 0 0 248 124 124 0 0 0 0-248z"/>
 </svg>
 "#;
 

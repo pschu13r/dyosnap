@@ -3,8 +3,8 @@
 
 use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Rect, Transform};
 
-// The camera, the same as in the menu bar.
-#[path = "../src/platform/macos/camera.rs"]
+// The camera, the same as in the menu bar and the tray.
+#[path = "../src/platform/camera.rs"]
 #[allow(dead_code)]
 mod camera;
 

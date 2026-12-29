@@ -77,8 +77,9 @@ def home01(c):
     park(c)
     c.shot("first start")
     c.eq("width", win["w"], 980)
+    c.eq("default content height", win["h"] - ui.TITLE[c.be.name], 588)
     c.eyes("heading 'Capture something', the line below it, four tiles, 'Timed Capture (5 s)', "
-           "'Open Picture…', '…', 'Recent' with 'Open folder'")
+           "'Open Picture…', '…', 'Recent' with 'Open folder', the start checkbox with little space below")
 
 
 @case("HOME-02")

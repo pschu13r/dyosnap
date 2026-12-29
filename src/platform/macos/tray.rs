@@ -1,7 +1,6 @@
 //! The menu-bar icon and the global shortcuts (tray-icon and global-hotkey crates).
 
-use super::camera;
-use crate::platform::{MenuEntry, Sink};
+use crate::platform::{MenuEntry, Sink, camera};
 use crate::settings::Hotkey;
 use global_hotkey::hotkey::HotKey;
 use objc2::msg_send;
@@ -79,19 +78,7 @@ fn icon_pixels(recording: bool) -> Vec<u8> {
         }
     } else {
         paint.set_color(Color::BLACK);
-        // 680 units of the camera's grid are 21 points.
-        let scale = 42.0 / 680.0;
-        let t = Transform::from_row(
-            scale,
-            0.0,
-            0.0,
-            scale,
-            c - camera::CENTER.0 * scale,
-            c - camera::CENTER.1 * scale,
-        );
-        if let Some(p) = camera::camera(124.0) {
-            pm.fill_path(&p, &paint, FillRule::EvenOdd, t, None);
-        }
+        camera::fill_tray_icon(&mut pm, &paint);
     }
     // tiny-skia is premultiplied; the tray wants straight alpha.
     pm.pixels()
