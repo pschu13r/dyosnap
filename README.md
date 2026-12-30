@@ -29,6 +29,7 @@ for macOS (Apple Silicon) and Linux (Wayland, x86_64 and arm64).
 
 The start window shows at every start except at login; you can turn it off there ("Show
 this window at every start") or in Settings › General ("Show start window at launch").
+On Linux without a tray icon it always opens.
 
 ### macOS
 

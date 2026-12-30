@@ -85,6 +85,7 @@ through its portals. Your desktop asks you once for each:
 
 The start window shows at every start except at login; you can turn it off there ("Show
 this window at every start") or in Settings › General ("Show start window at launch").
+Without a tray icon it always opens, with a hint.
 
 ## Differences between macOS and Linux desktops
 
