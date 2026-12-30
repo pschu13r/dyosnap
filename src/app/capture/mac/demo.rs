@@ -213,8 +213,8 @@ pub(in crate::app) fn demo(app: &mut DyoSnap, ui: &mut Ui) -> bool {
                     ViewportId::from_hash_of("dyosnap_demo_recbar"),
                     builder,
                     |ui, _| {
-                        let (act, tips) = bar(ui, &content);
-                        finish_bar_window("Recording", &tips);
+                        let (act, tips, held) = bar(ui, &content);
+                        finish_bar_window("Recording", &tips, held);
                         act
                     },
                 )

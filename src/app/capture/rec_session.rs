@@ -277,8 +277,8 @@ impl DyoSnap {
                     pause_key: &pause_key,
                     stop_key: &stop_key,
                 };
-                let (act, tips) = mac::bar(ui, &content);
-                mac::finish_bar_window("Recording", &tips);
+                let (act, tips, held) = mac::bar(ui, &content);
+                mac::finish_bar_window("Recording", &tips, held);
                 (act, ui.ctx().input(|i| i.viewport().outer_rect))
             },
         );

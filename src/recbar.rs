@@ -147,7 +147,6 @@ pub fn resized(cur: Rect, new_size: Vec2, screen: Rect) -> Rect {
 }
 
 /// The bar `start` after the pointer moved by `delta`, kept on the screen.
-#[cfg(any(test, target_os = "linux"))]
 pub fn dragged(start: Rect, delta: Vec2, screen: Rect) -> Rect {
     clamp_to_screen(start.translate(delta), screen)
 }

@@ -71,6 +71,8 @@ pub(in crate::app::capture) fn countdown(
         0.0,
         &["Recording starts", "Esc: cancel"],
         Color32::from_rgb(0xd3, 0xd6, 0xdd),
+        None,
+        &[],
     );
     // Wake up when the number changes.
     let next = Duration::from_secs(elapsed.as_secs() + 1).saturating_sub(elapsed);
