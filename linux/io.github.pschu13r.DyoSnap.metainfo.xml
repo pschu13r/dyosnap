@@ -14,8 +14,9 @@
 
   <description>
     <p>
-      DyoSnap saves you clicks. Every screenshot and recording goes to the clipboard right away,
+      DyoSnap saves you clicks. Every screenshot goes to the clipboard right away,
       and every edit in the editor updates it. Paste it into a chat, an issue or an email, with no extra copy step.
+      A recording is one Copy away.
     </p>
     <p>
       Videos stay small and sharp. You choose the frame rate and quality, text stays readable,
@@ -63,6 +64,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.1.0" date="2026-12-30">
+      <description>
+        <p>Linux gets the new design; the start window can be turned off; blurred areas can no longer be read; unsaved edits are kept when DyoSnap quits or another file opens.</p>
+      </description>
+    </release>
     <release version="2.0.0" date="2026-12-23">
       <description>
         <p>Linux keeps its look (the new design is for macOS) and gets the new app icon; drawings no longer change shape when you let go, the selection frame is tighter, and the video preview no longer stays on "Loading" after a recording with autosave.</p>
