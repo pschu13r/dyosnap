@@ -1,0 +1,2 @@
+# Keep the end-to-end test scripts out of GitHub's language statistics.
+e2e/** linguist-detectable=false
