@@ -83,6 +83,9 @@ through its portals. Your desktop asks you once for each:
 - **Global shortcuts**: confirm the keys. To change them later, use your desktop's settings
   (GNOME: **Settings › Apps › DyoSnap**, KDE: **System Settings › Keyboard › Shortcuts**).
 
+The start window shows at every start except at login; you can turn it off there ("Show
+this window at every start") or in Settings › General ("Show start window at launch").
+
 ## Differences between macOS and Linux desktops
 
 |                      | macOS                          | KDE Plasma                     | GNOME                                |

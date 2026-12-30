@@ -35,6 +35,11 @@ sequenceDiagram
     end
     App->>U: Area selection on the still picture
     U->>App: Drag the area, click Record
+    opt Linux: the video shows the pointer and a saved share exists
+        App->>Portal: Close the share, share again with the pointer (with restore token)
+        Portal-->>App: PipeWire stream, nothing is asked
+        App->>PW: Start reading the stream
+    end
     opt Linux
         App->>U: GNOME only: red frame and 3 s countdown
     end
@@ -53,7 +58,7 @@ sequenceDiagram
     alt macOS
         App->>U: Red frame around the area, recording pill with timer, Pause, Stop and X
     else Linux
-        App->>U: Red frame around the area (not on GNOME), control by tray and shortcuts
+        App->>U: Red frame and control bar (not on GNOME), plus tray and shortcuts
     end
 
     opt Pause and resume
@@ -94,7 +99,7 @@ quality settings). Linux cannot record without ffmpeg.
   resume starts a new one. At the end the pieces are joined without re-encoding. Each piece
   loses about half a second to ffmpeg's startup.
 - **The area is chosen on a still picture.** The selection works across several screens,
-  and the area can be dragged to another screen.
+  and on macOS the area can be dragged to another screen.
 - **ffmpeg's error output goes to a log file.** A full pipe could stall a long recording.
 - **Frame rate and quality are settings.** Built-in recorders make huge files that take
   ages to send. DyoSnap keeps them small.
@@ -130,10 +135,13 @@ quality settings). Linux cannot record without ffmpeg.
 - **Frames go to ffmpeg through a named pipe, at a steady rate.** The compositor sends a
   frame only when the screen changes. The writer repeats the newest frame `fps` times a
   second, so the video has an even frame rate.
-- **The screens stay shared from the still pictures to the end of the recording.** The
-  person picks them once, and the recording starts at once. When the recording starts,
-  the streams that don't show its screen stop (`keep_only_screen`): each running stream
-  costs a copy of every frame.
+- **The screens are picked once.** They stay shared from the still pictures to the end of
+  the recording, and the recording starts at once. One exception: whether a stream shows
+  the pointer is fixed when it starts. When the video is to show the pointer and a saved
+  share exists, the still pictures are taken without it (it would stand still in them),
+  and Record shares the screens again with the restore token, so nothing is asked
+  (`reshare_for`). When the recording starts, the streams that don't show its screen stop
+  (`keep_only_screen`): each running stream costs a copy of every frame.
 - **The area is chosen in full-screen windows, one per screen.** Wayland can neither place
   windows nor reliably put a new one in front, and it tells no app where the mouse is. The
   main window goes full screen where the compositor opens it (usually the screen with the
