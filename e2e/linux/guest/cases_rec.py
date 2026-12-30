@@ -180,25 +180,30 @@ def hint_at(img, top):
     return images.share(img, (44, 46, 53), (860, top + 8, 1060, top + 32), tol=18) > 0.6
 
 
-@case("REC-06")
+@case("REC-06", timeout=300)
 def rec06(c):
     c.open()
-    c.record_overlay()
-    small = (800, 500, 900, 560)
-    draw_frame(c, small)
-    img = c.shot("small area")
-    handles_free(c, "small area", img, small)
-    c.ok("small area: hint at the bottom", hint_at(img, H - 50) and not hint_at(img, 10))
-    c.be.key("Escape")
-    c.no_window()
-    c.record_overlay()
-    low = (600, 900, 1300, 1070)
-    draw_frame(c, low)
-    img = c.shot("near the bottom edge")
-    handles_free(c, "near the bottom", img, low)
-    c.ok("near the bottom: hint at the top", hint_at(img, 10) and not hint_at(img, H - 50))
-    c.be.key("Escape")
-    c.eyes("panel moves below or above, everything stays on screen")
+    # Name, area and whether the hint has to go to the top.
+    areas = (("small", (800, 500, 900, 560), False),
+             ("short", (660, 500, 1020, 625), False),
+             ("very short", (660, 500, 1020, 570), False),
+             ("tiny", (900, 500, 924, 524), False),
+             ("near the bottom", (600, 900, 1300, 1070), True),
+             ("short, near the bottom", (660, 940, 1020, 1040), True),
+             ("tall and narrow", (300, 4, 500, H - 4), False))
+    for name, area, top in areas:
+        c.record_overlay()
+        draw_frame(c, area)
+        img = c.shot(name + " area")
+        handles_free(c, name, img, area)
+        if top:
+            c.ok("%s: hint at the top" % name, hint_at(img, 10) and not hint_at(img, H - 50))
+        else:
+            c.ok("%s: hint at the bottom" % name, hint_at(img, H - 50) and not hint_at(img, 10))
+        c.be.key("Escape")
+        c.no_window()
+    c.eyes("the panel, the size pill, the full screen button and the hint are fully on screen "
+           "and do not lie over each other")
 
 
 @case("REC-07")

@@ -66,10 +66,12 @@ pub(super) fn height(open: bool, has_ff: bool) -> f32 {
 
 /// Where the panel is relative to the area.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) enum Side {
+enum Side {
     Over,
     Below,
     Above,
+    Right,
+    Left,
 }
 
 /// Whether `r` covers where one of the area's eight handles is grabbed.
@@ -80,15 +82,19 @@ pub(super) fn covers_handle(r: Rect, area: Rect) -> bool {
         .any(|c| r.intersect(grab(c)).is_positive())
 }
 
-/// Over the area, unless the closed panel would cover a handle there: then below it, or above
-/// it, where the screen has room. The options do not change the side.
-pub(super) fn side(area: Rect, full: Rect) -> Side {
+/// Over the area, unless the closed panel would cover a handle there: then below it, above it,
+/// right or left of it, where the screen has room. The options do not change the side.
+fn side(area: Rect, full: Rect) -> Side {
     if !covers_handle(at(area, full, ROW_H, Side::Over), area) {
         Side::Over
     } else if area.max.y + APART + ROW_H <= full.max.y - 4.0 {
         Side::Below
     } else if area.min.y - APART - ROW_H >= full.min.y + 4.0 {
         Side::Above
+    } else if area.max.x + APART + WIDTH <= full.max.x - 4.0 {
+        Side::Right
+    } else if area.min.x - APART - WIDTH >= full.min.x + 4.0 {
+        Side::Left
     } else {
         Side::Over
     }
@@ -102,13 +108,14 @@ pub(super) fn place(area: Rect, full: Rect, height: f32) -> Rect {
 
 fn at(area: Rect, full: Rect, height: f32, side: Side) -> Rect {
     let keep = |v: f32, min: f32, max: f32| v.min(max).max(min);
-    let x = keep(
-        area.center().x - WIDTH / 2.0,
-        full.min.x + 4.0,
-        full.max.x - 4.0 - WIDTH,
-    );
+    let x = match side {
+        Side::Right => area.max.x + APART,
+        Side::Left => area.min.x - APART - WIDTH,
+        _ => area.center().x - WIDTH / 2.0,
+    };
+    let x = keep(x, full.min.x + 4.0, full.max.x - 4.0 - WIDTH);
     let y = match side {
-        Side::Over => area.center().y - ROW_H / 2.0,
+        Side::Over | Side::Right | Side::Left => area.center().y - ROW_H / 2.0,
         Side::Below => area.max.y + APART,
         Side::Above => area.min.y - APART - height,
     };
@@ -525,12 +532,13 @@ mod tests {
         let near = area(500.0, 700.0, 200.0, 100.0);
         assert_eq!(place(near, full, height(false, true)).min.y, 812.0);
         assert_eq!(place(near, full, height(true, true)).max.y, 896.0);
-        // Neither: over the area, as before.
-        let tall = area(500.0, 20.0, 200.0, 860.0);
-        assert_eq!(side(tall, full), Side::Over);
-        assert_eq!(
-            place(tall, full, height(false, true)).center(),
-            tall.center()
-        );
+        // Neither: beside it, right where there is room, else left.
+        for (x, at) in [(500.0, Side::Right), (1200.0, Side::Left)] {
+            let tall = area(x, 20.0, 200.0, 860.0);
+            assert_eq!(side(tall, full), at);
+            let p = place(tall, full, height(false, true));
+            assert!(!covers_handle(p, tall));
+            assert_eq!(p.center().y, tall.center().y);
+        }
     }
 }

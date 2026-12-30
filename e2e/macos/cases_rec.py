@@ -317,25 +317,31 @@ def hint_at(img, top):
     return images.share(img, HINT_GLASS, (790, top + 8, 990, top + 32), tol=18) > 0.6
 
 
-@case("REC-06", timeout=600)
+@case("REC-06", timeout=900)
 def rec06(c):
     c.open()
-    for name, area in (("small", (900, 500, 1020, 580)), ("near the bottom", (500, 1060, 800, 1170)),
-                       ("near the bottom, under the hint", (760, 1000, 1160, 1170))):
+    # Name, area and whether the hint has to go to the top.
+    areas = (("small", (900, 500, 1020, 580), False),
+             ("short", (700, 500, 1060, 625), False),
+             ("very short", (700, 500, 1060, 570), False),
+             ("tiny", (900, 500, 924, 524), False),
+             ("near the bottom", (500, 1060, 800, 1170), True),
+             ("near the bottom, under the hint", (760, 1000, 1160, 1170), True),
+             ("tall and narrow", (1300, 40, 1500, 1180), False))
+    for name, area, top in areas:
         c.open_record_overlay()
         draw_frame(c, area)
         x, y = record_button_pos(c)
         img = c.shot(name + " area")
-        below = y > area[3]
-        c.ok("%s: panel %s the frame" % (name, "below" if below else "above"),
-             (below or y < area[1]) and 0 < x < W and 0 < y < H, "button at %d,%d" % (x, y))
+        c.ok("%s: panel on screen" % name, 0 < x < W and 0 < y < H, "button at %d,%d" % (x, y))
         handles_free(c, name, img)
-        if name == "small":
-            c.ok("%s: hint at the bottom" % name, hint_at(img, H - 50) and not hint_at(img, 48))
-        else:
+        if top:
             c.ok("%s: hint at the top, below the menu bar" % name, hint_at(img, 48) and not hint_at(img, H - 50))
+        else:
+            c.ok("%s: hint at the bottom" % name, hint_at(img, H - 50) and not hint_at(img, 48))
         close_overlay(c)
-    c.eyes("the panel and the hint are fully on screen")
+    c.eyes("the panel, the size pill, the full screen button and the hint are fully on screen "
+           "and do not lie over each other")
 
 
 @case("REC-07", timeout=300)

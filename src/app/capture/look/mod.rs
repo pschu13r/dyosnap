@@ -179,18 +179,11 @@ fn hint_rect(full: Rect, width: f32, bottom: f32, frame: Frame, others: &[Rect])
     }
 }
 
-/// The pill at the bottom of a screen: what can be done now, the first part strong. It keeps
-/// clear of `frame` and `others` (see `hint_rect`).
-fn hint(
-    p: &egui::Painter,
-    full: Rect,
-    bottom: f32,
-    parts: &[&str],
-    dim: Color32,
-    frame: Frame,
-    others: &[Rect],
-) {
-    const GAP: f32 = 18.0;
+/// Between the parts of the hint.
+const HINT_GAP: f32 = 18.0;
+
+/// The parts of the hint laid out, the first strong, and how wide the pill with them is.
+fn hint_text(p: &egui::Painter, parts: &[&str], dim: Color32) -> (Vec<Arc<egui::Galley>>, f32) {
     let galleys: Vec<_> = parts
         .iter()
         .enumerate()
@@ -204,15 +197,30 @@ fn hint(
         })
         .collect();
     let width = galleys.iter().map(|g| g.size().x).sum::<f32>()
-        + GAP * galleys.len().saturating_sub(1) as f32
+        + HINT_GAP * galleys.len().saturating_sub(1) as f32
         + 40.0;
+    (galleys, width)
+}
+
+/// The pill at the bottom of a screen: what can be done now, the first part strong. It keeps
+/// clear of `frame` and `others` (see `hint_rect`).
+fn hint(
+    p: &egui::Painter,
+    full: Rect,
+    bottom: f32,
+    parts: &[&str],
+    dim: Color32,
+    frame: Frame,
+    others: &[Rect],
+) {
+    let (galleys, width) = hint_text(p, parts, dim);
     let r = hint_rect(full, width, bottom, frame, others);
     glass(p, r, 20.0, true);
     let mut x = r.min.x + 20.0;
     for g in galleys {
         let w = g.size().x;
         p.galley(pos2(x, r.center().y - g.size().y / 2.0), g, dim);
-        x += w + GAP;
+        x += w + HINT_GAP;
     }
 }
 
