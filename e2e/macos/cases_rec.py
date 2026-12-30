@@ -12,6 +12,8 @@ FRAME_SIZE = (1440, 900)
 VIDEO_SIZE = (2 * FRAME_SIZE[0], 2 * FRAME_SIZE[1])
 # A moving area: the counter and the square of the backdrop.
 MOVE_AREA = (1060, 420, 1760, 760)
+# The hint's dark pill over the dimmed picture.
+HINT_GLASS = (44, 46, 53)
 
 
 def park(c):
@@ -299,19 +301,47 @@ def rec05(c):
     c.eyes("hint 'Drag to choose the area to record'")
 
 
-@case("REC-06", timeout=420)
+def handles_free(c, label, img):
+    """All 8 round handles of the frame show: none of the dark glass lies over them. (A shadow
+    may grey them a little.)"""
+    x1, y1, x2, y2 = last_frame(c)
+    middle = ((x1 + x2) // 2, (y1 + y2) // 2)
+    hidden = [(x, y) for x in (x1, middle[0], x2) for y in (y1, middle[1], y2)
+              if (x, y) != middle and not all(min(img.pixel(x + dx, y + dy)) >= 190
+                                              for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2)))]
+    c.ok("%s: all 8 handles free" % label, not hidden, "covered at %s" % hidden if hidden else None)
+
+
+def hint_at(img, top):
+    """Whether the hint's dark pill is there, its upper edge at `top`."""
+    return images.share(img, HINT_GLASS, (790, top + 8, 990, top + 32), tol=18) > 0.6
+
+
+@case("REC-06", timeout=900)
 def rec06(c):
     c.open()
-    for name, area in (("small", (900, 500, 1020, 580)), ("near the bottom", (500, 1060, 800, 1170))):
+    # Name, area and whether the hint has to go to the top.
+    areas = (("small", (900, 500, 1020, 580), False),
+             ("short", (700, 500, 1060, 625), False),
+             ("very short", (700, 500, 1060, 570), False),
+             ("tiny", (900, 500, 924, 524), False),
+             ("near the bottom", (500, 1060, 800, 1170), True),
+             ("near the bottom, under the hint", (760, 1000, 1160, 1170), True),
+             ("tall and narrow", (1300, 40, 1500, 1180), False))
+    for name, area, top in areas:
         c.open_record_overlay()
         draw_frame(c, area)
         x, y = record_button_pos(c)
-        c.shot(name + " area")
-        below = y > area[3]
-        c.ok("%s: panel %s the frame" % (name, "below" if below else "above"),
-             (below or y < area[1]) and 0 < x < W and 0 < y < H, "button at %d,%d" % (x, y))
+        img = c.shot(name + " area")
+        c.ok("%s: panel on screen" % name, 0 < x < W and 0 < y < H, "button at %d,%d" % (x, y))
+        handles_free(c, name, img)
+        if top:
+            c.ok("%s: hint at the top, below the menu bar" % name, hint_at(img, 48) and not hint_at(img, H - 50))
+        else:
+            c.ok("%s: hint at the bottom" % name, hint_at(img, H - 50) and not hint_at(img, 48))
         close_overlay(c)
-    c.eyes("all 8 handles stay usable, the panel is fully on screen")
+    c.eyes("the panel, the size pill, the full screen button and the hint are fully on screen "
+           "and do not lie over each other")
 
 
 @case("REC-07", timeout=300)
@@ -596,42 +626,63 @@ def rec21(c):
              [n for n in c.files(RUNTIME) if n.endswith((".mp4", ".mov"))], [])
 
 
-@case("REC-22", timeout=420)
+def usable(c):
+    """The screen without the menu bar and the Dock, as x1, y1, x2, y2 in points."""
+    out = c.vm.sh("""osascript -l JavaScript -e 'ObjC.import("AppKit"); const s = $.NSScreen.mainScreen, """
+                  """f = s.frame, v = s.visibleFrame; [v.origin.x, f.size.height - v.origin.y - v.size.height, """
+                  """v.origin.x + v.size.width, f.size.height - v.origin.y].map(Math.round).join(" ")'""")
+    return tuple(int(v) for v in out.split())
+
+
+def box(w):
+    return (w["x"], w["y"], w["x"] + w["w"], w["y"] + w["h"])
+
+
+@case("REC-22", timeout=600)
 def rec22(c):
     c.open()
     c.start_recording()
+    free = usable(c)
+    c.ok("menu bar and Dock take room", free[1] > 0 and free[3] < H, "%d,%d-%d,%d" % free)
+    timer = ui.BAR["timer"]
 
-    def drag_bar(tx, ty, by="timer"):
-        """Drag to a screen point. macOS takes the window drag over when the app has seen the
-        first move, so the pointer moves a little and waits before it goes on."""
+    def drag_bar(tx, ty, grab=timer):
+        """Drag the pill, taken at `grab`, to a screen point. The pointer moves a little and
+        waits first, so that the slow app has seen the drag start."""
         bar = c.bar()
-        x, y = bar["x"] + ui.BAR[by][0], bar["y"] + ui.BAR[by][1]
+        x, y = bar["x"] + grab[0], bar["y"] + grab[1]
         c.input("press", x, y, "to", x + (12 if tx > x else -12), y, "wait", 2, "to", tx, ty, "wait", 1.5,
                 "release", tx, ty)
         time.sleep(3)
         return bar, c.bar()
 
     old, new = drag_bar(500, 800)
-    want = (500 - ui.BAR["timer"][0], 800 - ui.BAR["timer"][1])
-    c.ok("moves", abs(new["x"] - want[0]) <= 20 and abs(new["y"] - want[1]) <= 10,
+    want = (500 - timer[0], 800 - timer[1])
+    c.ok("moves with the pointer", abs(new["x"] - want[0]) <= 4 and abs(new["y"] - want[1]) <= 4,
          "%d,%d -> %d,%d" % (old["x"], old["y"], new["x"], new["y"]))
-    over = []
-    for name, tx, ty in (("top left", 2, 40), ("bottom right", W - 2, H - 2), ("bottom", W // 2, H - 2),
-                         ("top", W // 2, 30)):
-        _, bar = drag_bar(tx, ty)
-        c.ok("%s edge: still reachable" % name, 0 <= bar["x"] + ui.BAR["timer"][0] <= W
-             and 0 <= bar["y"] + ui.BAR["timer"][1] <= H, "%d,%d" % (bar["x"], bar["y"]))
-        hang = max(-bar["x"], bar["x"] + bar["w"] - W, bar["y"] + bar["h"] - H, 0)
-        if hang:
-            over.append("%s %d points" % (name, hang))
+    # Each pointer target is beyond where the pill may go, and the pill is taken where it would
+    # hang out the most. `sides`: the sides of `free` it then lies against.
+    for name, tx, ty, grab, sides in (
+            ("top left", 2, 8, (44, 40), (0, 1)), ("bottom right", W - 2, H - 2, (18, 8), (2, 3)),
+            ("bottom", W // 2, H - 2, (44, 4), (3,)), ("menu bar", W // 2, 8, (44, 40), (1,)),
+            ("left", 1, 600, timer, (0,)), ("right", W - 2, 600, (18, 22), (2,))):
+        _, bar = drag_bar(tx, ty, grab)
+        got = box(bar)
+        inside = got[0] >= free[0] and got[1] >= free[1] and got[2] <= free[2] and got[3] <= free[3]
+        against = all(abs(got[i] - free[i]) <= 8 for i in sides)
+        c.ok("%s: whole pill on screen, clear of menu bar and Dock, at the edge" % name, inside and against,
+             "%d,%d-%d,%d" % got)
         if name == "bottom":
             c.shot("at the Dock")
-    old, new = drag_bar(800, 600, "pause")
+    before = box(c.bar())
+    c.move(900, 500)
+    time.sleep(2)
+    c.eq("stays where it was released", box(c.bar()), before)
+    old, new = drag_bar(800, 600, ui.BAR["pause"])
     c.ok("a press on a button never drags", (old["x"], old["y"]) == (new["x"], new["y"]))
     c.bar_click("cancel")
     c.wait("buttons work after the move", lambda: not c.bar(), 20)
     c.ok("its X cancels", not c.recording())
-    c.eyes("the pill is above the Dock; part of it outside the screen: %s" % (", ".join(over) or "none"))
 
 
 @case("REC-23", timeout=600)

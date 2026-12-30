@@ -1,4 +1,4 @@
-//! Round corners and tooltips for the window of the recording bar.
+//! Round corners, tooltips and moving for the window of the recording bar.
 
 use objc2::msg_send;
 use objc2::rc::Retained;
@@ -38,6 +38,18 @@ fn windows_titled(title: &str) -> Vec<Retained<AnyObject>> {
         }
     }
     found
+}
+
+/// Puts the top left of the windows with exactly this title at this point, in AppKit's
+/// coordinates: y upwards from the bottom of the main screen.
+pub(super) fn move_window(title: &str, x: f64, y: f64) {
+    for w in windows_titled(title) {
+        // SAFETY: Main thread, as AppKit needs: only the app's own frame code gets here. `w` is
+        // retained, and the selector takes an NSPoint.
+        unsafe {
+            let _: () = msg_send![&*w, setFrameTopLeftPoint: NSPoint::new(x, y)];
+        }
+    }
 }
 
 /// Rounds the corners of the windows with exactly this title. What DyoSnap draws into is opaque

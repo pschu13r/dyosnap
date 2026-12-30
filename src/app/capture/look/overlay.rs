@@ -23,6 +23,8 @@ const PIXELS: u32 = 11;
 /// The card under the loupe.
 const CARD_GAP: f32 = 8.0;
 const CARD_HEIGHT: f32 = 38.0;
+/// How far above the lower edge of the screen the hint of a recording's area goes.
+const AREA_HINT_BOTTOM: f32 = 10.0;
 
 /// Everything the overlay of one screen is drawn from. Areas and points are global, as in
 /// `Select`; `offset` is where the window's top-left is.
@@ -98,6 +100,30 @@ pub(in crate::app::capture) fn overlay(
                 })
     });
 
+    // The record panel, and the size pill with the full screen button: laid out before anything
+    // is drawn, as the hint keeps clear of them.
+    let number = font(13.0, 600);
+    // Linux records one screen: the area stays on the one it is on.
+    let drag = match cfg!(target_os = "linux") {
+        true => "Drag to move or resize",
+        false => "Drag to move or resize, also onto another screen",
+    };
+    let area_parts = [drag, "Enter: record", "Esc: cancel"];
+    let area_dim = Color32::from_rgb(0xdf, 0xe1, 0xe7);
+    let layout = o.rect.filter(|_| buttons).map(|r| {
+        let lr = to_local(r);
+        let panel_rect = panel::place(lr, full, panel::height(*o.options_open, o.has_ff));
+        let size = format!(
+            "{} × {}",
+            (r.width() * o.scale).round(),
+            (r.height() * o.scale).round()
+        );
+        let pill_w = digits_width(painter, &size, &number) + 26.0;
+        let hint_width = hint_text(painter, &area_parts, area_dim).1;
+        let group = size_group(lr, full, panel_rect, hint_width, pill_w + 8.0 + 32.0);
+        (r, panel_rect, size, pill_w, group)
+    });
+
     // The window that a click takes, else the area.
     let area = o.window.or(*o.rect);
     // Dim everything outside it, but only on the screen with the mouse or the area.
@@ -110,6 +136,18 @@ pub(in crate::app::capture) fn overlay(
             let lr = to_local(r);
             if gray {
                 dim_around(painter, full, lr);
+            }
+            // Before the frame: where the hint has no free place, the handles stay on top.
+            if let Some((_, panel_rect, .., group)) = &layout {
+                hint(
+                    painter,
+                    full,
+                    AREA_HINT_BOTTOM,
+                    &area_parts,
+                    area_dim,
+                    Some((lr, true)),
+                    &[*panel_rect, *group],
+                );
             }
             if o.shot {
                 // One pixel wide, on the outer pixels of the area: the last row and column are
@@ -136,76 +174,9 @@ pub(in crate::app::capture) fn overlay(
         None => {}
     }
 
-    // The record panel and the buttons at the top right of the area.
+    // The record panel and the buttons, at the top right of the area where that is free.
     let mut over_ui = false;
-    if let (Some(r), true) = (*o.rect, buttons) {
-        let lr = to_local(r);
-        // Linux records one screen: the area stays on the one it is on.
-        let drag = match cfg!(target_os = "linux") {
-            true => "Drag to move or resize",
-            false => "Drag to move or resize, also onto another screen",
-        };
-        hint(
-            painter,
-            full,
-            10.0,
-            &[drag, "Enter: record", "Esc: cancel"],
-            Color32::from_rgb(0xdf, 0xe1, 0xe7),
-        );
-        let panel_rect = panel::place(lr, full, panel::height(*o.options_open, o.has_ff));
-
-        // Size and "whole screen", at the top right inside the area; above the panel where a
-        // small area leaves no room for both.
-        let size = format!(
-            "{} × {}",
-            (r.width() * o.scale).round(),
-            (r.height() * o.scale).round()
-        );
-        let number = font(13.0, 600);
-        let pill_w = digits_width(painter, &size, &number) + 26.0;
-        let width = pill_w + 8.0 + 32.0;
-        let mut group = Rect::from_min_size(
-            pos2(lr.max.x - 16.0 - width, lr.min.y + 16.0),
-            vec2(width, 32.0),
-        );
-        // The panel left a small area to keep its handles free: these must not cover them
-        // instead. They go to the other side of the area.
-        let side = panel::side(lr, full);
-        if side != panel::Side::Over && panel::covers_handle(group, lr) {
-            let y = match side {
-                panel::Side::Below => {
-                    let above = lr.min.y - panel::APART - 32.0;
-                    if above >= full.min.y + 4.0 {
-                        above
-                    } else {
-                        panel_rect.max.y + 8.0
-                    }
-                }
-                _ => {
-                    let below = lr.max.y + panel::APART;
-                    if below + 32.0 <= full.max.y - 4.0 {
-                        below
-                    } else {
-                        panel_rect.min.y - 8.0 - 32.0
-                    }
-                }
-            };
-            group = Rect::from_min_size(pos2(lr.center().x - width / 2.0, y), group.size());
-        }
-        if group.intersects(panel_rect.expand(6.0)) {
-            let above = panel_rect.min.y - 8.0 - 32.0;
-            let y = if above >= full.min.y + 4.0 {
-                above
-            } else {
-                panel_rect.max.y + 8.0
-            };
-            group = Rect::from_min_size(pos2(panel_rect.center().x - width / 2.0, y), group.size());
-        }
-        let x = group.min.x.clamp(
-            full.min.x + 4.0,
-            (full.max.x - 4.0 - width).max(full.min.x + 4.0),
-        );
-        group = group.translate(vec2(x - group.min.x, 0.0));
+    if let Some((r, panel_rect, size, pill_w, group)) = layout {
         let pill = Rect::from_min_size(group.min, vec2(pill_w, 32.0));
         glass(painter, pill, 16.0, true);
         digits(
@@ -313,6 +284,8 @@ pub(in crate::app::capture) fn overlay(
             34.0,
             &parts,
             Color32::from_rgb(0xd3, 0xd6, 0xdd),
+            area.map(|r| (to_local(r), false)),
+            &[],
         );
     }
     if let (Some(px), Some(tex)) = (px, o.tex) {
@@ -368,6 +341,58 @@ pub(in crate::app::capture) fn overlay(
     }
     end_style(&ctx);
     out
+}
+
+/// Where the size pill and the full screen button, `width` across, go: at the top right inside
+/// the area `lr`. Where they would cover a handle there, the panel or the hint of `hint_width`,
+/// they take the first place that is free of all three: inside the area above the panel, then
+/// above, below or beside the area or the panel, and last a corner of the screen.
+fn size_group(lr: Rect, full: Rect, panel_rect: Rect, hint_width: f32, width: f32) -> Rect {
+    const HEIGHT: f32 = 32.0;
+    // Moved onto the screen, not closer than `top` to its upper edge.
+    let at = |x: f32, y: f32, top: f32| {
+        let x = x.min(full.max.x - 4.0 - width).max(full.min.x + 4.0);
+        let y = y.min(full.max.y - 4.0 - HEIGHT).max(full.min.y + top);
+        Rect::from_min_size(pos2(x, y), vec2(width, HEIGHT))
+    };
+    let free = |r: Rect| {
+        let hint = hint_rect(
+            full,
+            hint_width,
+            AREA_HINT_BOTTOM,
+            Some((lr, true)),
+            &[panel_rect, r],
+        );
+        !panel::covers_handle(r, lr) && !r.intersects(panel_rect.expand(6.0)) && !r.intersects(hint)
+    };
+    let middle = lr.center().x - width / 2.0;
+    let panel_middle = panel_rect.center().x - width / 2.0;
+    let over_panel = panel_rect.min.y - 8.0 - HEIGHT;
+    let inside = at(lr.max.x - 16.0 - width, lr.min.y + 16.0, 4.0);
+    let above_panel = Some(at(panel_middle, over_panel, 4.0)).filter(|r| lr.contains_rect(*r));
+    let right = lr.max.x + panel::APART;
+    let left = lr.min.x - panel::APART - width;
+    // Outside the area they stay as far down as the hint does: below the Mac's notch.
+    let outside = [
+        (middle, lr.min.y - panel::APART - HEIGHT),
+        (middle, lr.max.y + panel::APART),
+        (panel_middle, panel_rect.max.y + 8.0),
+        (panel_middle, over_panel),
+        (right, lr.min.y),
+        (left, lr.min.y),
+        (right, lr.max.y - HEIGHT),
+        (left, lr.max.y - HEIGHT),
+        (full.max.x, full.min.y),
+        (full.min.x, full.min.y),
+        (full.max.x, full.max.y),
+        (full.min.x, full.max.y),
+    ];
+    [Some(inside), above_panel]
+        .into_iter()
+        .flatten()
+        .chain(outside.into_iter().map(|(x, y)| at(x, y, HINT_TOP)))
+        .find(|r| free(*r))
+        .unwrap_or(inside)
 }
 
 pub(super) fn dim_around(painter: &egui::Painter, full: Rect, lr: Rect) {
@@ -638,6 +663,112 @@ mod tests {
                 "{m:?}: {l:?}"
             );
             assert!(!l.contains(m));
+        }
+    }
+
+    /// The panel and the size group of the area `lr` as the overlay lays them out.
+    fn layout(lr: Rect, full: Rect, open: bool, hint_width: f32, width: f32) -> (Rect, Rect) {
+        let panel_rect = panel::place(lr, full, panel::height(open, true));
+        let group = size_group(lr, full, panel_rect, hint_width, width);
+        (panel_rect, group)
+    }
+
+    /// Lengths and positions of an area along a screen side `side` long: from the smallest
+    /// area to the whole side, at both ends, near them and in between.
+    fn spans(side: f32, lengths: &[f32]) -> Vec<(f32, f32)> {
+        let mut spans = Vec::new();
+        for &len in lengths {
+            let room = side - len;
+            for at in [0.0, 4.0, 10.0, 30.0, 45.0, 60.0, 75.0, 90.0, 130.0] {
+                spans.extend([(at, len), (room - at, len)]);
+            }
+            spans.extend([(room * 0.25, len), (room * 0.5, len), (room * 0.75, len)]);
+        }
+        spans.retain(|&(at, len)| at >= 0.0 && at + len <= side);
+        spans
+    }
+
+    #[test]
+    fn the_size_pill_leaves_handles_panel_and_hint_free() {
+        for screen in [vec2(1280.0, 800.0), vec2(1920.0, 1200.0)] {
+            let full = Rect::from_min_size(Pos2::ZERO, screen);
+            let (w, h) = (screen.x, screen.y);
+            let widths = [
+                16.0,
+                20.0,
+                40.0,
+                120.0,
+                200.0,
+                360.0,
+                500.0,
+                900.0,
+                w - 20.0,
+                w,
+            ];
+            let heights = [
+                16.0,
+                20.0,
+                40.0,
+                70.0,
+                100.0,
+                130.0,
+                170.0,
+                400.0,
+                h - 100.0,
+                h,
+            ];
+            let ys = spans(h, &heights);
+            for (x, aw) in spans(w, &widths) {
+                for &(y, ah) in &ys {
+                    let lr = Rect::from_min_size(pos2(x, y), vec2(aw, ah));
+                    for open in [false, true] {
+                        let (panel_rect, group) = layout(lr, full, open, 690.0, 160.0);
+                        let what = format!("{screen:?} {lr:?} open {open}: {group:?}");
+                        assert!(full.contains_rect(group), "off screen, {what}");
+                        assert!(!panel::covers_handle(group, lr), "pill on handle, {what}");
+                        assert!(!group.intersects(panel_rect), "pill on panel, {what}");
+                        let hint = hint_rect(
+                            full,
+                            690.0,
+                            AREA_HINT_BOTTOM,
+                            Some((lr, true)),
+                            &[panel_rect, group],
+                        );
+                        assert!(!group.intersects(hint), "pill on hint, {what}");
+                        assert!(full.contains_rect(panel_rect), "panel off screen, {what}");
+                        // With the options open it may lie over the area.
+                        if !open {
+                            assert!(
+                                !panel::covers_handle(panel_rect, lr),
+                                "panel on handle, {what}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_size_pill_keeps_its_place_where_that_is_free() {
+        let full = Rect::from_min_size(Pos2::ZERO, vec2(1920.0, 1200.0));
+        let area = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(pos2(x, y), vec2(w, h));
+        let group = |lr| layout(lr, full, false, 540.0, 150.0).1;
+        // At the top right inside the area, also on the whole screen.
+        for lr in [area(240.0, 150.0, 1440.0, 900.0), full] {
+            assert_eq!(
+                group(lr).right_top(),
+                pos2(lr.max.x - 16.0, lr.min.y + 16.0)
+            );
+        }
+        // Where the panel is in the way there: above it.
+        let lr = area(700.0, 500.0, 400.0, 150.0);
+        let panel_rect = layout(lr, full, false, 540.0, 150.0).0;
+        assert_eq!(group(lr).max.y, panel_rect.min.y - 8.0);
+        // Too short for that: above the area, not on the handle in the middle of its top.
+        for h in [70.0, 100.0, 125.0, 130.0] {
+            let lr = area(700.0, 500.0, 360.0, h);
+            assert_eq!(group(lr).center_bottom(), pos2(880.0, 488.0), "{h}");
         }
     }
 }
