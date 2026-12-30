@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 /// Opens a file or folder with its default app.
 pub fn open_path(path: &Path) {
@@ -65,6 +66,21 @@ pub fn raise_window(_title: &str) {}
 /// sender leaves the bus, so it stays open.
 static NOTIFY: OnceLock<zbus::Connection> = OnceLock::new();
 
+/// Whether the desktop holds popups back right now. GNOME and other notification
+/// services do not have the property: they never do here.
+async fn inhibited(c: &zbus::Connection) -> bool {
+    c.call_method(
+        Some("org.freedesktop.Notifications"),
+        "/org/freedesktop/Notifications",
+        Some("org.freedesktop.DBus.Properties"),
+        "Get",
+        &("org.freedesktop.Notifications", "Inhibited"),
+    )
+    .await
+    .and_then(|r| r.body().deserialize::<zbus::zvariant::OwnedValue>())
+    .is_ok_and(|v| bool::try_from(v).unwrap_or(false))
+}
+
 /// Shows a desktop notification.
 pub fn notify(title: &str, body: &str) {
     let (title, body) = (title.to_string(), body.to_string());
@@ -77,6 +93,12 @@ pub fn notify(title: &str, body: &str) {
                     NOTIFY.get_or_init(|| new)
                 }
             };
+            // "Saved" comes while the selection overlay is still open, and KDE holds popups
+            // back for a fullscreen window. Wait for it to close, but send in any case.
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_secs(1) && inhibited(c).await {
+                std::thread::sleep(Duration::from_millis(10));
+            }
             let hints: HashMap<&str, zbus::zvariant::Value> = HashMap::new();
             c.call_method(
                 Some("org.freedesktop.Notifications"),
