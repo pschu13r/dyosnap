@@ -20,7 +20,7 @@ for macOS (Apple Silicon) and Linux (Wayland, x86_64 and arm64).
 - **Extra folders:** add up to 9 more save folders in Settings and
   give each its own shortcut. Press it, pick an area, and the picture lands in that folder.
 - **Fast and light:** while it waits in the menu bar, it uses 0% CPU and about 100 MB of
-  memory (M1 Pro, macOS 27). The download is about 7 MB on macOS, about 17 MB installed,
+  memory (M1 Pro, macOS 27). The download is about 8 MB on macOS, about 18 MB installed,
   ffmpeg included.
 - **Free and open source. No account, no cloud, no ads, no subscription.** DyoSnap makes no network
   connections. Your captures stay on your computer.
