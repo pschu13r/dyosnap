@@ -522,8 +522,9 @@ class Case:
             if self.be.name == "gnome":  # the message tray has title and body
                 return next((b for b in banners if "Saved" in b), None)
             # DyoSnap's popup is low; Plasma's "Unread Notification" summary (which it shows
-            # instead when "Do Not Disturb" swallowed the popup) has a button and is taller.
-            return next((b for b in banners if int(b.split()[1].split("@")[0].split("x")[1]) <= 100), None)
+            # instead when "Do Not Disturb" swallowed the popup) has a button and is taller:
+            # 122 px, while DyoSnap's popup with a wrapped path is 108 px.
+            return next((b for b in banners if int(b.split()[1].split("@")[0].split("x")[1]) <= 115), None)
         sent = next((c for c in self.notify_calls() if "Saved" in c), None)
         try:
             banner = self.wait("notification", shown, 4)
