@@ -349,14 +349,7 @@ impl eframe::App for DyoSnap {
                     .select
                     .as_ref()
                     .and_then(|s| {
-                        let list: Vec<platform::Display> = s
-                            .screens
-                            .iter()
-                            .map(|x| platform::Display {
-                                bounds: x.bounds,
-                                scale: x.scale,
-                            })
-                            .collect();
+                        let list = capture::displays_of(&s.screens);
                         if list.is_empty() {
                             return None;
                         }
@@ -466,8 +459,7 @@ impl eframe::App for DyoSnap {
 
         // ⌘W closes the picture editor (or video) and puts the window away, like ⌘W in other Mac apps.
         if close_key {
-            self.close_document(&ctx);
-            self.close_after_save = true;
+            self.finish_document(&ctx);
         }
         self.editor_shortcuts(&ctx);
         self.put_away_closed(&ctx);

@@ -3,19 +3,15 @@
 use super::*;
 use crate::editor::Origin;
 
-/// The picture as the bytes of a file; the format follows the extension of `dest`. `dpi`
+/// The picture as the bytes of a file; the format follows the extension `ext`. `dpi`
 /// is the resolution it carries (macOS, see `picture_scale`); Linux passes none.
 pub(super) fn encode_image(
     img: &image::RgbaImage,
-    dest: &Path,
+    ext: &str,
     jpeg_quality: u8,
     dpi: Option<[f32; 2]>,
 ) -> Result<Vec<u8>, String> {
-    let ext = dest
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("png")
-        .to_lowercase();
+    let ext = ext.to_lowercase();
     let mut out = std::io::Cursor::new(Vec::new());
     if ext == "jpg" || ext == "jpeg" {
         let rgb = image::DynamicImage::ImageRgba8(img.clone()).to_rgb8();
@@ -49,9 +45,8 @@ pub(super) fn encode_image(
 fn save_png(img: &image::RgbaImage, path: &Path, dpi: Option<[f32; 2]>) -> bool {
     match dpi {
         None => img.save(path).is_ok(),
-        Some(_) => {
-            encode_image(img, path, 100, dpi).is_ok_and(|bytes| std::fs::write(path, bytes).is_ok())
-        }
+        Some(_) => encode_image(img, "png", 100, dpi)
+            .is_ok_and(|bytes| std::fs::write(path, bytes).is_ok()),
     }
 }
 
@@ -216,14 +211,16 @@ pub(super) fn is_picture(p: &Path) -> bool {
         .is_some_and(|e| matches!(e.to_lowercase().as_str(), "png" | "jpg" | "jpeg"))
 }
 
+/// A video file DyoSnap can play (see `open_file`).
+pub(super) fn is_video(p: &Path) -> bool {
+    p.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| matches!(e.to_lowercase().as_str(), "mp4" | "mov" | "m4v"))
+}
+
 impl DyoSnap {
     pub(super) fn open_file(&mut self, ctx: &egui::Context, p: &Path) {
-        let ext = p
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("")
-            .to_lowercase();
-        if matches!(ext.as_str(), "mp4" | "mov" | "m4v") {
+        if is_video(p) {
             if self.ffmpeg.is_some() {
                 let name = p
                     .file_stem()
@@ -258,20 +255,12 @@ impl DyoSnap {
                         .unwrap_or("Picture")
                         .to_string()
                 };
-                #[cfg(target_os = "macos")]
-                let ppp = super::picture_scale::file_scale(p).unwrap_or(self.unknown_ppp());
-                #[cfg(not(target_os = "macos"))]
-                let ppp = self.unknown_ppp();
-                let mut ed = Editor::new(img.to_rgba8(), name.clone(), ppp);
-                #[cfg(target_os = "macos")]
-                {
-                    ed.dpi = super::picture_scale::file_dpi(p);
-                }
+                let mut ed = self.editor_from_file(&img, p, name.clone(), None);
                 if p.starts_with(&self.settings.save_dir) {
                     ed.saved = Some(p.to_path_buf());
                     ed.saved_name = name;
                 }
-                self.set_editor(ctx, ed);
+                self.set_editor(ed);
             }
             Err(e) => self.toast(format!("Could not open the picture: {e}"), None),
         }
@@ -340,7 +329,33 @@ impl DyoSnap {
         }
     }
 
-    pub(super) fn set_editor(&mut self, ctx: &egui::Context, mut ed: Editor) {
+    /// An editor for the picture `img` decoded from `file`. `ppp` is its scale if the caller
+    /// knows it; else macOS reads the scale from the file and Linux takes the screen's.
+    /// macOS: the editor also keeps the resolution of the file.
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+    pub(super) fn editor_from_file(
+        &self,
+        img: &image::DynamicImage,
+        file: &Path,
+        name: String,
+        ppp: Option<f32>,
+    ) -> Editor {
+        #[cfg(target_os = "macos")]
+        let ppp = ppp.or_else(|| super::picture_scale::file_scale(file));
+        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+        let mut ed = Editor::new(
+            img.to_rgba8(),
+            name,
+            ppp.unwrap_or_else(|| self.unknown_ppp()),
+        );
+        #[cfg(target_os = "macos")]
+        {
+            ed.dpi = super::picture_scale::file_dpi(file);
+        }
+        ed
+    }
+
+    pub(super) fn set_editor(&mut self, mut ed: Editor) {
         // A freshly opened picture is not an edit; don't copy it again.
         self.clip_version = ed.version;
         self.clip_due = None;
@@ -364,7 +379,6 @@ impl DyoSnap {
             ed.origin = Origin::Traded;
         }
         self.ed = Some(ed);
-        let _ = ctx;
     }
 
     /// After each edit, put the finished picture on the clipboard (quietly, in the background).
@@ -559,23 +573,13 @@ impl DyoSnap {
                 let dpi = super::picture_scale::file_dpi(src);
                 #[cfg(not(target_os = "macos"))]
                 let dpi = None;
-                encode_image(
-                    &img.to_rgba8(),
-                    Path::new(&format!("x.{ext}")),
-                    self.settings.jpeg_quality,
-                    dpi,
-                )
-                .ok()?
+                encode_image(&img.to_rgba8(), ext, self.settings.jpeg_quality, dpi).ok()?
             }
         };
         write_new(dir, name, ext, &bytes).ok()
     }
 
     pub(super) fn save_picture(&mut self, save_as: bool) -> Option<PathBuf> {
-        self.save_picture_ex(save_as, true)
-    }
-
-    pub(super) fn save_picture_ex(&mut self, save_as: bool, close: bool) -> Option<PathBuf> {
         if save_as {
             let fmt = self.settings.format;
             let name = self.ed.as_ref()?.name.clone();
@@ -591,7 +595,7 @@ impl DyoSnap {
             self.spawn_dialog(&ctx, DialogKind::SaveAs, d.save_file());
             return None;
         }
-        self.save_picture_at(None, close)
+        self.save_picture_at(None, true)
     }
 
     /// Saves the picture to `dest`, or to its usual place in the save folder.
@@ -621,10 +625,11 @@ impl DyoSnap {
             }
         };
         let img = ed.flatten(&font);
-        let probe = target
-            .clone()
-            .unwrap_or_else(|| PathBuf::from(format!("x.{}", fmt.ext())));
-        let written = encode_image(&img, &probe, q, ed.dpi).and_then(|bytes| match &target {
+        let ext = match &target {
+            Some(d) => d.extension().and_then(|e| e.to_str()).unwrap_or("png"),
+            None => fmt.ext(),
+        };
+        let written = encode_image(&img, ext, q, ed.dpi).and_then(|bytes| match &target {
             Some(d) => std::fs::write(d, bytes)
                 .map(|_| d.clone())
                 .map_err(|e| e.to_string()),
@@ -647,8 +652,7 @@ impl DyoSnap {
                 // Like the original: saving finishes the picture and closes the editor.
                 if close {
                     let ctx = self.egui_ctx.clone();
-                    self.close_document(&ctx);
-                    self.close_after_save = true;
+                    self.finish_document(&ctx);
                     platform::notify("Saved", &short_path(&dest));
                 }
                 Some(dest)
@@ -668,7 +672,7 @@ impl DyoSnap {
         let dpi = ed.dpi;
         // The path needs a saved file; save first (without closing: that comes below).
         let saved = if self.settings.copy_path {
-            self.save_picture_ex(false, false)
+            self.save_picture_at(None, false)
         } else {
             None
         };
@@ -677,8 +681,7 @@ impl DyoSnap {
             self.toast("Copied to clipboard", saved);
             // Like Save: copying finishes the picture, it goes on in another app.
             let ctx = self.egui_ctx.clone();
-            self.close_document(&ctx);
-            self.close_after_save = true;
+            self.finish_document(&ctx);
         } else {
             self.toast("Could not copy the picture", None);
         }
@@ -816,6 +819,12 @@ impl DyoSnap {
         self.handed_out.clear();
         self.keep_edit();
         last_edit::wait_for_writes();
+    }
+
+    /// Closes the document and puts the window away once it is gone (see `close_after_save`).
+    pub(super) fn finish_document(&mut self, ctx: &egui::Context) {
+        self.close_document(ctx);
+        self.close_after_save = true;
     }
 
     /// Closes the picture editor and the video, keeping the edit (see `keep_edit`), and frees

@@ -56,7 +56,10 @@ impl DyoSnap {
         ctx.send_viewport_cmd(ViewportCommand::Focus);
         self.visible = true;
         // Wayland ignores `Focus`; there the window needs the desktop's token.
-        self.raise = true;
+        #[cfg(target_os = "linux")]
+        {
+            self.raise = true;
+        }
     }
 
     /// Shows the window with what was just opened. macOS: a hidden window still holds its

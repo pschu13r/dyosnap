@@ -257,7 +257,7 @@ impl DyoSnap {
                     // Read before the open editor is written in its place.
                     last_edit::Source::Slot => {
                         if let Some(ed) = last_edit::load(self.unknown_ppp()) {
-                            self.set_editor(ctx, ed);
+                            self.set_editor(ed);
                             self.show_document(ctx);
                             return;
                         }
@@ -276,21 +276,19 @@ impl DyoSnap {
                     } else {
                         name
                     };
+                    let file = latest_capture_path().unwrap_or_default();
+                    let ppp = ppp.unwrap_or_else(|| self.unknown_ppp());
                     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
-                    let mut ed = Editor::new(
-                        img.to_rgba8(),
-                        name,
-                        ppp.unwrap_or_else(|| self.unknown_ppp()),
-                    );
+                    let mut ed = self.editor_from_file(&img, &file, name, Some(ppp));
                     #[cfg(target_os = "macos")]
                     {
                         // A copy kept by an older version may have none; its note says the scale.
-                        ed.dpi = latest_capture_path()
-                            .and_then(|p| super::picture_scale::file_dpi(&p))
-                            .or_else(|| ppp.map(super::picture_scale::scale_dpi));
+                        ed.dpi = ed
+                            .dpi
+                            .or_else(|| Some(super::picture_scale::scale_dpi(ppp)));
                     }
                     ed.origin = crate::editor::Origin::Latest;
-                    self.set_editor(ctx, ed);
+                    self.set_editor(ed);
                 } else if let Some(p) = recent_files(&self.settings.save_dir, 20)
                     .into_iter()
                     .find(|p| is_picture(p))
@@ -451,18 +449,9 @@ impl DyoSnap {
         if platform::clipboard_png_to_file(&tmp) {
             match image::open(&tmp) {
                 Ok(img) => {
-                    #[cfg(target_os = "macos")]
-                    let ppp = super::picture_scale::file_scale(&tmp).unwrap_or(self.unknown_ppp());
-                    #[cfg(not(target_os = "macos"))]
-                    let ppp = self.unknown_ppp();
-                    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
-                    let mut ed =
-                        Editor::new(img.to_rgba8(), self.settings.make_name("Screenshot"), ppp);
-                    #[cfg(target_os = "macos")]
-                    {
-                        ed.dpi = super::picture_scale::file_dpi(&tmp);
-                    }
-                    self.set_editor(ctx, ed);
+                    let name = self.settings.make_name("Screenshot");
+                    let ed = self.editor_from_file(&img, &tmp, name, None);
+                    self.set_editor(ed);
                     // It came from there.
                     self.note_clipboard(OnClipboard::Picture);
                 }

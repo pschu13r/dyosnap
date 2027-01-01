@@ -232,15 +232,20 @@ pub(in crate::app) enum SelectOut {
     Shot(Rect),
 }
 
-/// The area `r` (global points) of the frozen pictures as a PNG in the temp folder.
-pub(in crate::app) fn crop_screens(screens: &[SelScreen], r: Rect) -> Option<PathBuf> {
-    let list: Vec<platform::Display> = screens
+/// The screens of a selection as `platform` displays.
+pub(in crate::app) fn displays_of(screens: &[SelScreen]) -> Vec<platform::Display> {
+    screens
         .iter()
         .map(|s| platform::Display {
             bounds: s.bounds,
             scale: s.scale,
         })
-        .collect();
+        .collect()
+}
+
+/// The area `r` (global points) of the frozen pictures as a PNG in the temp folder.
+pub(in crate::app) fn crop_screens(screens: &[SelScreen], r: Rect) -> Option<PathBuf> {
+    let list = displays_of(screens);
     if list.is_empty() {
         return None;
     }

@@ -252,10 +252,10 @@ pub struct DyoSnap {
     /// macOS keeps it in `platform`.
     last_area: Option<Rect>,
     /// Linux: "Open from Clipboard" waits for the window's focus since then (see `logic`).
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg(target_os = "linux")]
     clipboard_wait: Option<Instant>,
     /// Linux: put the open main window in front in the next frame (see `logic`).
-    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    #[cfg(target_os = "linux")]
     raise: bool,
     /// macOS: when to show the arrow again after a crosshair (see `platform::reset_cursor`),
     /// and whether the selection overlay was open in the last frame.
@@ -375,7 +375,9 @@ impl DyoSnap {
             resent: 0,
             perm_prompt: false,
             last_area: None,
+            #[cfg(target_os = "linux")]
             clipboard_wait: None,
+            #[cfg(target_os = "linux")]
             raise: false,
             perm_asking: false,
             cursor_reset_at: None,

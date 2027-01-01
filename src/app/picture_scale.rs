@@ -345,7 +345,13 @@ pub(super) mod tests {
         let p = dir.join(name);
         std::fs::write(
             &p,
-            crate::app::files::encode_image(&gradient(), &p, 90, dpi).unwrap(),
+            crate::app::files::encode_image(
+                &gradient(),
+                p.extension().and_then(|e| e.to_str()).unwrap(),
+                90,
+                dpi,
+            )
+            .unwrap(),
         )
         .unwrap();
         p

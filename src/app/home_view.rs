@@ -87,12 +87,6 @@ fn put(p: &egui::Painter, x: f32, y: f32, galley: Arc<egui::Galley>) {
     p.galley(at, galley, Color32::WHITE);
 }
 
-fn is_video(p: &Path) -> bool {
-    p.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| matches!(e.to_lowercase().as_str(), "mp4" | "mov" | "m4v"))
-}
-
 fn stamp(p: &Path) -> (Option<std::time::SystemTime>, u64) {
     p.metadata()
         .map(|m| (m.modified().ok(), m.len()))

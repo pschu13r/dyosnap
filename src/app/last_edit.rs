@@ -174,7 +174,7 @@ pub(super) fn save(ed: &Editor) {
         }
         if file.base == BaseRef::Own {
             let tmp = png.with_extension("png.tmp");
-            let ok = encode_image(&base, &png, 100, file.dpi)
+            let ok = encode_image(&base, "png", 100, file.dpi)
                 .ok()
                 .is_some_and(|b| std::fs::write(&tmp, b).is_ok())
                 && std::fs::rename(&tmp, &png).is_ok();

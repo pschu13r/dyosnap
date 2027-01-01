@@ -595,18 +595,14 @@ impl DyoSnap {
             AfterCapture::OpenEditor => {
                 match image::open(&path) {
                     Ok(img) => {
-                        let mut ed = Editor::new(img.to_rgba8(), name.clone(), ppp);
+                        let mut ed = self.editor_from_file(&img, &path, name.clone(), Some(ppp));
                         ed.mark_latest_base();
                         ed.origin = crate::editor::Origin::Latest;
-                        #[cfg(target_os = "macos")]
-                        {
-                            ed.dpi = super::picture_scale::file_dpi(&path);
-                        }
                         if let Some(p) = &saved {
                             ed.saved = Some(p.clone());
                             ed.saved_name = name;
                         }
-                        self.set_editor(ctx, ed);
+                        self.set_editor(ed);
                         // A window capture has no area: then the mouse is on what was taken.
                         self.open_on = area.or_else(|| {
                             platform::mouse_position().map(|m| Rect::from_min_size(m, Vec2::ZERO))
