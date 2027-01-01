@@ -144,8 +144,10 @@ fn uri_to_path(uri: &str) -> Option<PathBuf> {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%'
-            && b.len() >= i + 3
-            && let Ok(v) = u8::from_str_radix(&rest[i + 1..i + 3], 16)
+            && let Some(hex) = b.get(i + 1..i + 3)
+            && let Some(v) = std::str::from_utf8(hex)
+                .ok()
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
         {
             out.push(v);
             i += 3;
@@ -167,4 +169,30 @@ fn path_to_uri(p: &Path) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_a_uri() {
+        assert_eq!(
+            uri_to_path("file:///a/b%20c.png"),
+            Some(PathBuf::from("/a/b c.png"))
+        );
+        assert_eq!(
+            uri_to_path("file://localhost/a%C3%A9"),
+            Some(PathBuf::from("/aé"))
+        );
+        assert_eq!(uri_to_path("https://x/y"), None);
+    }
+
+    #[test]
+    fn a_malformed_uri_does_not_panic() {
+        // The byte after "%a" is the first half of a two-byte character.
+        assert_eq!(uri_to_path("file:///x/%aé"), Some(PathBuf::from("/x/%aé")));
+        assert_eq!(uri_to_path("file:///x/%"), Some(PathBuf::from("/x/%")));
+        assert_eq!(uri_to_path("file:///x/%4"), Some(PathBuf::from("/x/%4")));
+    }
 }
