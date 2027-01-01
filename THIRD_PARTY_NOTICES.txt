@@ -2694,7 +2694,7 @@ DEALINGS IN THE SOFTWARE.
 MIT License (MIT)
 
 Used by:
-  - libc 0.2.191  https://crates.io/crates/libc/0.2.191
+  - libc 0.2.192  https://crates.io/crates/libc/0.2.192
 
 Copyright (c) The Rust Project Developers
 
@@ -3135,7 +3135,7 @@ MIT License (MIT)
 Used by:
   - global-hotkey 0.11.0  https://crates.io/crates/global-hotkey/0.11.0
   - muda 0.22.2  https://crates.io/crates/muda/0.22.2
-  - tray-icon 0.28.0  https://crates.io/crates/tray-icon/0.28.0
+  - tray-icon 0.29.0  https://crates.io/crates/tray-icon/0.29.0
 
 MIT License
 
