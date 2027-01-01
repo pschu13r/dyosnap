@@ -289,6 +289,27 @@ class Case:
                 return value
             time.sleep(0.1)
 
+    def act_until(self, do, done, timeout=3, tries=3):
+        """A click or key that must show an effect: do() it, and while done() does not hold
+        after `timeout` seconds do it again, up to `tries` times. The VMs now and then lose one
+        synthetic input. Each repeat is noted in the log. Returns whether the effect showed; the
+        caller checks it. `done` must tell the new state, because a repeated toggle (Space)
+        would undo the first one."""
+        for attempt in range(1, tries + 1):
+            do()
+            if self.until(done, timeout):
+                return True
+            self.env.log("  note: input %d had no effect" % attempt)
+        return False
+
+    def toast_seen(self, text):
+        """The app writes every toast to its log (the toast itself is on screen for 4 s only)."""
+        return any("toast: " in line and text in line for line in self.app_log().splitlines())
+
+    def check_toast(self, text, timeout=10):
+        """A check: the app showed a toast that contains `text`."""
+        return self.ok("toast %r" % text, self.until(lambda: self.toast_seen(text), timeout))
+
     def act(self, do, timeout, win=None):
         """Run do(), then wait until the screen (or the window `win`) has changed and two
         pictures in a row are equal; `timeout` seconds at the latest. For input that opens a

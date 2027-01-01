@@ -253,6 +253,40 @@ class Case:
             time.sleep(0.5)
         return last
 
+    def until(self, fn, timeout):
+        """Before a check, instead of a fixed pause: back as soon as fn() holds, else after
+        `timeout` seconds. It never fails a case itself: the check that follows decides."""
+        end = time.time() + timeout
+        while True:
+            try:
+                value = fn()
+            except (Stop, OSError, ValueError, TypeError, KeyError, IndexError):  # not there yet
+                value = None
+            if value or time.time() >= end:
+                return value
+            time.sleep(0.1)
+
+    def act_until(self, do, done, timeout=3, tries=3):
+        """A click or key that must show an effect: do() it, and while done() does not hold
+        after `timeout` seconds do it again, up to `tries` times. The VMs now and then lose one
+        synthetic input. Each repeat is noted in the log. Returns whether the effect showed; the
+        caller checks it. `done` must tell the new state, because a repeated toggle (Space)
+        would undo the first one."""
+        for attempt in range(1, tries + 1):
+            do()
+            if self.until(done, timeout):
+                return True
+            self.env.log("  note: input %d had no effect" % attempt)
+        return False
+
+    def toast_seen(self, text):
+        """The app writes every toast to its log (the toast itself is on screen for 4 s only)."""
+        return any("toast: " in line and text in line for line in self.app_log().splitlines())
+
+    def check_toast(self, text, timeout=10):
+        """A check: the app showed a toast that contains `text`."""
+        return self.ok("toast %r" % text, self.until(lambda: self.toast_seen(text), timeout))
+
     # --- evidence -----------------------------------------------------------------
     def screen(self):
         """A screenshot in points, for checks only (not kept)."""

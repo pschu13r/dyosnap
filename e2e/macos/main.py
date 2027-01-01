@@ -33,6 +33,10 @@ def fatal(message):
     sys.exit(4)
 
 
+GATE = ("CAP-01", "REC-02", "EDIT-01", "FILE-01")  # run first; one failing ends the run
+STOP_AFTER = 4  # failures in a row that end the run
+
+
 class Timeout(BaseException):  # not caught by the "except Exception" of a case
     pass
 
@@ -174,6 +178,26 @@ def run_case(env, cid):
     return verdict, " ".join(text.replace(env.home, "~").replace("${HOME:?}", "~").split())
 
 
+def run_retrying(env, cid):
+    """A failed case runs once more, from a fresh start. Passing on that try is its own verdict
+    (never a plain pass); failing again is a fail with both reasons."""
+    verdict, first = run_case(env, cid)
+    if verdict != "fail":
+        return verdict, first
+    env.log("retry %s: the first try failed: %s" % (cid, first))
+    stem = "%s-macos" % cid
+    for name in os.listdir(env.out):  # keep the pictures of the first try
+        if name.startswith(stem):
+            os.replace(os.path.join(env.out, name), os.path.join(env.out, name.replace(stem, stem + "-try1", 1)))
+    first = first.replace(stem, stem + "-try1")
+    verdict, text = run_case(env, cid)
+    if verdict == "pass":
+        return "passed-on-second-try", "%s (first try: %s)" % (text, first)
+    if verdict == "look":
+        return "look", "%s (second try; the first failed: %s)" % (text, first)
+    return "fail", "%s (first try: %s)" % (text, first)
+
+
 def main():
     if len(sys.argv) < 5:
         fatal("usage: main.py <vm> <DyoSnap.app> <out folder> ID...")
@@ -188,6 +212,10 @@ def main():
     def line(cid, verdict, text):
         print("%s %s  %s" % (cid, verdict, text), flush=True)
         log("RESULT %s %s  %s" % (cid, verdict, text))
+
+    def stop(reason):
+        print("ABORT " + reason, flush=True)
+        log("ABORT " + reason)
 
     def unscripted(cid):
         return None if cid in framework.CASES else REASONS.get(cid, "no script yet")
@@ -226,17 +254,27 @@ def main():
         log(traceback.format_exc())
         fatal("could not prepare the VM: %s" % e)
 
-    failed = 0
+    failed = row = 0
     try:
         preflight(env)
-        for cid in ids:
+        for cid in [i for i in GATE if i in ids] + [i for i in ids if i not in GATE]:
             reason = unscripted(cid)
             if reason:
                 line(cid, "not scripted", reason)
                 continue
-            verdict, text = run_case(env, cid)
-            failed += verdict == "fail"
+            verdict, text = run_retrying(env, cid)
             line(cid, verdict, text)
+            if verdict != "fail":
+                row = 0
+                continue
+            failed += 1
+            row += 1
+            if cid in GATE:
+                stop("basics broke: %s failed, the rest of the run is not worth it" % cid)
+                break
+            if row >= STOP_AFTER:
+                stop("%d cases failed in a row" % row)
+                break
     finally:
         try:
             vm.sh('pkill -x dyosnap; pkill -f "guest/backdrop.js"; rm -f "${G:?}/moving"; sleep 1; true')
