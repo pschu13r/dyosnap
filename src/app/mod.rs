@@ -460,8 +460,10 @@ impl DyoSnap {
     }
 
     pub(super) fn toast(&mut self, text: impl Into<String>, path: Option<PathBuf>) {
+        let text = text.into();
+        log::info!(target: "dyosnap", "toast: {text}");
         self.toast = Some(Toast {
-            text: text.into(),
+            text,
             until: Instant::now() + Duration::from_secs(4),
             path,
             action: None,
@@ -470,8 +472,10 @@ impl DyoSnap {
 
     /// A toast with a button. It stays longer, so there is time to reach the button.
     pub(super) fn toast_action(&mut self, text: impl Into<String>, label: &'static str, run: fn()) {
+        let text = text.into();
+        log::info!(target: "dyosnap", "toast: {text}");
         self.toast = Some(Toast {
-            text: text.into(),
+            text,
             until: Instant::now() + Duration::from_secs(8),
             path: None,
             action: Some(ToastAction { label, run }),
