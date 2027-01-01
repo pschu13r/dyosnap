@@ -99,6 +99,7 @@ fn main() -> eframe::Result<()> {
         "DyoSnap",
         make_options(),
         Box::new(move |cc| {
+            cc.egui_ctx.add_plugin(platform::TextClipboard);
             Ok(Box::new(app::DyoSnap::new(
                 &cc.egui_ctx,
                 screenshot,

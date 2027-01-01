@@ -253,3 +253,101 @@ mod tests {
         !crc
     }
 }
+
+/// The text on the clipboard, if there is any.
+fn clipboard_text() -> Option<String> {
+    objc2::rc::autoreleasepool(|_| {
+        // SAFETY: An NSString constant of AppKit, set when the framework is loaded and never
+        // changed.
+        let ty = unsafe { NSPasteboardTypeString };
+        NSPasteboard::generalPasteboard()
+            .stringForType(ty)
+            .map(|s| s.to_string())
+    })
+}
+
+/// What egui-winit pastes: a mark that `TextClipboard` swaps for the real text.
+const PASTE_MARK: &str = "\0dyosnap-paste";
+
+/// Makes copy, cut and paste in text fields use NSPasteboard, in every window. eframe is
+/// built without its clipboard (it would bring arboard and an image decoder for TIFF):
+/// what is left in egui-winit is a string inside the app, pasted on Cmd+V, and nothing
+/// at all happens while that is empty. So it always holds the mark.
+pub struct TextClipboard;
+
+impl eframe::egui::Plugin for TextClipboard {
+    fn debug_name(&self) -> &'static str {
+        "text clipboard"
+    }
+
+    fn input_hook(&mut self, _ctx: &eframe::egui::Context, input: &mut eframe::egui::RawInput) {
+        input.events.retain_mut(|e| match e {
+            eframe::egui::Event::Paste(text) if text == PASTE_MARK => {
+                *text = clipboard_text().unwrap_or_default().replace("\r\n", "\n");
+                !text.is_empty()
+            }
+            _ => true,
+        });
+    }
+
+    fn output_hook(&mut self, _ctx: &eframe::egui::Context, output: &mut eframe::egui::FullOutput) {
+        use eframe::egui::OutputCommand;
+        let commands = &mut output.platform_output.commands;
+        for command in commands.iter() {
+            if let OutputCommand::CopyText(text) = command {
+                copy_text(text);
+            }
+        }
+        // Last, so it is what stays in egui-winit.
+        commands.push(OutputCommand::CopyText(PASTE_MARK.into()));
+    }
+}
+
+#[cfg(test)]
+mod text_tests {
+    use super::*;
+    use eframe::egui;
+
+    /// Runs one frame with the events and returns the events egui saw.
+    fn frame(ctx: &egui::Context, events: Vec<egui::Event>) -> Vec<egui::Event> {
+        let mut seen = Vec::new();
+        let raw = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(raw, |ui| seen = ui.input(|i| i.events.clone()));
+        out.textures_delta.clear();
+        // What the plugin leaves for egui-winit to keep.
+        assert!(matches!(
+            out.platform_output.commands.last(),
+            Some(egui::OutputCommand::CopyText(t)) if t == PASTE_MARK
+        ));
+        seen
+    }
+
+    /// Uses the real pasteboard (and puts its text back), so it runs on request only:
+    /// `cargo test text_clipboard -- --ignored`.
+    #[test]
+    #[ignore]
+    fn text_clipboard_round_trip() {
+        let before = clipboard_text();
+        let ctx = egui::Context::default();
+        ctx.add_plugin(TextClipboard);
+        copy_text("one\r\ntwo");
+        let seen = frame(&ctx, vec![egui::Event::Paste(PASTE_MARK.into())]);
+        assert!(
+            seen.iter()
+                .any(|e| matches!(e, egui::Event::Paste(t) if t == "one\ntwo"))
+        );
+        // Copy from a text field goes to the pasteboard.
+        let copy = egui::OutputCommand::CopyText("from egui".into());
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.ctx().output_mut(|o| o.commands.push(copy.clone()))
+        });
+        out.textures_delta.clear();
+        assert_eq!(clipboard_text().as_deref(), Some("from egui"));
+        if let Some(t) = before {
+            copy_text(&t);
+        }
+    }
+}
