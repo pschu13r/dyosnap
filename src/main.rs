@@ -5,6 +5,7 @@
 
 mod about;
 mod app;
+mod clock;
 mod doc;
 mod editor;
 mod platform;
@@ -235,7 +236,7 @@ fn install_crash_log() {
             let _ = std::fs::create_dir_all(&dir);
             let text = format!(
                 "--- {} ---\n{info}\n{}\n",
-                jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
+                clock::Local::now().stamp(':'),
                 std::backtrace::Backtrace::force_capture()
             );
             use std::io::Write;
@@ -272,7 +273,7 @@ impl log::Log for WarningLog {
             let _ = writeln!(
                 f,
                 "{} {} {}: {}",
-                jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S%.3f"),
+                clock::Local::now().stamp_millis(),
                 r.level(),
                 r.target(),
                 r.args()

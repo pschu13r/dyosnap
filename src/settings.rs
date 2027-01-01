@@ -562,15 +562,12 @@ impl Settings {
 
     /// A fresh file name like "Snap 2026-11-16 11-41-59".
     pub fn new_name() -> String {
-        format!(
-            "Snap {}",
-            jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H-%M-%S")
-        )
+        format!("Snap {}", crate::clock::Local::now().stamp('-'))
     }
 
     /// A file name from the name template. `kind` fills %T ("Screenshot" or "Screencast").
     pub fn make_name(&self, kind: &str) -> String {
-        let now = jiff::ZonedDateTime::now();
+        let now = crate::clock::Local::now();
         let mut out = String::new();
         let mut chars = self.name_template.chars().peekable();
         while let Some(c) = chars.next() {
@@ -579,13 +576,6 @@ impl Settings {
                 continue;
             }
             match chars.next() {
-                Some('Y') => out += &now.strftime("%Y").to_string(),
-                Some('y') => out += &now.strftime("%y").to_string(),
-                Some('m') => out += &now.strftime("%m").to_string(),
-                Some('d') => out += &now.strftime("%d").to_string(),
-                Some('H') => out += &now.strftime("%H").to_string(),
-                Some('M') => out += &now.strftime("%M").to_string(),
-                Some('S') => out += &now.strftime("%S").to_string(),
                 Some('T') => out += kind,
                 Some('R') => {
                     let mut seed = std::time::SystemTime::now()
@@ -601,10 +591,13 @@ impl Settings {
                     }
                 }
                 Some('%') => out.push('%'),
-                Some(o) => {
-                    out.push('%');
-                    out.push(o);
-                }
+                Some(o) => match now.field(o) {
+                    Some(part) => out += &part,
+                    None => {
+                        out.push('%');
+                        out.push(o);
+                    }
+                },
                 None => out.push('%'),
             }
         }

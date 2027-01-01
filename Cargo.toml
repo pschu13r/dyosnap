@@ -20,7 +20,6 @@ ab_glyph = "0.2"
 rfd = { version = "0.18", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-jiff = "1"
 pollster = "1"
 
 [target.'cfg(unix)'.dependencies]
