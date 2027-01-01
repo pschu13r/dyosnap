@@ -92,7 +92,8 @@ opt-level = 3
 
 [package.metadata.deb]
 section = "graphics"
-license-file = ["LICENSE", "0"]
+# Debian wants a short notice that points to its own copy of the GPL, not the full text.
+license-file = ["linux/debian-copyright", "0"]
 depends = "$auto, ffmpeg"
 extended-description = """\
 A light screenshot and screen-recording app for Wayland desktops (GNOME, KDE Plasma). \
