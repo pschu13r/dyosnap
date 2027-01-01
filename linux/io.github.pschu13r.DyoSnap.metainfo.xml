@@ -64,6 +64,11 @@
   <content_rating type="oars-1.1"/>
 
   <releases>
+    <release version="2.2.0" date="2027-01-01">
+      <description>
+        <p>Now licensed GPL-3.0-or-later; the "Saved" popup works on KDE; the recording pill stays on screen; security update for zbus; a malformed file address no longer crashes DyoSnap on Linux.</p>
+      </description>
+    </release>
     <release version="2.1.0" date="2026-12-30">
       <description>
         <p>Linux gets the new design; the start window can be turned off; blurred areas can no longer be read; unsaved edits are kept when DyoSnap quits or another file opens.</p>
