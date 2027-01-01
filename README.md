@@ -111,8 +111,7 @@ Copyright (C) 2026 Philipp Schuler
 DyoSnap is free software: you can redistribute it and/or modify it under the terms of the
 GNU General Public License as published by the Free Software Foundation, either version 3
 of the License, or (at your option) any later version. It is distributed without any
-warranty. See [LICENSE](LICENSE). Releases up to 2.1.0 were published under the MIT
-license and stay under it.
+warranty. See [LICENSE](LICENSE).
 
 The app ships ffmpeg (LGPL 2.1+) and the code of many Rust crates, see
 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
