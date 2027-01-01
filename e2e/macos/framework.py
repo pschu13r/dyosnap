@@ -336,8 +336,11 @@ class Case:
                 self.env.log("  note: drag %d did nothing" % attempt)
         self.wait("overlay gone", lambda: not self.overlay(), 20)
 
-    def wait_window(self, what="editor window", timeout=20):
-        self.wait(what, lambda: not self.overlay() and self.app_window(), timeout)
+    def wait_window(self, what="editor window", timeout=20, quick=False):
+        """`quick`: return as soon as the window is there, for a toast that is gone after 4 s."""
+        win = self.wait(what, lambda: not self.overlay() and self.app_window(), timeout)
+        if quick:
+            return win
         time.sleep(1.5)
         win = self.app_window()
         if not win:
@@ -527,14 +530,15 @@ class Case:
         dx, dy = ui.BAR[name]
         self.click(bar["x"] + dx, bar["y"] + dy)
 
-    def stop_recording(self):
+    def stop_recording(self, quick=False):
         self.bar_click("stop")
-        return self.after_recording()
+        return self.after_recording(quick=quick)
 
-    def after_recording(self, timeout=40):
+    def after_recording(self, timeout=40, quick=False):
         self.wait("recorder gone", lambda: not self.recording() and not self.bar(), timeout)
-        win = self.wait_window("video window", timeout)
-        time.sleep(2)
+        win = self.wait_window("video window", timeout, quick)
+        if not quick:
+            time.sleep(2)
         return win
 
     def recorded_file(self):

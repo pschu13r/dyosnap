@@ -125,8 +125,9 @@ def close_overlay(c):
     raise Stop("Esc does not close the overlay")
 
 
-def record(c, seconds=4, area=None):
-    """Open the overlay (unless open), choose the area, record for `seconds`, stop."""
+def record(c, seconds=4, area=None, quick=False):
+    """Open the overlay (unless open), choose the area, record for `seconds`, stop.
+    `quick`: return as soon as the video window is there (see wait_window)."""
     if not c.overlay():
         c.open_record_overlay()
     if area:
@@ -135,7 +136,7 @@ def record(c, seconds=4, area=None):
     else:
         c.click_record()
     time.sleep(seconds)
-    return c.stop_recording()
+    return c.stop_recording(quick)
 
 
 def open_options(c):
@@ -743,9 +744,9 @@ def rec27(c):
     c.open({"autosave_movies": True})
     c.vm.sh('chmod 500 "%s"' % MOVIES)
     c.cleanup(lambda: c.vm.sh('chmod 755 "%s"' % MOVIES))
-    record(c, 4)
+    record(c, 4, quick=True)
+    c.shot("Movies not writable")  # first: the toast goes after 4 s
     c.ok("video window opens", c.is_video_window(c.app_window()))
-    c.shot("Movies not writable")
     c.eq("files in Movies", movie_files(c), [])
     c.vm.sh('chmod 755 "%s"' % MOVIES)
     video = ui.Video(c, c.app_window())
@@ -761,9 +762,8 @@ def rec28(c):
     c.start_recording()
     time.sleep(3)
     c.vm.sh('pkill -f "DyoSnap.app/Contents/MacOS/ffmpeg "; true')
+    c.wait_window("message window", 30, quick=True)
+    c.shot("after ffmpeg was killed")  # first: the toast goes after 4 s
     c.wait("pill and frame gone", lambda: not c.bar() and not c.frame_windows(), 30)
     c.ok("pill and frame gone", True)
-    c.wait_window("message window", 30)
-    time.sleep(2)
-    c.shot("after ffmpeg was killed")
     c.eyes("a window shows a message starting with 'Recording stopped'; the camera icon is back in the menu bar")
