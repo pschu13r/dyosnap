@@ -39,6 +39,13 @@ These will not be merged:
 
 ### Rules for code
 
+- **YAGNI:** Build only what the current task needs. No speculative abstractions, options,
+  extension points or "might need later" code.
+- **KISS:** Prefer the simplest solution that fully solves the problem. Fewer layers, fewer
+  moving parts, plain code over clever code.
+- **DDD (domain-driven design):** Domain rules (document, capture, recording, settings) live in
+  domain code, not in UI or platform code. One name per concept, and types that rule out invalid
+  states. No extra layers or patterns for their own sake: YAGNI and KISS win over DDD.
 - Linux code lives in `src/platform/linux/` behind `cfg(target_os = "linux")`. Keep
   platform code out of shared modules.
 - New crates must use a license listed in [about.toml](about.toml). `scripts/notices.sh`
