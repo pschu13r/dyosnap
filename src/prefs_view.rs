@@ -1024,13 +1024,6 @@ impl Prefs {
         if Popup::is_any_open(&ctx) {
             area = area.scroll_source(ScrollSource::NONE);
         }
-        // Check pictures: LS_PREFS_SCROLL=<points> scrolls the body down.
-        if let (true, Some(off)) = (
-            cfg!(debug_assertions),
-            std::env::var("LS_PREFS_SCROLL").ok(),
-        ) {
-            area = area.vertical_scroll_offset(off.parse().unwrap_or(0.0));
-        }
         let shown = area.show(&mut child, |ui| {
             ui.set_width(WIN_W);
             ui.add_space(1.0);

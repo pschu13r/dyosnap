@@ -275,7 +275,6 @@ impl DyoSnap {
     #[cfg(target_os = "linux")]
     pub fn tick_hidden(&mut self, ctx: &egui::Context) {
         self.handle_events(ctx);
-        self.test_open_prefs(ctx);
     }
 
     /// Linux: the window was opened again with a new graphics context, so every picture

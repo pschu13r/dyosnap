@@ -190,14 +190,12 @@ pub struct DyoSnap {
     hotkeys: Option<platform::Hotkeys>,
     toast: Option<Toast>,
     prefs: crate::prefs::Prefs,
-    background: bool,
     /// Linux: the desktop has no tray host right now, so the main window shows a hint.
     #[cfg(target_os = "linux")]
     no_tray: bool,
     /// Linux: why GNOME has no tray host and what the hint offers (see `platform::gnome_ext`).
     #[cfg(target_os = "linux")]
     ext: Option<linux::ExtHint>,
-    test_prefs_done: bool,
     /// Last editor version put on the clipboard, and when the next copy is due.
     clip_version: u64,
     clip_due: Option<Instant>,
@@ -206,8 +204,6 @@ pub struct DyoSnap {
     #[cfg(target_os = "linux")]
     focus_copy: Option<Instant>,
     clip_gen: Arc<std::sync::atomic::AtomicU64>,
-    test_dialog_done: bool,
-    test_select_since: Option<Instant>,
     /// macOS: a recording that waits for the selection windows to be gone from the screen.
     #[cfg(not(target_os = "linux"))]
     pending_rec: Option<capture::PendingRec>,
@@ -335,19 +331,15 @@ impl DyoSnap {
             hotkeys: None,
             toast: None,
             prefs: Default::default(),
-            background,
             #[cfg(target_os = "linux")]
             no_tray: false,
             #[cfg(target_os = "linux")]
             ext: None,
-            test_prefs_done: false,
             clip_version: 0,
             clip_due: None,
             #[cfg(target_os = "linux")]
             focus_copy: None,
             clip_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
-            test_dialog_done: false,
-            test_select_since: None,
             #[cfg(not(target_os = "linux"))]
             pending_rec: None,
             egui_ctx: ctx.clone(),
@@ -407,7 +399,7 @@ impl DyoSnap {
         }
 
         // The menu-bar icon and global shortcuts are skipped for a quick check picture.
-        if !quiet || test_env("LS_TEST_TRAY") {
+        if !quiet {
             let sink = {
                 let tx = tx.clone();
                 let ctx = ctx.clone();
@@ -436,22 +428,6 @@ impl DyoSnap {
         if let Some(p) = open {
             app.open_file(&ctx, &p);
         }
-        // For check pictures: LS_PREFS=general|screenshots|video|about draws the settings inside the main window.
-        if let (true, Ok(tab)) = (
-            app.shot.is_some() && cfg!(debug_assertions),
-            std::env::var("LS_PREFS"),
-        ) {
-            ctx.set_embed_viewports(true);
-            app.pending_size = Some(vec2(900.0, 840.0));
-            app.prefs.open();
-            app.prefs.tab = match tab.as_str() {
-                "screenshots" => crate::prefs::Tab::Screenshots,
-                "video" => crate::prefs::Tab::Video,
-                "about" => crate::prefs::Tab::About,
-                _ => crate::prefs::Tab::General,
-            };
-        }
-        let _ = app.background;
         app
     }
 
@@ -523,11 +499,4 @@ impl DyoSnap {
             || self.recording.is_some()
             || self.finishing.is_some()
     }
-}
-
-// ---------------------------------------------------------------- helpers
-
-/// Test hooks (LS_TEST_*) only work in debug builds; a release build ignores them.
-fn test_env(name: &str) -> bool {
-    cfg!(debug_assertions) && std::env::var_os(name).is_some()
 }

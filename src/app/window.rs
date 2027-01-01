@@ -294,11 +294,6 @@ impl DyoSnap {
         if out.save_dir_changed {
             self.recent_dirty = true;
         }
-        if test_env("LS_TEST_DIALOG") && self.prefs.open && !self.test_dialog_done {
-            self.test_dialog_done = true;
-            let d = rfd::AsyncFileDialog::new().set_directory(dialog_dir(&self.settings.save_dir));
-            self.spawn_dialog(ctx, DialogKind::SaveDir, d.pick_folder());
-        }
         if out.pick_save_dir {
             let d = rfd::AsyncFileDialog::new().set_directory(dialog_dir(&self.settings.save_dir));
             self.spawn_dialog(ctx, DialogKind::SaveDir, d.pick_folder());

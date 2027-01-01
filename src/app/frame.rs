@@ -82,35 +82,7 @@ impl eframe::App for DyoSnap {
         }
         self.handle_events(ctx);
         self.reset_cursor_after_capture(ctx);
-        if test_env("LS_TEST_AUTOREC") {
-            if let Some(r) = &self.recording
-                && r.rec.elapsed() > Duration::from_secs(3)
-            {
-                eprintln!("TEST rect={:?} screen={:?}", r.rect, r.screen);
-                self.run_action(ctx, Action::FinishRec);
-            }
-            if let Some(v) = &self.video
-                && !self.test_dialog_done
-            {
-                self.test_dialog_done = true;
-                eprintln!("TEST video={}", v.path.display());
-            }
-        }
-        if test_env("LS_TEST_RECORD") && !self.test_prefs_done {
-            self.test_prefs_done = true;
-            self.run_action(ctx, Action::Record);
-        }
-
-        if test_env("LS_TEST_EDIT")
-            && !self.test_dialog_done
-            && let Some(ed) = &mut self.ed
-        {
-            self.test_dialog_done = true;
-            let font = self.font.clone();
-            ed.apply_resize(&font, 300, 200);
-        }
         self.auto_copy_edits(ctx);
-        self.test_open_prefs(ctx);
 
         // Closing the window keeps DyoSnap in the menu bar. On Linux the window really
         // closes (Wayland can't hide it) and main.rs keeps the app running.
@@ -194,11 +166,6 @@ impl eframe::App for DyoSnap {
         if self.prefs_only_frame(ui) {
             return;
         }
-        // Debug builds: LS_CAPTURE_DEMO draws the capture views in this window.
-        #[cfg(all(debug_assertions, target_os = "macos"))]
-        if capture::mac::demo(self, ui) {
-            return;
-        }
         // Take ⌘W before anything is drawn: on Linux COMMAND is Ctrl, and an active text box
         // would see Ctrl+W first and delete the last word before the editor closes.
         let close_key = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
@@ -269,7 +236,7 @@ impl eframe::App for DyoSnap {
 
         // Area selection before a recording.
         let selecting_in_root = cfg!(target_os = "linux") && self.select.is_some();
-        let mut sel_out = self.select_overlay(
+        let sel_out = self.select_overlay(
             &ctx,
             if selecting_in_root {
                 Some(&mut *ui)
@@ -277,18 +244,6 @@ impl eframe::App for DyoSnap {
                 None
             },
         );
-        if test_env("LS_TEST_AUTOREC")
-            && self.select.as_ref().is_some_and(|s| s.countdown.is_none())
-        {
-            let t = *self.test_select_since.get_or_insert_with(Instant::now);
-            if t.elapsed() > Duration::from_millis(1500) {
-                if let Some(r) = self.select.as_ref().and_then(|s| s.rect) {
-                    sel_out = SelectOut::Record(r);
-                }
-            } else {
-                ctx.request_repaint_after(Duration::from_millis(100));
-            }
-        }
         // Linux: the screens are shared again for this recording: now as if Record was just
         // clicked.
         #[cfg(target_os = "linux")]
