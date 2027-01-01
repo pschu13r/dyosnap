@@ -141,8 +141,6 @@ pub struct Editor {
     outdated: Option<u64>,
     /// Where the picture came from, as far as "Open Latest Image" cares.
     pub origin: Origin,
-    /// Set by the new editor; `None` is the older look with a margin and a checkerboard.
-    pub stage: Option<Stage>,
 }
 
 const MAX_UNDO: usize = 40;
@@ -168,12 +166,6 @@ pub const BOTTOM_STRIP_H: f32 = 64.0;
 pub const MIN_WINDOW: Vec2 = vec2(772.0, 360.0);
 /// How much of the screen's width and height a new editor window takes at most.
 const SCREEN_SHARE: f32 = 0.75;
-
-/// The canvas of the new editor: the picture flush in its area on a flat stage.
-#[derive(Clone, Copy)]
-pub struct Stage {
-    pub color: Color32,
-}
 
 /// The size in points of a picture of `px` pixels taken at `ppp` pixels per point. It comes
 /// from the picture alone, so it looks equally large on every screen.
@@ -235,7 +227,6 @@ impl Editor {
             latest_base: None,
             outdated: None,
             origin: Origin::Other,
-            stage: None,
         }
     }
 
@@ -478,33 +469,19 @@ impl Editor {
         doc::render(&self.doc, font, None)
     }
 
-    /// Draws the canvas and handles drawing with the current tool.
+    /// Draws the canvas and handles drawing with the current tool: the picture flush in its
+    /// area on a flat `stage`.
     pub fn canvas(
         &mut self,
         ui: &mut Ui,
         tool: Tool,
         style: Style,
         font: &FontVec,
-        checker: &TextureHandle,
+        stage: Color32,
     ) {
         let rect = ui.max_rect();
         let painter = ui.painter_at(rect);
-        match self.stage {
-            Some(stage) => {
-                painter.rect_filled(rect, 0.0, stage.color);
-            }
-            None => {
-                painter.image(
-                    checker.id(),
-                    rect,
-                    Rect::from_min_max(
-                        pos2(0.0, 0.0),
-                        pos2(rect.width() / 16.0, rect.height() / 16.0),
-                    ),
-                    Color32::WHITE,
-                );
-            }
-        }
+        painter.rect_filled(rect, 0.0, stage);
 
         if self.tex_dirty {
             self.tex_dirty = false;
@@ -521,15 +498,14 @@ impl Editor {
         }
 
         let size = self.doc.size();
-        let margin = if self.stage.is_some() { 0.0 } else { 24.0 };
-        let avail = (rect.size() - vec2(margin, margin) * 2.0).max(vec2(50.0, 50.0));
+        let avail = rect.size().max(vec2(50.0, 50.0));
         // Big pictures shrink to fit the window; small ones show at their real size.
         let real = 1.0 / self.ppp;
         let (fx, fy) = (avail.x / size.x, avail.y / size.y);
         let mut fit = fx.min(fy).min(real);
         // A window made for the picture is whole points: cover the rounding, so no thin
         // line of the stage shows beside it.
-        if self.stage.is_some() && fit < real && (fx - fy).abs() * size.max_elem() < 1.5 {
+        if fit < real && (fx - fy).abs() * size.max_elem() < 1.5 {
             fit = fx.max(fy).min(real);
         }
 
@@ -556,7 +532,7 @@ impl Editor {
         let zoom = fit * self.view_zoom;
         // Keep the picture centred when it fits, and never let it slide out of view.
         let shown = size * zoom;
-        let limit = ((shown - avail) / 2.0 + vec2(margin, margin)).max(Vec2::ZERO);
+        let limit = ((shown - avail) / 2.0).max(Vec2::ZERO);
         self.pan = self.pan.clamp(-limit, limit);
         self.zoom = zoom;
         let origin = rect.center() - size * zoom / 2.0 + self.pan;
@@ -564,14 +540,7 @@ impl Editor {
         let to_img = |s: Pos2| pos2((s.x - origin.x) / zoom, (s.y - origin.y) / zoom);
         let img_rect = Rect::from_min_size(origin, size * zoom);
 
-        // Drop shadow and picture.
-        if self.stage.is_none() {
-            painter.rect_filled(
-                img_rect.translate(vec2(0.0, 3.0)).expand(2.0),
-                2.0,
-                Color32::from_black_alpha(70),
-            );
-        }
+        // The picture.
         if let Some(t) = &self.tex {
             painter.image(
                 t.id(),
@@ -581,13 +550,8 @@ impl Editor {
             );
         }
 
-        // In the new editor not a stop for Tab: there is nothing to do on the picture with the
-        // keyboard alone.
-        let sense = if self.stage.is_some() {
-            Sense::CLICK | Sense::DRAG
-        } else {
-            Sense::click_and_drag()
-        };
+        // Not a stop for Tab: there is nothing to do on the picture with the keyboard alone.
+        let sense = Sense::CLICK | Sense::DRAG;
         let resp = ui.interact(rect, Id::new("canvas"), sense);
         let hover_img = resp.hover_pos().map(to_img);
         let tol = 6.0 / zoom;
@@ -991,37 +955,26 @@ impl Editor {
                 StrokeKind::Outside,
             );
             let size_text = format!("{} × {}", c.width().round(), c.height().round());
-            if self.stage.is_some() {
-                // Above the frame, or inside it when there is no room above. On its own dark
-                // ground, so it can be read on the stage and on the picture.
-                let label =
-                    painter.layout_no_wrap(size_text, FontId::proportional(12.0), Color32::WHITE);
-                let size = label.size() + vec2(8.0, 4.0);
-                let above = cr.min.y - rect.min.y >= size.y + 4.0;
-                let at = pos2(
-                    cr.min.x,
-                    if above {
-                        cr.min.y - size.y - 4.0
-                    } else {
-                        cr.min.y + 4.0
-                    },
-                );
-                painter.rect_filled(
-                    Rect::from_min_size(at, size),
-                    4.0,
-                    Color32::from_black_alpha(170),
-                );
-                painter.galley(at + vec2(4.0, 2.0), label, Color32::WHITE);
-            } else {
-                let at = cr.left_top() + vec2(4.0, -4.0);
-                painter.text(
-                    at,
-                    egui::Align2::LEFT_BOTTOM,
-                    size_text,
-                    FontId::proportional(12.0),
-                    Color32::WHITE,
-                );
-            }
+            // Above the frame, or inside it when there is no room above. On its own dark
+            // ground, so it can be read on the stage and on the picture.
+            let label =
+                painter.layout_no_wrap(size_text, FontId::proportional(12.0), Color32::WHITE);
+            let size = label.size() + vec2(8.0, 4.0);
+            let above = cr.min.y - rect.min.y >= size.y + 4.0;
+            let at = pos2(
+                cr.min.x,
+                if above {
+                    cr.min.y - size.y - 4.0
+                } else {
+                    cr.min.y + 4.0
+                },
+            );
+            painter.rect_filled(
+                Rect::from_min_size(at, size),
+                4.0,
+                Color32::from_black_alpha(170),
+            );
+            painter.galley(at + vec2(4.0, 2.0), label, Color32::WHITE);
             if self.drag.is_none() {
                 let (apply, cancel) = crop_bar(ui, rect, cr);
                 if apply || ui.input(|i| i.key_pressed(Key::Enter)) {
@@ -1147,11 +1100,8 @@ impl Editor {
         let px = t.style.font_px();
         let measure = doc::measure_text(font, px, if t.text.is_empty() { "M" } else { &t.text });
         let painter = ui.painter().clone();
-        // New editor: Tab would move the keyboard to a button while the text stays open.
-        let keep_tab = self.stage.is_some();
-        if keep_tab {
-            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab));
-        }
+        // Tab would move the keyboard to a button while the text stays open.
+        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Tab));
         let mut text_pos = t.pos;
         if let Some(tip) = t.tip {
             painter.extend(arrow_shapes(t.pos, tip, &t.style, to_screen, zoom));
@@ -1178,7 +1128,7 @@ impl Editor {
             .margin(egui::Margin::ZERO)
             .desired_rows(1)
             .desired_width(size.x)
-            .lock_focus(keep_tab)
+            .lock_focus(true)
             .id(Id::new("annot_text"));
         let r = ui.put(edit_rect, edit);
         if t.focus {

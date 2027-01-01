@@ -22,7 +22,7 @@ use pipewire as pw;
 use std::io::Write;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -1049,28 +1049,6 @@ fn feed(fifo: &Path, cut: Cut, fw: u32, fh: u32, fps: u32) {
         }
     }
     let _ = std::fs::remove_file(fifo);
-}
-
-/// Without ffmpeg there is no recorder on Linux; this command explains that.
-pub fn fallback_record_command(
-    _rect_global: [f32; 4],
-    _cursor: bool,
-    _clicks: bool,
-    _audio: bool,
-    _out: &Path,
-) -> Command {
-    let mut c = Command::new("sh");
-    c.args([
-        "-c",
-        "echo 'Recording needs ffmpeg. Install it with your package manager.' >&2; exit 1",
-    ]);
-    c
-}
-
-pub const FALLBACK_EXT: &str = "mp4";
-
-pub fn stop_fallback(child: &mut Child) {
-    let _ = child.kill();
 }
 
 #[cfg(test)]

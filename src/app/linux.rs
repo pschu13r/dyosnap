@@ -292,7 +292,6 @@ impl DyoSnap {
         self.start_size = None;
         // Preferences' own window is new too.
         self.prefs.new_window();
-        self.checker = None;
         // The start page's pictures and thumbnails.
         self.home_ui.forget();
         self.recent_dirty = true;

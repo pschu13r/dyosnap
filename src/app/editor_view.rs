@@ -8,7 +8,7 @@ use super::widgets::{
     text_width,
 };
 use super::*;
-use crate::editor::{BOTTOM_STRIP_H, Stage, TOP_BAR_H};
+use crate::editor::{BOTTOM_STRIP_H, TOP_BAR_H};
 use egui::color_picker::{Alpha, color_picker_color32};
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Popup, PopupCloseBehavior, Response};
@@ -201,12 +201,11 @@ impl DyoSnap {
         let font = self.font.clone();
         let style = self.style();
         let tool = self.tool;
-        if let (Some(ed), Some(checker)) = (&mut self.ed, &self.checker) {
-            ed.stage = Some(Stage { color: look.stage });
+        if let Some(ed) = &mut self.ed {
             let zoom = ed.zoom;
             ui.scope_builder(egui::UiBuilder::new().max_rect(mid), |ui| {
                 ui.set_clip_rect(mid);
-                ed.canvas(ui, tool, style, &font, checker);
+                ed.canvas(ui, tool, style, &font, look.stage);
             });
             // The zoom in the top bar was drawn before the canvas worked it out.
             if ed.zoom != zoom {

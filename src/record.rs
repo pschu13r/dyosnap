@@ -33,7 +33,12 @@ pub struct RecordOptions {
 }
 
 enum Backend {
-    Ffmpeg { exe: PathBuf, screen_index: usize },
+    Ffmpeg {
+        exe: PathBuf,
+        screen_index: usize,
+    },
+    /// macOS: the system's own recorder.
+    #[cfg(target_os = "macos")]
     ScreenCapture,
 }
 
@@ -67,15 +72,16 @@ impl Recorder {
             });
         let backend = match (ffmpeg, screen_index) {
             (Some(exe), Some(screen_index)) => Backend::Ffmpeg { exe, screen_index },
+            #[cfg(target_os = "macos")]
             _ => Backend::ScreenCapture,
+            // Linux has no recorder of its own.
+            #[cfg(not(target_os = "macos"))]
+            _ => {
+                return Err(
+                    "Recording needs ffmpeg. Install it with your package manager.".to_string(),
+                );
+            }
         };
-        // Linux has no recorder of its own: its `fallback_record_command` starts and fails at
-        // once, too late for the caller to take back what it did for the recording.
-        if cfg!(target_os = "linux") && matches!(backend, Backend::ScreenCapture) {
-            return Err(
-                "Recording needs ffmpeg. Install it with your package manager.".to_string(),
-            );
-        }
         let mut rec = Recorder {
             opts,
             backend,
@@ -159,6 +165,7 @@ impl Recorder {
                     .stderr(self.log_sink())
                     .spawn()
             }
+            #[cfg(target_os = "macos")]
             Backend::ScreenCapture => {
                 let seg = platform::temp_file("rec", platform::FALLBACK_EXT);
                 let _ = (x, y, w, h);
@@ -222,6 +229,7 @@ impl Recorder {
                     let _ = stdin.flush();
                 }
             }
+            #[cfg(target_os = "macos")]
             Backend::ScreenCapture => platform::stop_fallback(&mut child),
         }
         let deadline = Instant::now() + Duration::from_secs(8);

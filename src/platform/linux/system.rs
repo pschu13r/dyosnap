@@ -154,9 +154,15 @@ pub fn editor_label(app: &str) -> String {
         .to_string()
 }
 
+/// The path of this binary, quoted for an `Exec=` line.
+fn quoted_exe() -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    Some(desktop_quote(&exe.display().to_string()))
+}
+
 /// Runs once at start. Makes sure the desktop knows DyoSnap: a .desktop file with
 /// DyoSnap's app id gives it its name and icon, and the portals need it to remember
-/// what was allowed. A package (.deb, .rpm) or AppImage tool that installed one wins, and
+/// what was allowed. A package (.deb, .rpm) that installed one wins, and
 /// DyoSnap's own copy in ~/.local/share goes; otherwise that copy is kept pointing at
 /// this binary.
 pub fn prepare() {
@@ -183,14 +189,9 @@ pub fn prepare() {
         );
         return;
     }
-    let exe = std::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .or_else(|| std::env::current_exe().ok());
-    let Some(exe) = exe else { return };
-    let entry = include_str!("../../../linux/io.github.pschu13r.DyoSnap.desktop").replace(
-        "Exec=dyosnap",
-        &format!("Exec={}", desktop_quote(&exe.display().to_string())),
-    );
+    let Some(exe) = quoted_exe() else { return };
+    let entry = include_str!("../../../linux/io.github.pschu13r.DyoSnap.desktop")
+        .replace("Exec=dyosnap", &format!("Exec={exe}"));
     let path = data.join("applications").join(&name);
     if std::fs::read_to_string(&path).ok().as_deref() != Some(entry.as_str()) {
         let _ = std::fs::create_dir_all(data.join("applications"));
@@ -271,14 +272,8 @@ fn refresh_login_item() {
     let Ok(text) = std::fs::read_to_string(&path) else {
         return;
     };
-    let exe = std::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .or_else(|| std::env::current_exe().ok());
-    let Some(exe) = exe else { return };
-    let want = format!(
-        "Exec={} --background",
-        desktop_quote(&exe.display().to_string())
-    );
+    let Some(exe) = quoted_exe() else { return };
+    let want = format!("Exec={exe} --background");
     if !text.lines().any(|l| l == want) {
         set_login_item(true);
     }
@@ -299,12 +294,7 @@ pub fn set_login_item(on: bool) {
         let _ = std::fs::remove_file(&path);
         return;
     }
-    // Inside an AppImage the binary lives in a temporary mount; start the AppImage itself.
-    let exe = std::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .or_else(|| std::env::current_exe().ok());
-    let Some(exe) = exe else { return };
-    let exe = desktop_quote(&exe.display().to_string());
+    let Some(exe) = quoted_exe() else { return };
     let body = format!(
         "[Desktop Entry]\nType=Application\nName=DyoSnap\nExec={exe} --background\nIcon={id}\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n",
         id = super::APP_ID

@@ -169,12 +169,6 @@ impl eframe::App for DyoSnap {
         // Take ⌘W before anything is drawn: on Linux COMMAND is Ctrl, and an active text box
         // would see Ctrl+W first and delete the last word before the editor closes.
         let close_key = ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W));
-        if self.checker.is_none() {
-            let a = Color32::from_gray(44);
-            let b = Color32::from_gray(52);
-            let img = ColorImage::new([2, 2], vec![a, b, b, a]);
-            self.checker = Some(ctx.load_texture("checker", img, TextureOptions::NEAREST_REPEAT));
-        }
         // With `remake` the size is for the next window.
         if !self.remake
             && let Some(sz) = self.pending_size.take()
