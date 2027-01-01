@@ -106,7 +106,7 @@ The name (formerly LightSnap) comes from the Greek δύο (*dyo*, "two"): screen
 
 ## License
 
-Copyright (C) 2026 Philipp Schuler
+Copyright (C) 2027 Philipp Schuler
 
 DyoSnap is free software: you can redistribute it and/or modify it under the terms of the
 GNU General Public License as published by the Free Software Foundation, either version 3

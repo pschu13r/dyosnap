@@ -1821,7 +1821,7 @@ fn about_page(ui: &mut Ui, page: &Page) {
     line(
         ui,
         17.0,
-        "© 2026 Philipp Schuler · GPL-3.0-or-later",
+        "© 2027 Philipp Schuler · GPL-3.0-or-later",
         page.font(12.0, 400),
         c.dim,
     );
