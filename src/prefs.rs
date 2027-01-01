@@ -475,7 +475,7 @@ fn video_actions() -> Vec<(String, String)> {
 
 fn short_path(p: &std::path::Path) -> String {
     let s = p.display().to_string();
-    match dirs::home_dir() {
+    match crate::userdirs::home_dir() {
         Some(h) => {
             let h = h.display().to_string();
             if let Some(rest) = s.strip_prefix(&h) {

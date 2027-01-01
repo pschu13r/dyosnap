@@ -447,12 +447,12 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let base = dirs::picture_dir()
-            .or_else(dirs::home_dir)
+        let base = crate::userdirs::picture_dir()
+            .or_else(crate::userdirs::home_dir)
             .unwrap_or_else(std::env::temp_dir);
         let save_dir = base.join("DyoSnap");
-        let video_dir = dirs::video_dir()
-            .or_else(|| dirs::home_dir().map(|h| h.join("Movies")))
+        let video_dir = crate::userdirs::video_dir()
+            .or_else(|| crate::userdirs::home_dir().map(|h| h.join("Movies")))
             .unwrap_or_else(|| save_dir.clone());
         Self {
             video_dir,
@@ -495,7 +495,7 @@ impl Default for Settings {
 }
 
 fn settings_path() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| d.join("DyoSnap").join("settings.json"))
+    crate::userdirs::config_dir().map(|d| d.join("DyoSnap").join("settings.json"))
 }
 
 impl Settings {

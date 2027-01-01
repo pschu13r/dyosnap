@@ -77,7 +77,7 @@ static SOURCES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 /// the token. At another desk the portal asks once; back at the first one, its share is used
 /// again without a dialog.
 fn shares_path() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| d.join("DyoSnap").join("screencast-shares"))
+    crate::userdirs::config_dir().map(|d| d.join("DyoSnap").join("screencast-shares"))
 }
 
 /// The saved shares: (layout, token).

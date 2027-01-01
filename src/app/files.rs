@@ -85,7 +85,7 @@ pub(super) fn video_save_ext(v: &VideoView, fmt: crate::settings::VideoFormat) -
 
 pub(super) fn short_path(p: &Path) -> String {
     let s = p.display().to_string();
-    match dirs::home_dir() {
+    match crate::userdirs::home_dir() {
         Some(h) => {
             let h = h.display().to_string();
             if let Some(rest) = s.strip_prefix(&h) {
@@ -155,7 +155,7 @@ fn make_or_nearest(dir: &Path) -> PathBuf {
 
 /// Where the newest screenshot is kept (one file, replaced by each new capture).
 pub(super) fn latest_capture_path() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| d.join("DyoSnap").join("latest-capture.png"))
+    crate::userdirs::config_dir().map(|d| d.join("DyoSnap").join("latest-capture.png"))
 }
 
 /// What the last automatic copy left on the clipboard.

@@ -171,7 +171,7 @@ pub fn prepare() {
         super::recording::h264_encoder();
     });
     let name = format!("{}.desktop", super::APP_ID);
-    let user_dir = dirs::data_dir();
+    let user_dir = crate::userdirs::data_dir();
     let system_dirs =
         std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     let installed_elsewhere = system_dirs
@@ -249,8 +249,8 @@ pub const SYMBOL_FONT: &str = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
 
 /// Where the crash log goes: ~/.local/state/dyosnap.
 pub fn log_dir() -> Option<PathBuf> {
-    dirs::state_dir()
-        .or_else(|| dirs::home_dir().map(|h| h.join(".local/state")))
+    crate::userdirs::state_dir()
+        .or_else(|| crate::userdirs::home_dir().map(|h| h.join(".local/state")))
         .map(|d| d.join("dyosnap"))
 }
 
@@ -259,7 +259,7 @@ pub fn log_dir() -> Option<PathBuf> {
 // app opens in the tray only.
 
 fn autostart_path() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| {
+    crate::userdirs::config_dir().map(|d| {
         d.join("autostart")
             .join(format!("{}.desktop", super::APP_ID))
     })
@@ -309,7 +309,7 @@ pub fn set_login_item(on: bool) {
 /// comes from the installed sound themes (freedesktop's is on GNOME and KDE); it plays
 /// through PipeWire or PulseAudio. Nothing happens when neither is there.
 pub fn play_capture_sound() {
-    let mut dirs: Vec<std::path::PathBuf> = dirs::data_dir().into_iter().collect();
+    let mut dirs: Vec<std::path::PathBuf> = crate::userdirs::data_dir().into_iter().collect();
     let sys =
         std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     dirs.extend(std::env::split_paths(&sys));

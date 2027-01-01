@@ -346,7 +346,7 @@ pub const UI_FONT: Option<&str> = Some("/System/Library/Fonts/SFNS.ttf");
 
 /// Where the crash log goes: ~/Library/Logs/DyoSnap.
 pub fn log_dir() -> Option<PathBuf> {
-    dirs::home_dir().map(|h| h.join("Library/Logs/DyoSnap"))
+    crate::userdirs::home_dir().map(|h| h.join("Library/Logs/DyoSnap"))
 }
 
 // ---------------------------------------------------------------- launch at login
@@ -837,7 +837,7 @@ pub fn set_login_item(on: bool) {
 const AGENT_LABEL: &str = "io.github.pschu13r.dyosnap.login";
 
 fn agent_path() -> Option<PathBuf> {
-    dirs::home_dir().map(|h| {
+    crate::userdirs::home_dir().map(|h| {
         h.join("Library/LaunchAgents")
             .join(format!("{AGENT_LABEL}.plist"))
     })

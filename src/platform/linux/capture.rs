@@ -78,7 +78,8 @@ fn portal_screenshot(interactive: bool) -> Option<PathBuf> {
 /// that folder is missing (minimal installs, or deleted). Make it first; DyoSnap moves
 /// the picture out again, so the folder stays empty.
 fn ensure_pictures_dir() {
-    let Some(dir) = dirs::picture_dir().or_else(|| dirs::home_dir().map(|h| h.join("Pictures")))
+    let Some(dir) = crate::userdirs::picture_dir()
+        .or_else(|| crate::userdirs::home_dir().map(|h| h.join("Pictures")))
     else {
         return;
     };

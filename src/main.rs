@@ -12,6 +12,7 @@ mod prefs;
 mod recbar;
 mod record;
 mod settings;
+mod userdirs;
 mod video;
 
 use std::path::PathBuf;

@@ -126,11 +126,11 @@ fn temp_dir() -> PathBuf {
         // SAFETY: getuid has no preconditions and cannot fail.
         let uid = unsafe { libc::getuid() };
         #[cfg(target_os = "linux")]
-        let first = dirs::runtime_dir().map(|d| d.join("dyosnap")).unwrap_or_else(|| std::env::temp_dir().join(format!("dyosnap-{uid}")));
+        let first = crate::userdirs::runtime_dir().map(|d| d.join("dyosnap")).unwrap_or_else(|| std::env::temp_dir().join(format!("dyosnap-{uid}")));
         // macOS: $TMPDIR is already per user.
         #[cfg(not(target_os = "linux"))]
         let first = std::env::temp_dir().join("dyosnap");
-        let fallback = dirs::cache_dir().map(|d| d.join("dyosnap").join("tmp"));
+        let fallback = crate::userdirs::cache_dir().map(|d| d.join("dyosnap").join("tmp"));
         for dir in std::iter::once(first).chain(fallback) {
             if private_dir(&dir, uid) {
                 return dir;

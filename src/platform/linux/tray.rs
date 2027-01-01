@@ -105,7 +105,7 @@ fn ring_pixels(step: u32, paused: bool) -> Vec<u8> {
 /// color, dark on a light panel and light on a dark one. Other hosts draw it in the white
 /// given in the file (GNOME's top bar is dark). The red dot is a PNG, it shows on any panel.
 fn write_icons() -> Option<std::path::PathBuf> {
-    let dir = dirs::cache_dir()?.join("dyosnap").join("icons");
+    let dir = crate::userdirs::cache_dir()?.join("dyosnap").join("icons");
     std::fs::create_dir_all(&dir).ok()?;
     // Up to v0.4.2 the camera was a PNG; with both files the host may pick the old one.
     let _ = std::fs::remove_file(dir.join(format!("{ICON_IDLE}.png")));
