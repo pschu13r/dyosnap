@@ -20,6 +20,7 @@ pub struct RecordOptions {
     /// Area in points (x, y, w, h), relative to the top-left of the screen being recorded.
     pub rect_pt: [f32; 4],
     /// The same area in global points (used by the macOS recorder fallback).
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub rect_global: [f32; 4],
     /// Which screen (0 = main), in the order of `displays::list`.
     pub screen: usize,
