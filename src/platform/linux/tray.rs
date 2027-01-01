@@ -185,23 +185,25 @@ impl ksni::Tray for Sni {
     // Called when the tray host (org.kde.StatusNotifierWatcher) is not there, also at
     // start (see `assume_sni_available`). ksni keeps waiting and registers the icon itself
     // when the host appears.
-    fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+    fn tray_unavailable(&self, reason: ksni::Error) -> bool {
         log::info!(target: "dyosnap", "tray host offline: {reason:?}");
-        // `No`: a host that was there went away. That can be for a moment (the shell
-        // restarts, the extension is reloaded), so the window does not pop up for it.
-        let id = if matches!(reason, ksni::OfflineReason::No) {
-            TRAY_LOST
-        } else {
-            TRAY_OFFLINE
-        };
+        // A host that was there went away (after the start). That can be for a moment (the
+        // shell restarts, the extension is reloaded), so the window does not pop up for it.
+        let lost = STARTED.load(Ordering::SeqCst)
+            && matches!(reason, ksni::Error::NoWatcher | ksni::Error::NoHost);
+        let id = if lost { TRAY_LOST } else { TRAY_OFFLINE };
         (self.sink)(id.into());
         true
     }
-    fn watcher_online(&self) {
+    fn tray_available(&self) {
         log::info!(target: "dyosnap", "tray host online");
         (self.sink)(TRAY_ONLINE.into());
     }
 }
+
+/// Set once the tray service is running: a tray host that goes away after that is `TRAY_LOST`,
+/// not `TRAY_OFFLINE` (ksni reports both as the same error).
+static STARTED: AtomicBool = AtomicBool::new(false);
 
 /// Sent to the app's sink: there is no tray host (at start, the icon is out of reach), a host
 /// that was there went away, and a host has appeared (ksni then shows the icon).
@@ -210,13 +212,13 @@ pub const TRAY_LOST: &str = "tray-lost";
 pub const TRAY_ONLINE: &str = "tray-online";
 
 fn build(entries: &[MenuEntry]) -> Vec<ksni::MenuItem<Sni>> {
-    use ksni::menu::{StandardItem, SubMenu};
+    use ksni::menu::{StandardItem, Submenu};
     entries
         .iter()
         .map(|e| match e {
             MenuEntry::Separator => ksni::MenuItem::Separator,
             MenuEntry::Submenu { text, items } => {
-                SubMenu { label: text.clone(), submenu: build(items), ..Default::default() }.into()
+                Submenu { label: text.clone(), submenu: build(items), ..Default::default() }.into()
             }
             MenuEntry::Item { id, text, enabled, key } => {
                 let id = id.clone();
@@ -224,9 +226,8 @@ fn build(entries: &[MenuEntry]) -> Vec<ksni::MenuItem<Sni>> {
                     label: text.replace('_', "__"),
                     enabled: *enabled,
                     shortcut: key.as_ref().map(|k| vec![shortcut_parts(k)]).unwrap_or_default(),
-                    activate: Box::new(move |t: &mut Sni| {
+                    activate: Box::new(move |t: &mut Sni, tok: Option<String>| {
                         // The tray host may hand over the right to bring a window to the front.
-                        let tok = ksni::current_xdg_activation_token();
                         log::debug!(target: "dyosnap", "tray item {id}, activation token: {}", tok.is_some());
                         if let (Some(tok), Ok(mut slot)) = (tok, ACTIVATION.lock()) {
                             *slot = Some((tok, std::time::Instant::now()));
@@ -292,9 +293,13 @@ impl Tray {
             icon_dir: write_icons(),
         };
         // Without a tray host the spawn would fail. With this, ksni waits for one instead and
-        // tells `watcher_offline`/`watcher_online`. Other D-Bus errors still fail.
+        // tells `tray_unavailable`/`tray_available`. Other D-Bus errors still fail.
+        STARTED.store(false, Ordering::SeqCst);
         match sni.assume_sni_available(true).spawn() {
-            Ok(h) => Some(Self(h)),
+            Ok(h) => {
+                STARTED.store(true, Ordering::SeqCst);
+                Some(Self(h))
+            }
             Err(e) => {
                 log::warn!(target: "dyosnap", "tray: {e}");
                 None
