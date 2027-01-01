@@ -5,17 +5,34 @@ The cases are listed in [checklist-linux.md](checklist-linux.md) and
 one command runs cases in a test VM and prints one line per case. They run on request, not in CI.
 [Output](#output) and the rule that nothing unchecked is a `pass` are the same for both.
 
-Level S is scripted: every S case has a script or a reason why it cannot have one. An F case
-without a script is printed as `not scripted`, with a reason or `not yet`.
+The levels, in the checklists' first lines:
+
+- S: smoke. Run in every release test, scripted: every S case has a script. A case that found a
+  real bug in a release or PR test stays S, even if another case looks like it.
+- F: full. Run when the section is affected. An F case without a script is printed as
+  `not scripted`, with a reason or `not yet`.
+- M: manual. The case cannot run in the VMs: a second screen, a microphone, a logout, scaling, a
+  clean install or update, a real Mac (memory). Nobody runs it unless the code it covers changed;
+  then the owner does it by hand. A release report lists M cases as "manual", not as "not
+  tested". They have no script and print `not scripted` with the reason.
+- K, after the level on Linux (`S K`): the case also runs on KDE. `run.sh kde K` is the KDE list;
+  GNOME runs every S case.
 
 ## What has run
 
-- Linux, GNOME: all 124 S cases.
-- Linux, KDE: these 42 only, the ones that behave differently there:
-  TRAY-01/02/03/09/10/11/12/14, KEY-01/02/04/10, CAP-01/02/03/05/08/11/12/15/17/26,
-  REC-01/02/04/07/08/16/18/20/21, SYS-15, HOME-08, FILE-01/09, VID-07, PREF-01/17/26/46/60,
-  LOOK-07.
-- macOS: the S cases, and the F cases of CAP, REC, EDIT and FILE.
+- Linux, GNOME: all S cases. Linux, KDE: the K cases (the ones that behave differently there).
+- macOS: all S cases, and the F cases of CAP, REC, EDIT and FILE when their section is affected.
+
+## Order, gate, retry
+
+- CAP-01, REC-02, EDIT-01 and FILE-01 run first, whatever the order of the selection, when they are
+  in it. If one fails (also after its retry) the run stops with `ABORT basics broke`. Everything
+  else runs in checklist order.
+- After 4 failed cases in a row the run stops with `ABORT 4 cases failed in a row`.
+- A case that fails is run once more from a fresh start. If that passes, the result is
+  `passed-on-second-try` with the first reason, never a plain `pass`: the report names these
+  cases, because they are either a flaky script or an intermittent app fault. The pictures of the
+  first try are kept as `<ID>-<system>-try1-<n>.png`. A second failure is a `fail` with both reasons.
 
 # Linux
 
@@ -38,11 +55,11 @@ without a script is printed as `not scripted`, with a reason or `not yet`.
 
     limactl start --tty=false lightsnap
     DYOSNAP_BIN='~/target/release/dyosnap' e2e/linux/run.sh gnome CAP REC-02
-    DYOSNAP_BIN='~/target/release/dyosnap' e2e/linux/run.sh kde S
+    DYOSNAP_BIN='~/target/release/dyosnap' e2e/linux/run.sh kde K
     limactl stop lightsnap
 
-Selectors are case IDs (`CAP-01`), sections (`CAP`) or levels (`S`, `F`), read from the
-checklist. Variables: `DYOSNAP_BIN` (required, path in the VM), `DYOSNAP_VM` (`lightsnap`),
+Selectors are case IDs (`CAP-01`), sections (`CAP`), levels (`S`, `F`, `M`) or `K` (KDE), read
+from the checklist. Variables: `DYOSNAP_BIN` (required, path in the VM), `DYOSNAP_VM` (`lightsnap`),
 `E2E_OUT` (`e2e/out`, ignored by git), `E2E_CHECKLIST` (`e2e/checklist-linux.md`).
 
 The run uses the VM user's own DyoSnap folders. Settings, screenshots, videos and the autostart
@@ -63,6 +80,7 @@ A full run of both desktops takes several hours; run sections one at a time.
   pictures of these cases are combined into overview sheets (4 per sheet), whose paths are
   printed after the lines.
 - `fail`: a check, a step or a timeout failed, the app exited or wrote `crash.log`.
+- `passed-on-second-try`: failed once, passed when run again (see Order, gate, retry).
 - Screenshots are `<ID>-<gnome|kde>-<n>.png`; details are in `run-<desktop>.log`.
 - Exit code 0 without failures, 1 with a failed case, other if the run itself broke.
 
@@ -71,6 +89,9 @@ A full run of both desktops takes several hours; run sections one at a time.
 - Settings are written to `settings.json` before the app starts, not clicked in Settings
   (capture cursor, delay, after-capture mode, autosave, quality and so on).
 - "Another app" for the clipboard is `xclip` or `wl-copy`/`wl-paste`.
+- Every toast the app shows is also written to its log (`toast: <text>`), and a case checks
+  the text there (`c.check_toast("Could not save")`): a toast is on screen for 4 s only, a picture
+  is taken too late more often than not. The pictures of these cases are kept.
 - Tray entries are chosen over D-Bus (`com.canonical.dbusmenu`), not clicked.
 - Buttons are clicked at fixed positions relative to DyoSnap's windows (`guest/ui.py`):
   the app has no accessibility tree. A layout change shows as failing cases there.
@@ -116,7 +137,8 @@ colour picker and single steps that are not automated. An ID without a script or
    changes outside DyoSnap's folders is undone with `c.cleanup(fn)`.
 3. Remove the ID from `not_scripted.py` if it is there.
 4. Run it on GNOME and KDE and look at its pictures once. Never let a case print `pass`
-   for something it did not check.
+   for something it did not check. A click or key that must show an effect and that the VM
+   may lose goes through `c.act_until(do, done)`: it repeats the input until the effect shows.
 
 # macOS
 
@@ -144,7 +166,7 @@ colour picker and single steps that are not automated. An ID without a script or
     e2e/macos/run.sh S
     limactl stop dyosnap-macos
 
-Selectors are as for Linux. Variables: `DYOSNAP_VM` (`dyosnap-macos`), `DYOSNAP_APP`
+Selectors are as for Linux (`K` is Linux only). Variables: `DYOSNAP_VM` (`dyosnap-macos`), `DYOSNAP_APP`
 (the `DyoSnap.app` under test on the host, default `dist/DyoSnap.app`; it is copied to
 `/Applications` in the VM), `E2E_OUT` (`e2e/out`), `E2E_CHECKLIST` (`e2e/checklist-macos.md`).
 
@@ -176,6 +198,8 @@ Screenshots are `<ID>-macos.png` (`-1`, `-2` ... when a case has several), detai
 - "Open With", files opened from Finder and dropped files are `open -a DyoSnap <file>`; a second
   start from Finder is `open`.
 - "No window at start" is checked by polling the window list in the guest (`macos/guest/watch.js`).
+- Every toast the app shows is also written to its log (`toast: <text>`), and a case checks the
+  text there (`c.check_toast("Could not save")`), see Linux.
 - Notification banners cannot be read: cases with a notification end in `look`, and a banner
   only shows if the VM allows DyoSnap's notifications.
 
@@ -201,6 +225,8 @@ As for Linux, in `macos/cases_<section>.py` (new files are picked up by name):
         c.eq("width", win["w"], 980)
         c.eyes("heading, four tiles")
 
+A click or key that the VM may lose and that must show an effect: `c.act_until(do, done)` repeats
+it (up to 3 times) until `done()` holds; `c.check_toast(text)` checks a toast in the app log.
 Helpers are in `macos/framework.py` (app, windows, input, clipboard, files, video, recording),
 `macos/common.py` (menu bar menu, file dialogs, test files, start window, Settings),
 `macos/ui.py` (positions, `Editor`, `Video`) and `macos/images.py` (picture checks). Screenshots are in points, files and

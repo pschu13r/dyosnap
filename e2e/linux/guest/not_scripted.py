@@ -16,6 +16,7 @@ REASONS = {
     "CAP-29": "extra folder keys are not scripted",
     "CAP-30": SCREENS,
     "CAP-32": "needs a full screen app in front",
+    "REC-06": "placement of the pill, panel and hint is covered by the unit tests in overlay.rs and recbar.rs",
     "REC-09": "choosing in the recording options and remembering it is not scripted",
     "REC-11": "needs a microphone",
     "REC-12": "needs a removable microphone",

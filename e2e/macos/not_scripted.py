@@ -8,6 +8,8 @@ REASONS = {
     "CAP-25": "needs an audio output to listen to",
     "CAP-30": SCREENS,
     "CAP-31": SCREENS,
+    "REC-06": "placement of the pill, panel and hint is covered by the unit tests in overlay.rs and recbar.rs",
+    "SYS-18": "needs a real Mac (the VM has software OpenGL)",
     "REC-11": "needs a microphone (the VM has no audio device)",
     "REC-12": "needs a removable microphone",
     "REC-14": "click marks in a video are not judged",
