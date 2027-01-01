@@ -80,12 +80,6 @@ fn shares_path() -> Option<PathBuf> {
     dirs::config_dir().map(|d| d.join("DyoSnap").join("screencast-shares"))
 }
 
-/// Up to v1.5.1 one share served every layout. It is taken over for the layout of the first
-/// capture after the update, so the update asks nothing.
-fn old_token_path() -> Option<PathBuf> {
-    dirs::config_dir().map(|d| d.join("DyoSnap").join("screencast-token-screens"))
-}
-
 /// The saved shares: (layout, token).
 fn read_shares() -> Vec<(String, String)> {
     let text = shares_path()
@@ -98,24 +92,12 @@ fn read_shares() -> Vec<(String, String)> {
         .collect()
 }
 
-/// The share for this screen layout, if the screens were picked for it before. The flag says
-/// the token comes from the old single-share file, not from this layout's own line.
-fn saved_token(layout: &str) -> Option<(String, bool)> {
-    if let Some((_, t)) = read_shares().into_iter().find(|(l, _)| l == layout) {
-        return Some((t, false));
-    }
-    old_token_path()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|t| t.trim().to_string())
-        .filter(|t| !t.is_empty())
-        .map(|t| (t, true))
-}
-
-/// Whether a restored share is good to use. The old single share may come from another desk
-/// and cover fewer screens than there are now, so it must cover all of them. A share saved for
-/// this layout is always used: the person may have left a screen out on purpose.
-fn use_restored_share(from_old_file: bool, streams: usize, screens: usize) -> bool {
-    !from_old_file || streams >= screens
+/// The share for this screen layout, if the screens were picked for it before.
+fn saved_token(layout: &str) -> Option<String> {
+    read_shares()
+        .into_iter()
+        .find(|(l, _)| l == layout)
+        .map(|(_, t)| t)
 }
 
 /// Keeps the share for this screen layout (the portal gives a new token each time). Without
@@ -129,11 +111,7 @@ fn save_token(layout: &str, token: Option<&str>) {
     if let Some(d) = path.parent() {
         let _ = std::fs::create_dir_all(d);
     }
-    if std::fs::write(&path, text).is_ok()
-        && let Some(old) = old_token_path()
-    {
-        let _ = std::fs::remove_file(old);
-    }
+    let _ = std::fs::write(&path, text);
 }
 
 /// Starts sharing the screens: asks the portal (a dialog the first time), then connects
@@ -144,88 +122,62 @@ fn start_cast(cursor: bool) -> Result<(), String> {
     let ended = || ENDED.load(Ordering::SeqCst) != started_as;
     super::portal::register();
     let layout = super::layout_key();
-    let (mut token, mut from_old_file) = match saved_token(&layout) {
-        Some((t, old)) => (Some(t), old),
-        None => (None, false),
-    };
+    let token = saved_token(&layout);
     log::info!(target: "dyosnap", "screen share for {layout:?}: {}", if token.is_some() { "saved" } else { "asking" });
-    let (session, streams, fds, can_embed) = loop {
-        let res: Result<_, ashpd::Error> = pollster::block_on(async {
-            let proxy = Screencast::new().await?;
-            let session = proxy.create_session(Default::default()).await?;
-            // An error from here on closes the session: no share stays open.
-            let shared = async {
-                let modes = proxy
-                    .available_cursor_modes()
-                    .await
-                    .unwrap_or(CursorMode::HIDDEN);
-                let can_embed = modes.contains(CursorMode::EMBEDDED);
-                let cursor_mode = if cursor && can_embed {
-                    CursorMode::EMBEDDED
-                } else {
-                    CursorMode::HIDDEN
-                };
-                proxy
-                    .select_sources(
-                        &session,
-                        SelectSourcesOptions::default()
-                            .set_cursor_mode(cursor_mode)
-                            .set_sources(SourceType::MONITOR)
-                            .set_multiple(true)
-                            .set_persist_mode(PersistMode::ExplicitlyRevoked)
-                            .set_restore_token(token.as_deref().filter(|t| !t.is_empty())),
-                    )
-                    .await?
-                    .response()?;
-                let streams = proxy
-                    .start(&session, None, Default::default())
-                    .await?
-                    .response()?;
-                // One PipeWire connection per stream: each runs in its own thread.
-                let mut fds = Vec::new();
-                for _ in streams.streams() {
-                    fds.push(
-                        proxy
-                            .open_pipe_wire_remote(&session, Default::default())
-                            .await?,
-                    );
-                }
-                Ok::<_, ashpd::Error>((streams, fds, can_embed))
+    let res: Result<_, ashpd::Error> = pollster::block_on(async {
+        let proxy = Screencast::new().await?;
+        let session = proxy.create_session(Default::default()).await?;
+        // An error from here on closes the session: no share stays open.
+        let shared = async {
+            let modes = proxy
+                .available_cursor_modes()
+                .await
+                .unwrap_or(CursorMode::HIDDEN);
+            let can_embed = modes.contains(CursorMode::EMBEDDED);
+            let cursor_mode = if cursor && can_embed {
+                CursorMode::EMBEDDED
+            } else {
+                CursorMode::HIDDEN
+            };
+            proxy
+                .select_sources(
+                    &session,
+                    SelectSourcesOptions::default()
+                        .set_cursor_mode(cursor_mode)
+                        .set_sources(SourceType::MONITOR)
+                        .set_multiple(true)
+                        .set_persist_mode(PersistMode::ExplicitlyRevoked)
+                        .set_restore_token(token.as_deref().filter(|t| !t.is_empty())),
+                )
+                .await?
+                .response()?;
+            let streams = proxy
+                .start(&session, None, Default::default())
+                .await?
+                .response()?;
+            // One PipeWire connection per stream: each runs in its own thread.
+            let mut fds = Vec::new();
+            for _ in streams.streams() {
+                fds.push(
+                    proxy
+                        .open_pipe_wire_remote(&session, Default::default())
+                        .await?,
+                );
             }
-            .await;
-            match shared {
-                Ok((streams, fds, can_embed)) => Ok((session, streams, fds, can_embed)),
-                Err(e) => {
-                    let _ = session.close().await;
-                    Err(e)
-                }
-            }
-        });
-        let (session, streams, fds, can_embed) = match res {
-            Ok(v) => v,
-            Err(e) => return Err(format!("{e}")),
-        };
-        // The old share may cover fewer screens than now. Drop it and ask once without a token.
-        let screens = if from_old_file {
-            super::output_count()
-        } else {
-            0
-        };
-        if !use_restored_share(from_old_file, streams.streams().len(), screens) {
-            log::info!(
-                target: "dyosnap",
-                "old screen share covers {} of {screens} screens: dropped, asking again",
-                streams.streams().len()
-            );
-            let _ = pollster::block_on(session.close());
-            if let Some(old) = old_token_path() {
-                let _ = std::fs::remove_file(old);
-            }
-            token = None;
-            from_old_file = false;
-            continue;
+            Ok::<_, ashpd::Error>((streams, fds, can_embed))
         }
-        break (session, streams, fds, can_embed);
+        .await;
+        match shared {
+            Ok((streams, fds, can_embed)) => Ok((session, streams, fds, can_embed)),
+            Err(e) => {
+                let _ = session.close().await;
+                Err(e)
+            }
+        }
+    });
+    let (session, streams, fds, can_embed) = match res {
+        Ok(v) => v,
+        Err(e) => return Err(format!("{e}")),
     };
     save_token(&layout, streams.restore_token());
     if streams.streams().is_empty() {
@@ -1055,15 +1007,6 @@ fn feed(fifo: &Path, cut: Cut, fw: u32, fh: u32, fps: u32) {
 mod tests {
     use super::*;
     use egui::{Rect, pos2, vec2};
-
-    #[test]
-    fn old_share_must_cover_all_screens() {
-        assert!(use_restored_share(true, 2, 2));
-        assert!(use_restored_share(true, 3, 2));
-        assert!(!use_restored_share(true, 1, 2));
-        // A share saved for this layout stays, even with fewer screens.
-        assert!(use_restored_share(false, 1, 2));
-    }
 
     #[test]
     fn openh264_bitrate_follows_size_quality_and_fps() {
