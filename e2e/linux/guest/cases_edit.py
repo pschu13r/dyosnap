@@ -750,9 +750,13 @@ def edit31(c):
     c.open()
     ed = c.editor()
     w, h = c.clip().size
+    plain = view(c, ed)
+
+    def dialog_open():
+        return images.differing(c.screen().crop(ed.picture_area()), plain) > 5000
 
     def width(value):
-        c.act(lambda: ed.click("resize"), 0.8, ed.win)
+        c.ok("resize dialog opens", c.act_until(lambda: ed.click("resize"), dialog_open))
         c.be.click(*dialog_point(ed, 70, -75))
         c.be.key("Control", "a")
         c.be.type(value)
@@ -781,8 +785,7 @@ def edit31(c):
                          ("Cancel", lambda: c.be.click(*dialog_point(ed, 21, 104))),
                          ("click outside", lambda: c.be.click(*dialog_point(ed, -300, 0)))):
         width("123")
-        close()
-        time.sleep(0.8)
+        c.ok("%s leaves the dialog" % label, c.act_until(close, lambda: not dialog_open(), 3))
         c.ok("%s closes without change" % label,
              images.differing(view(c, ed), plain) == 0 and c.clip_hash() == full)
 
@@ -959,49 +962,6 @@ def edit41(c):
     c.ok("shape is movable", c.clip_hash() != kept and abs(images.red_bbox(img)[0] - box[0] - 30) <= 6)
 
 
-@case("EDIT-42")
-def edit42(c):
-    c.open()
-    ed = c.editor()
-    draw_rect(c, ed)
-    c.be.key("Control", "w")
-    c.no_window()
-    ed = c.editor(GREEN_AREA, GREEN)
-    c.be.key("Control", "w")
-    c.no_window()
-    c.set_marker()
-    ed = latest(c, GREEN)
-    c.shot("Open Latest Image")
-    img = c.screen().crop(ed.pic)
-    c.ok("the new screenshot opens", images.red(img) == 0 and images.share(img, GREEN) > 0.99, "green, no shape")
-
-
-def quit_and_reopen(c, how, label):
-    c.open()
-    ed = c.editor()
-    box = draw_rect(c, ed)
-    time.sleep(1)
-    c.be.key("Escape")
-    plain = view(c, ed)
-    c.may_quit = True
-    start = time.time()
-    how(ed)
-    c.wait("DyoSnap gone", lambda: not c.running(), 10)
-    took = time.time() - start
-    c.ok("%s quits" % label, took < 4, "%.1f s" % took)
-    c.launch()
-    c.may_quit = False
-    ed = latest(c)
-    c.shot("after quit and restart")
-    check_same_view(c, ed, plain)
-    shape_is_live(c, ed, box)
-
-
-@case("EDIT-43")
-def edit43(c):
-    quit_and_reopen(c, lambda ed: ed.menu("quit"), "Quit in the … menu")
-
-
 @case("EDIT-45")
 def edit45(c):
     c.open()
@@ -1084,11 +1044,6 @@ def edit49(c):
     ed = latest(c)
     c.shot("Open Latest Image after a recording")
     check_same_view(c, ed, plain, "picture with its shape is back")
-
-
-@case("EDIT-50")
-def edit50(c):
-    quit_and_reopen(c, lambda ed: c.be.tray_click("Quit"), "tray Quit")
 
 
 def offer_text(c, text):

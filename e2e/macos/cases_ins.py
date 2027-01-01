@@ -88,7 +88,10 @@ def ins13(c):
     c.eq("DyoSnap processes after opening the PNG", processes(c), 1)
     ed.park()
     c.shot("editor")
-    c.eyes("one menu bar icon; the editor is in front")
+    front = next((w for w in c.vm.windows() if w["layer"] == 0 and w["h"] > 0), None)
+    c.ok("the editor is in front", front is not None and front["owner"] == "DyoSnap" and front == c.app_window(),
+         front and front["owner"])
+    c.eyes("one menu bar icon")
 
 
 @case("INS-20", timeout=600)

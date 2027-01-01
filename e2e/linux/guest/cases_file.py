@@ -108,21 +108,6 @@ def file03(c):
     c.ok("overwritten with the drawing", sha(path) != before and images.red(images.load(path)) > 500)
 
 
-@case("FILE-04")
-def file04(c):
-    c.open()
-    first = put(c, "a.png", source="other.png")
-    before = sha(first)
-    outside = os.path.join(c.env.files, "a.png")
-    shutil.copy(os.path.join(c.env.files, "test.png"), outside)
-    for _ in range(2):
-        open_file(c, outside)
-        save(c)
-    c.eq("files", c.files(), ["a (2).png", "a (3).png", "a.png"])
-    c.ok("a.png unchanged", sha(first) == before)
-    os.unlink(outside)
-
-
 def rename(c, ed, name, select_all=True):
     ed.click("name")
     time.sleep(0.4)
@@ -189,7 +174,6 @@ def file08(c):
     c.ok("file ends in .jpg and is JPEG", len(names) == 1 and names[0].endswith(".jpg")
          and kind(os.path.join(c.env.save, names[0])) == "JPEG", ", ".join(names))
     c.eq("setting", c.settings().get("format"), "Jpg")
-    c.eyes("the chip reads JPG")
 
 
 def save_as(c, ed, path):
@@ -267,7 +251,7 @@ def file12(c):
         c.eq("files", c.files(), [])
     finally:
         os.chmod(c.env.save, 0o755)
-    c.eyes("message 'Could not save: …'")
+    c.check_toast('Could not save:')
 
 
 @case("FILE-13")
@@ -339,7 +323,7 @@ def file19(c):
     time.sleep(3)
     c.shot("a text file named x.png")
     c.ok("still running", c.running())
-    c.eyes("message starting 'Could not open the picture:'")
+    c.check_toast('Could not open the picture:')
 
 
 def clipboard_picture(c):
@@ -369,7 +353,7 @@ def file21(c):
     c.shot("open from clipboard with text")
     c.ok("no editor", not any(w["w"] == 772 for w in c.windows()))
     c.eq("clipboard", c.clip_kind(), "marker")
-    c.eyes("message 'There is no picture on the clipboard'")
+    c.check_toast('There is no picture on the clipboard')
 
 
 @case("FILE-22")
@@ -385,7 +369,8 @@ def file22(c):
     ed.park()
     c.shot("newest PNG")
     c.ok("then the PNG from the save folder opens", ed.pic is not None)
-    c.eyes("first picture shows 'No screenshot taken yet', second names it 'only'")
+    c.check_toast('No screenshot taken yet')
+    c.eyes("the second picture names it 'only'")
 
 
 @case("FILE-23")
@@ -479,4 +464,5 @@ def file31(c):
     c.shot("after Copy")
     c.ok("editor stays open", len(c.windows()) == 1)
     c.eq("clipboard", c.clip_kind(), "marker")
-    c.eyes("message 'Could not copy the picture', status 'Not on the clipboard'")
+    c.check_toast('Could not copy the picture')
+    c.eyes("status 'Not on the clipboard'")

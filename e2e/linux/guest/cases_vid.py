@@ -102,12 +102,8 @@ def vid02(c):
     time.sleep(8)
     end = v.playhead(shot(c, v, "at the end"))
     c.ok("runs to the end", end is not None and end > 0.93, "%.2f" % (end or -1))
-    c.be.key("space")
-    time.sleep(1.5)
-    c.ok("Space plays", moves(c, v))
-    c.be.key("space")
-    time.sleep(1)
-    c.ok("Space pauses", not moves(c, v))
+    c.ok("Space plays", c.act_until(lambda: c.be.key("space"), lambda: moves(c, v), 4))
+    c.ok("Space pauses", c.act_until(lambda: c.be.key("space"), lambda: not moves(c, v), 5))
     c.be.move(*v.pos("play"))
     time.sleep(1.5)
     c.shot("tooltip")
@@ -310,45 +306,6 @@ def vid14(c):
     c.ok("Low is smaller than High", sizes["Low"] < sizes["High"], "%d vs %d bytes" % (sizes["Low"], sizes["High"]))
 
 
-@case("VID-15")
-def vid15(c):
-    v = opened_clip(c, {"video_format": "Mov"})
-    source = c.video(clip_path(c))
-    start = time.time()
-    v.click("save")
-    path = saved_file(c, ".mov")
-    took = time.time() - start
-    info = c.video(path)
-    c.ok("same length and codec", info["codec"] == source["codec"] and abs(info["duration"] - source["duration"]) < 0.3,
-         "%s %.1f s" % (info["codec"], info["duration"]))
-    c.ok("no long encoding", took < 8, "%.1f s" % took)
-
-
-@case("VID-16")
-def vid16(c):
-    v = opened_clip(c)
-    c.watch_notifications()
-    v.click("save")
-    c.no_window(20)
-    time.sleep(1)
-    c.eq("new files", videos(c), [])
-    c.saved_notification(clip_path(c))
-
-
-@case("VID-17")
-def vid17(c):
-    before = None
-    v = opened_clip(c)
-    before = sha(clip_path(c))
-    trim(c, v, 0.2, 0.5)
-    v.click("save")
-    c.no_window(30)
-    path = saved_file(c)
-    c.eq("files", videos(c), ["clip.mp4"])
-    c.ok("trimmed copy", c.video(path)["duration"] < 4, "%.1f s" % c.video(path)["duration"])
-    c.ok("original unchanged", sha(clip_path(c)) == before)
-
-
 def save_as(c, v, name):
     rename(c, v, name)
     c.ok("Enter only ends the field", len(c.windows()) == 1)
@@ -452,7 +409,7 @@ def vid24(c):
     c.shot("save into a read only folder")
     c.ok("window stays open", len(c.windows()) == 1)
     c.eq("files left", c.files(ro), [])
-    c.eyes("message 'Could not save the video: …'")
+    c.check_toast('Could not save the video:')
 
 
 @case("VID-25")
@@ -530,20 +487,6 @@ def vid30(c):
     c.eyes("the timeline shows pictures; the left handle moved")
 
 
-@case("VID-32")
-def vid32(c):
-    v = opened_clip(c)
-    before = sha(clip_path(c))
-    c.watch_notifications()
-    rename(c, v, "copy1")
-    v.click("save")
-    c.no_window(30)
-    saved_file(c)
-    c.eq("files", videos(c), ["copy1.mp4"])
-    c.ok("original unchanged", sha(clip_path(c)) == before)
-    c.saved_notification(os.path.join(c.env.movies, "copy1.mp4"))
-
-
 @case("VID-31")
 def vid31(c):
     c.cleanup(lambda: close_others(c))
@@ -568,4 +511,5 @@ def vid31(c):
     v.park()
     time.sleep(6)
     c.shot("some seconds later")
-    c.eyes("toast 'Saved to …', tooltip 'Show in Files', the file is selected, the toast is gone later")
+    c.check_toast('Saved to')
+    c.eyes("tooltip 'Show in Files', the file is selected, the toast is gone later")

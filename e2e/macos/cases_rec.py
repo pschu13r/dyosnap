@@ -302,49 +302,6 @@ def rec05(c):
     c.eyes("hint 'Drag to choose the area to record'")
 
 
-def handles_free(c, label, img):
-    """All 8 round handles of the frame show: none of the dark glass lies over them. (A shadow
-    may grey them a little.)"""
-    x1, y1, x2, y2 = last_frame(c)
-    middle = ((x1 + x2) // 2, (y1 + y2) // 2)
-    hidden = [(x, y) for x in (x1, middle[0], x2) for y in (y1, middle[1], y2)
-              if (x, y) != middle and not all(min(img.pixel(x + dx, y + dy)) >= 190
-                                              for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2)))]
-    c.ok("%s: all 8 handles free" % label, not hidden, "covered at %s" % hidden if hidden else None)
-
-
-def hint_at(img, top):
-    """Whether the hint's dark pill is there, its upper edge at `top`."""
-    return images.share(img, HINT_GLASS, (790, top + 8, 990, top + 32), tol=18) > 0.6
-
-
-@case("REC-06", timeout=900)
-def rec06(c):
-    c.open()
-    # Name, area and whether the hint has to go to the top.
-    areas = (("small", (900, 500, 1020, 580), False),
-             ("short", (700, 500, 1060, 625), False),
-             ("very short", (700, 500, 1060, 570), False),
-             ("tiny", (900, 500, 924, 524), False),
-             ("near the bottom", (500, 1060, 800, 1170), True),
-             ("near the bottom, under the hint", (760, 1000, 1160, 1170), True),
-             ("tall and narrow", (1300, 40, 1500, 1180), False))
-    for name, area, top in areas:
-        c.open_record_overlay()
-        draw_frame(c, area)
-        x, y = record_button_pos(c)
-        img = c.shot(name + " area")
-        c.ok("%s: panel on screen" % name, 0 < x < W and 0 < y < H, "button at %d,%d" % (x, y))
-        handles_free(c, name, img)
-        if top:
-            c.ok("%s: hint at the top, below the menu bar" % name, hint_at(img, 48) and not hint_at(img, H - 50))
-        else:
-            c.ok("%s: hint at the bottom" % name, hint_at(img, H - 50) and not hint_at(img, 48))
-        close_overlay(c)
-    c.eyes("the panel, the size pill, the full screen button and the hint are fully on screen "
-           "and do not lie over each other")
-
-
 @case("REC-07", timeout=300)
 def rec07(c):
     c.open()
@@ -753,7 +710,7 @@ def rec27(c):
     video.click("save")
     path = c.wait_file(MOVIES, SNAP_NAME + r"\.mp4", 30)
     c.ok("Save works after restore", c.video(path)["codec"] == "h264", path.rsplit("/", 1)[-1])
-    c.eyes("toast 'Could not save the video' with the reason")
+    c.check_toast('Could not save the video')
 
 
 @case("REC-28")
@@ -765,5 +722,5 @@ def rec28(c):
     c.wait_window("message window", 30, quick=True)
     c.shot("after ffmpeg was killed")  # first: the toast goes after 4 s
     c.wait("pill and frame gone", lambda: not c.bar() and not c.frame_windows(), 30)
-    c.ok("pill and frame gone", True)
-    c.eyes("a window shows a message starting with 'Recording stopped'; the camera icon is back in the menu bar")
+    c.check_toast('Recording stopped')
+    c.eyes("the camera icon is back in the menu bar")

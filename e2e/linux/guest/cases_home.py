@@ -323,7 +323,8 @@ def home17(c):
     c.shot("after the click")
     c.ok("still running", c.running())
     c.ok("no editor", not any(w["w"] == 772 for w in c.windows()))
-    c.eyes("'No preview' in the box; message 'Could not open the picture: …'")
+    c.check_toast('Could not open the picture:')
+    c.eyes("'No preview' in the box")
 
 
 @case("HOME-18")
@@ -345,7 +346,7 @@ def home18(c):
     win = open_home(c)
     c.until(lambda: near(thumb_colour(c, 0, win), CYAN), 1.5)
     c.ok("thumbnail gone after reopening", near(thumb_colour(c, 0, win), CYAN) and not has_thumb(c, win, 1))
-    c.eyes("message 'Could not open the picture: …' after the click")
+    c.check_toast('Could not open the picture:')
 
 
 @case("HOME-19")

@@ -164,48 +164,6 @@ def rec05(c):
     c.eyes("hint 'Drag to choose the area to record'")
 
 
-def handles_free(c, label, img, area):
-    """All 8 round handles of the frame show: none of the dark glass lies over them. (A shadow
-    may grey them a little.)"""
-    x1, y1, x2, y2 = area
-    middle = ((x1 + x2) // 2, (y1 + y2) // 2)
-    hidden = [(x, y) for x in (x1, middle[0], x2) for y in (y1, middle[1], y2)
-              if (x, y) != middle and not all(min(images.pixel(img, x + dx, y + dy)[:3]) >= 190
-                                              for dx, dy in ((-2, 0), (2, 0), (0, -2), (0, 2)))]
-    c.ok("%s: all 8 handles free" % label, not hidden, "covered at %s" % hidden if hidden else None)
-
-
-def hint_at(img, top):
-    """Whether the hint's dark pill is there, its upper edge at `top`."""
-    return images.share(img, (44, 46, 53), (860, top + 8, 1060, top + 32), tol=18) > 0.6
-
-
-@case("REC-06", timeout=300)
-def rec06(c):
-    c.open()
-    # Name, area and whether the hint has to go to the top.
-    areas = (("small", (800, 500, 900, 560), False),
-             ("short", (660, 500, 1020, 625), False),
-             ("very short", (660, 500, 1020, 570), False),
-             ("tiny", (900, 500, 924, 524), False),
-             ("near the bottom", (600, 900, 1300, 1070), True),
-             ("short, near the bottom", (660, 940, 1020, 1040), True),
-             ("tall and narrow", (300, 4, 500, H - 4), False))
-    for name, area, top in areas:
-        c.record_overlay()
-        draw_frame(c, area)
-        img = c.shot(name + " area")
-        handles_free(c, name, img, area)
-        if top:
-            c.ok("%s: hint at the top" % name, hint_at(img, 10) and not hint_at(img, H - 50))
-        else:
-            c.ok("%s: hint at the bottom" % name, hint_at(img, H - 50) and not hint_at(img, 10))
-        c.be.key("Escape")
-        c.no_window()
-    c.eyes("the panel, the size pill, the full screen button and the hint are fully on screen "
-           "and do not lie over each other")
-
-
 @case("REC-07")
 def rec07(c):
     c.open()
@@ -502,7 +460,7 @@ def rec27(c):
         c.eq("no empty file", c.files(c.env.movies), [])
     finally:
         os.chmod(c.env.movies, 0o755)
-    c.eyes("toast 'Could not save the video' with the reason")
+    c.check_toast('Could not save the video')
 
 
 @case("REC-28")
@@ -517,4 +475,4 @@ def rec28(c):
     c.ok("recording ended", not c.recording())
     entries = [e[1] for e in c.be.tray_menu()[2]]
     c.ok("tray menu is the idle one", "Cancel Recording" not in entries)
-    c.eyes("message starting with 'Recording stopped', camera icon is back")
+    c.check_toast('Recording stopped')

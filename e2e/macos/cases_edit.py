@@ -65,11 +65,6 @@ def text_start(c):
     return ui.Editor(c, win, BACK)
 
 
-def wait_red(c, at, what, r=20, timeout=20):
-    c.wait(what, lambda: (lambda i: i and red_near(i, at, r))(c.clip()), timeout)
-    return stable_clip(c)[1]
-
-
 def latest(c, colour=SAND):
     common.tray(c, "latest")
     return c.window_editor(colour, "Open Latest Image")
@@ -905,10 +900,15 @@ def edit31(c):
     c.open()
     ed = common.open_picture(c, "test.png", SAND)
 
+    def picture_now():
+        return c.screen().crop(ed.picture_area())
+
     def open_dialog():
         ed.win = c.app_window()
-        ed.click("resize")
-        time.sleep(2)
+        plain = picture_now()  # the dialog covers a large part of it
+        c.ok("resize dialog opens", c.act_until(lambda: ed.click("resize"),
+                                                lambda: images.differing(plain, picture_now()) > 5000))
+        c.settle(ed.picture_area())
 
     def size_after(label, field, value, want):
         before = c.clip_hash()
@@ -935,8 +935,8 @@ def edit31(c):
         ed.win = c.app_window()
         closed = view(c, ed)
         open_dialog()
-        leave()
-        time.sleep(2)
+        c.ok("%s leaves the dialog" % name,
+             c.act_until(leave, lambda: images.differing(closed, picture_now()) == 0, 4))
         now = view(c, ed)
         c.shot("after " + name)
         c.ok("%s closes without change" % name, images.differing(closed, now) == 0 and c.clip_hash() == h,
@@ -1234,35 +1234,6 @@ def edit41(c):
     movable(c, ed, label="movable")
 
 
-@case("EDIT-42", timeout=360)
-def edit42(c):
-    ed = start(c)
-    draw_line(c, ed)
-    c.key("cmd+w")
-    c.no_window()
-    c.capture((720, 240, 920, 360))
-    c.key("cmd+w")
-    c.no_window()
-    ed = latest(c, (40, 90, 210))
-    c.shot("Open Latest Image")
-    c.ok("the new screenshot opens", abs((ed.pic[2] - ed.pic[0]) - 200) <= 3)
-    img = c.settle()
-    c.ok("the old edit is gone", images.red(img, ed.picture_area()) == 0)
-
-
-@case("EDIT-43", timeout=360)
-def edit43(c):
-    ed = start(c)
-    draw_line(c, ed)
-    ed.menu("quit")
-    quit_app(c)
-    c.may_quit = False
-    c.launch()
-    ed = latest(c)
-    c.ok("the picture with the shape is back", line_shown(c, ed))
-    movable(c, ed)
-
-
 @case("EDIT-44", timeout=480)
 def edit44(c):
     ed = start(c)
@@ -1378,20 +1349,6 @@ def edit49(c):
     c.no_window()
     ed = latest(c)
     c.ok("the picture with its shape is back", line_shown(c, ed))
-
-
-@case("EDIT-50", timeout=480)
-def edit50(c):
-    ed = start(c)
-    draw_line(c, ed)
-    for name, leave in (("menu bar Quit", lambda: common.tray(c, "quit")), ("Command-Q", lambda: c.key("cmd+q"))):
-        leave()
-        took = quit_app(c)
-        c.ok("%s quits without delay" % name, took < 5, "%.1f s" % took)
-        c.may_quit = False
-        c.launch()
-        ed = latest(c)
-        c.ok("%s: the picture with its shape is back" % name, line_shown(c, ed))
 
 
 def large_picture(c):

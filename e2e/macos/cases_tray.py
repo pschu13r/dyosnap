@@ -10,7 +10,7 @@ from cases_rec import REC_KEYS, choose, park, record_button
 from framework import AREA, AREA_PIXELS, BACK, GREEN, H, SAND, SNAP_NAME, Stop, W, case
 from not_scripted import REASONS
 
-REASONS.update({"TRAY-%02d" % n: "not yet" for n in (4, 5, 6, 7, 8, 13, 20)})
+REASONS.update({"TRAY-%02d" % n: "not yet" for n in (4, 5, 6, 7, 8, 13)})
 REASONS.update({"KEY-%02d" % n: "not yet" for n in (6, 7, 8, 13)})
 
 ICON = (ui.TRAY_ICON[0] - 17, 3, ui.TRAY_ICON[0] + 15, 23)  # the icon moves a little with the clock
@@ -327,14 +327,15 @@ def record_keys(c, win, from_bottom, action, mods, key):
     for m in reversed(mods):
         words += ["keyup", m]
     c.cleanup(lambda: c.input(*[w for m in mods for w in ("keyup", m)]))
-    c.input(*words)
     want = {"cmd": False, "alt": "alt" in mods, "ctrl": "ctrl" in mods, "shift": False}
 
     def saved():
         got = (c.settings().get("keys") or {}).get(action)
         return got and all(got.get(k) == v for k, v in want.items()) and got["code"]
 
-    code = c.wait("new keys of %s in settings.json" % action, saved, 10)
+    # The row still waits after a lost key, so the same keys are sent again.
+    c.act_until(lambda: c.input(*words), saved, 5)
+    code = saved()
     c.ok("keys saved", code == ("Digit%s" % key if key.isdigit() else "Key%s" % key.upper()), code)
     time.sleep(1.5)
     c.shot("row with the new keys")
@@ -381,8 +382,9 @@ def key10(c):
     other_app(c)
     c.set_marker()
     painted = c.log_count("frozen picture painted")
-    c.key("ctrl+alt+1")
-    c.wait("overlay", lambda: c.overlay() and c.log_count("frozen picture painted") > painted, 25)
+    if not c.act_until(lambda: c.key("ctrl+alt+1"),
+                       lambda: c.overlay() and c.log_count("frozen picture painted") > painted, 12):
+        raise Stop("the shortcut does not open the overlay")
     time.sleep(1.5)
     c.drag_overlay(*AREA)
     path = c.wait_file(work, SNAP_NAME + r"\.png", 20)
@@ -395,3 +397,34 @@ def key10(c):
     if "notifications are not allowed" in c.app_log():
         c.note("the VM does not allow notifications (app log)")
     c.eyes("a notification 'Saved' with the path")
+
+
+@case("TRAY-20", timeout=300)
+def tray20(c):
+    c.open()
+    c.capture()
+    close_editor(c)  # the picture is the latest one
+    pid = c.vm.sh("pgrep -x dyosnap")
+    common.tray(c, "settings")
+    c.wait("Settings window", c.settings_window, 15)
+    time.sleep(1.5)
+    common.tray(c, "latest")
+    c.window_editor(SAND, "editor next to Settings")
+    c.shot("editor with Settings")
+    c.eq("same process after the editor", c.vm.sh("pgrep -x dyosnap"), pid)
+    for _ in range(3):  # the editor, then Settings: whichever window is in front
+        if c.app_windows():
+            c.key("cmd+w")
+            time.sleep(1)
+    c.no_window()
+    common.tray(c, "settings")
+    c.wait("Settings window", c.settings_window, 15)
+    time.sleep(1.5)
+    common.tray(c, "open_picture")
+    common.panel_open(c, common.test_file("clip.mp4"))
+    win = c.wait_window("video window", 30)
+    c.ok("the video window opens", c.is_video_window(win))
+    c.shot("video window")
+    c.eq("same process after the video", c.vm.sh("pgrep -x dyosnap"), pid)
+    common.open_settings(c, "about")
+    c.ok("Settings stays usable", c.settings_window() is not None)

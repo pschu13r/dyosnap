@@ -136,7 +136,7 @@ def tray05(c):
     time.sleep(2.5)
     c.shot("with plain text")
     c.ok("no editor for text", not any(w["w"] == 772 for w in c.windows()))
-    c.eyes("toast 'There is no picture on the clipboard'")
+    c.check_toast('There is no picture on the clipboard')
 
 
 @case("TRAY-06")
@@ -156,7 +156,7 @@ def tray06(c):
     c.be.tray_click("Open Latest Image")
     ed = c.window_editor(BLUE, "Open Latest Image")
     c.ok("the unsaved screenshot opens", ed.pic is not None and c.files() == [])
-    c.eyes("toast 'No screenshot taken yet' in the first picture")
+    c.check_toast('No screenshot taken yet')
 
 
 @case("TRAY-07")

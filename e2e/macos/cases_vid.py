@@ -11,7 +11,7 @@ from framework import MOVIES, SNAP_NAME, case
 from not_scripted import REASONS
 
 REASONS.update({"VID-%02d" % n: "not yet" for n in
-                (3, 6, 10, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 27, 28, 29, 30, 31, 32)})
+                (3, 6, 10, 13, 14, 20, 21, 22, 23, 24, 25, 27, 28, 29, 30, 31)})
 
 CLIP10 = "$HOME/dyosnap-e2e/files/clip10.mp4"
 PLACEHOLDER = (29, 33, 41)  # a timeline picture that is not there yet
@@ -155,9 +155,12 @@ def vid02(c):
     video = ui.Video(c, win)
     x0, _, cy = track(win)
 
+    def at_start():
+        at = playhead(c, win)
+        return at is not None and at < 0.03
+
     def rewind():  # the clip is short and this VM slow
-        c.click(x0 + 20, cy)
-        time.sleep(1)
+        c.ok("rewound", c.act_until(lambda: c.click(x0 + 20, cy), at_start))
 
     def hover():
         x, y = video.pos("play")
@@ -169,14 +172,10 @@ def vid02(c):
     c.ok("play: picture and playhead advance", advances(c, win))
     video.click("play")
     park(c)
-    time.sleep(1)
     c.ok("pause stops both", stands(c, win))
     rewind()
-    c.key("space")
-    c.ok("Space plays", advances(c, win))
-    c.key("space")
-    time.sleep(1)
-    c.ok("Space pauses", stands(c, win))
+    c.ok("Space plays", c.act_until(lambda: c.key("space"), lambda: advances(c, win), 0))
+    c.ok("Space pauses", c.act_until(lambda: c.key("space"), lambda: stands(c, win), 5))
     rewind()
     hover()
     c.shot("tooltip while paused")
@@ -335,3 +334,18 @@ def vid18(c):
     c.no_window(120)
     c.wait_file(MOVIES, r"demo\.mp4", 30)
     c.eq("videos", movie_files(c), ["demo.mp4"])
+
+
+@case("VID-19", timeout=360)
+def vid19(c):
+    win = recorded(c, 4, {"autosave_movies": True})
+    first = c.wait_file(MOVIES, SNAP_NAME + r"\.mp4", 40).rsplit("/", 1)[-1]
+    video = ui.Video(c, win)
+    video.click("name")
+    time.sleep(1.5)
+    c.input("key", "cmd+a", "type", "demo2", "wait", 0.5, "key", "return")
+    time.sleep(1)
+    video.click("save")
+    c.no_window(120)
+    c.wait_file(MOVIES, r"demo2\.mp4", 30)
+    c.eq("videos", sorted(movie_files(c)), sorted([first, "demo2.mp4"]))

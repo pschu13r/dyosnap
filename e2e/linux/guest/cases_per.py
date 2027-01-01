@@ -44,4 +44,4 @@ def per08(c):
         time.sleep(0.7)
         c.shot("after cancel, %s" % name)
         c.ok("no crash (%s)" % name, c.running())
-    c.eyes("toast 'Could not read the screen. Allow DyoSnap to take screenshots when your desktop asks.'")
+    c.check_toast('Could not read the screen')

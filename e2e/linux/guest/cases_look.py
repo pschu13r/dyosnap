@@ -363,7 +363,7 @@ def look21(c):
     c.shot("save with 300 characters")
     c.ok("editor stays open", len(c.windows()) == 1)
     c.eq("files", c.files(), [])
-    c.eyes("message 'Could not save: …'")
+    c.check_toast('Could not save:')
 
 
 @case("LOOK-22", timeout=200)

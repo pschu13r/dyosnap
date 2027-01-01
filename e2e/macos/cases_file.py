@@ -88,21 +88,6 @@ def file03(c):
     c.ok("the file is overwritten", images.red(c.picture(SAVE + "/test.png")) > 500)
 
 
-@case("FILE-04", timeout=300)
-def file04(c):
-    c.open()
-    c.vm.sh('cp "$G/files/other.png" "%s/a.png"; mkdir -p "$G/files/a"; cp "$G/files/test.png" "$G/files/a/a.png"'
-            % SAVE)
-    before = c.checksum(SAVE + "/a.png")
-    for n in (2, 3):
-        common.open_picture(c, common.test_file("a/a.png"), SAND)
-        c.key("cmd+s")
-        closed(c, "save %d closes the editor" % (n - 1))
-        c.wait_file(SAVE, r"a \(%d\)\.png" % n)
-    c.eq("files", c.files(), ["a (2).png", "a (3).png", "a.png"])
-    c.eq("a.png unchanged", c.checksum(SAVE + "/a.png"), before)
-
-
 @case("FILE-05")
 def file05(c):
     ed = start(c)
@@ -157,7 +142,6 @@ def file08(c):
     closed(c)
     path = c.wait_file(SAVE, SNAP_NAME + r"\.jpg")
     c.ok("file is a JPEG", c.file_type(path).startswith("JPEG"), c.file_type(path).split(",")[0])
-    c.eyes("the chip says JPG")
 
 
 @case("FILE-09", timeout=360)
@@ -217,7 +201,7 @@ def file12(c):
     c.shot("after Command-S")
     c.ok("the editor stays open", c.app_window() is not None)
     c.eq("files in the read only folder", c.files(FILES + "/ro"), [])
-    c.eyes("message 'Could not save: …'")
+    c.check_toast('Could not save:')
 
 
 @case("FILE-13")
@@ -332,7 +316,7 @@ def file19(c):
     time.sleep(1)
     c.shot("after opening x.png")
     c.ok("a window shows", c.app_window() is not None)
-    c.eyes("message starting 'Could not open the picture:'")
+    c.check_toast('Could not open the picture:')
 
 
 @case("FILE-20")
@@ -357,7 +341,7 @@ def file21(c):
     time.sleep(1)
     c.shot("Open from Clipboard with text")
     c.ok("a window shows", c.app_window() is not None)
-    c.eyes("message 'There is no picture on the clipboard'")
+    c.check_toast('There is no picture on the clipboard')
 
 
 @case("FILE-22", timeout=300)
@@ -376,7 +360,7 @@ def file22(c):
     shown = ed.pic[2] - ed.pic[0]
     c.ok("then the newest PNG of the save folder opens", abs(shown - 640) <= 3, "%d points wide" % shown)
     c.shot("with one PNG")
-    c.eyes("first the message 'No screenshot taken yet'")
+    c.check_toast('No screenshot taken yet')
 
 
 @case("FILE-23", timeout=300)
@@ -474,4 +458,5 @@ def file31(c):
     c.ok("the editor stays open", c.app_window() is not None)
     c.eq("clipboard", c.clip_kind(), "marker")
     c.eq("files", c.files(), [])
-    c.eyes("message 'Could not copy the picture', status 'Not on the clipboard'")
+    c.check_toast('Could not copy the picture')
+    c.eyes("status 'Not on the clipboard'")

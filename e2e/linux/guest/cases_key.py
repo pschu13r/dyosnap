@@ -148,8 +148,8 @@ def key10(c):
     c.close_windows()
     c.watch_notifications()
     c.set_marker()
-    c.be.key("Super", "Shift", "b")
-    c.wait("overlay", c.overlay)
+    if not c.act_until(lambda: c.be.key("Super", "Shift", "b"), c.overlay, 5):
+        raise Stop("the shortcut does not open the overlay")
     c.settle()
     c.be.drag(*AREA)
     path = c.wait_file(work)
