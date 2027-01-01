@@ -302,10 +302,13 @@ impl Recorder {
             return Ok(dest);
         }
         // Several pieces (after pause): join them without re-encoding.
+        #[cfg(target_os = "macos")]
         let Backend::Ffmpeg { exe, .. } = &self.backend else {
             move_file(&segments[0], &dest)?;
             return Ok(dest);
         };
+        #[cfg(not(target_os = "macos"))]
+        let Backend::Ffmpeg { exe, .. } = &self.backend;
         let list = platform::temp_file("list", "txt");
         let body: String = segments
             .iter()

@@ -230,7 +230,8 @@ impl eframe::App for DyoSnap {
 
         // Area selection before a recording.
         let selecting_in_root = cfg!(target_os = "linux") && self.select.is_some();
-        let sel_out = self.select_overlay(
+        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+        let mut sel_out = self.select_overlay(
             &ctx,
             if selecting_in_root {
                 Some(&mut *ui)
