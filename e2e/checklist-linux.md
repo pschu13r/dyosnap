@@ -419,7 +419,7 @@ Source: src/prefs_view.rs, src/about.rs, src/main.rs
 
 | ID | Level | Steps | Expected | Needs |
 |---|---|---|---|---|
-| ABOUT-01 | S | Settings > About. | App icon, "DyoSnap", "Version 2.0.0" (or the version under test), the text "A lightweight, free and open-source app for screenshots and screen recordings. Nothing is ever uploaded.", buttons Website, Check for Updates, Report a Problem, the copyright line "© <year> <holder> · MIT License" (holder as in LICENSE), "Provided as is, without warranty.", link Third-Party Licenses. |  |
+| ABOUT-01 | S | Settings > About. | App icon, "DyoSnap", "Version 2.0.0" (or the version under test), the text "A lightweight, free and open-source app for screenshots and screen recordings. Nothing is ever uploaded.", buttons Website, Check for Updates, Report a Problem, the copyright line "© <year> <holder> · GPL-3.0-or-later" (holder as in README.md), "Provided as is, without warranty.", link Third-Party Licenses. |  |
 | ABOUT-02 | F | Click Website, Check for Updates, Report a Problem. | The default browser opens https://github.com/pschu13r/dyosnap, then /releases, then /issues. |  |
 | ABOUT-03 | F | Click Third-Party Licenses. | The installed THIRD_PARTY_NOTICES.txt opens in a text app. Without the file the page on GitHub opens. |  |
 | ABOUT-05 | F | Look at the About tab in Light and Dark. | Icon and all texts are readable. In Dark the icon has a light blue camera on dark blue. |  |

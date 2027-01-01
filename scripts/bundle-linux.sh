@@ -56,7 +56,7 @@ cargo about generate --fail --target "$TARGET" about.hbs -o "$RUST"
 cat <<'TXT'
 THIRD-PARTY NOTICES FOR DYOSNAP (LINUX)
 
-DyoSnap itself is under the MIT license (see LICENSE). The program
+DyoSnap itself is under the GNU GPL, version 3 or later (see LICENSE). The program
 (dyosnap) is compiled together with the Rust crates below. Each license
 text is listed once, followed by the crates it applies to. Where a crate
 offers a choice of licenses, DyoSnap uses it under the license it is

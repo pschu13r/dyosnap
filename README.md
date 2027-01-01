@@ -106,8 +106,16 @@ The name (formerly LightSnap) comes from the Greek δύο (*dyo*, "two"): screen
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The app ships ffmpeg (LGPL 2.1+) and the code of many Rust
-crates, see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+Copyright (C) 2026 Philipp Schuler
+
+DyoSnap is free software: you can redistribute it and/or modify it under the terms of the
+GNU General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. It is distributed without any
+warranty. See [LICENSE](LICENSE). Releases up to 2.1.0 were published under the MIT
+license and stay under it.
+
+The app ships ffmpeg (LGPL 2.1+) and the code of many Rust crates, see
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
 
 DyoSnap is a free, non-commercial hobby project, provided as is without warranty or support. Recording other
 people's screens, calls or voices may require their consent.

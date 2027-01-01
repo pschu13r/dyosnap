@@ -14,8 +14,8 @@ These will not be merged:
 - Network access of any kind: uploads, accounts, telemetry, update checks, crash reports.
 - Large new dependencies for small features.
 - X11 support. DyoSnap on Linux is Wayland only.
-- Code under GPL or other licenses that would stop the app from staying MIT
-  (for example x264 in the macOS ffmpeg build).
+- Code under a license that is not compatible with GPL-3.0-or-later.
+- GPL parts in the macOS ffmpeg build (such as x264); it stays LGPL.
 
 ## Issues
 
@@ -133,7 +133,7 @@ manager. To restore it on another Mac, double-click the file.
 
 ## License
 
-DyoSnap is under the [MIT License](LICENSE). By sending a pull request, you agree that
+DyoSnap is under the [GNU GPL, version 3 or later](LICENSE) (GPL-3.0-or-later). By sending a pull request, you agree that
 your contribution is published under the same license.
 
 The app ships ffmpeg (LGPL 2.1+) and the code of many Rust crates. Their licenses, the

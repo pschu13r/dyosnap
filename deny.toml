@@ -18,7 +18,8 @@ unmaintained = "workspace"
 
 [licenses]
 # Keep in sync with about.toml, which writes THIRD_PARTY_NOTICES.txt from the same list.
-# No GPL or LGPL: the crates are linked into the MIT-licensed dyosnap binary.
+# The crates are linked into the dyosnap binary (GPL-3.0-or-later), so every license here
+# must be compatible with it. No crate needs GPL or LGPL so far.
 allow = [
     "MIT",
     "Apache-2.0",

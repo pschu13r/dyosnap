@@ -29,7 +29,7 @@ cargo about generate --fail about.hbs -o "$RUST"
 cat <<TXT
 THIRD-PARTY NOTICES FOR DYOSNAP
 
-DyoSnap itself is under the MIT license (see LICENSE). It ships with the
+DyoSnap itself is under the GNU GPL, version 3 or later (see LICENSE). It ships with the
 third-party software listed below, each under its own license.
 
   1. FFmpeg $FF_VERSION (LGPL 2.1 or later), as Contents/MacOS/ffmpeg

@@ -22,7 +22,7 @@ def about01(c):
     s = open_settings(c, "about")
     s.shot("About")
     c.eyes("icon, DyoSnap, the version, the text, Website, Check for Updates, Report a Problem, the copyright "
-           "line with the holder from LICENSE, 'Provided as is, without warranty.', Third-Party Licenses")
+           "line with the holder from README.md, 'Provided as is, without warranty.', Third-Party Licenses")
 
 
 @case("ABOUT-02")

@@ -17,4 +17,4 @@ def about01(c):
     c.move(20, 620)
     c.shot("About")
     c.eyes("icon, 'DyoSnap', 'Version <as above>', the text, Website, Check for Updates, Report a Problem, the "
-           "copyright line with the holder from LICENSE, 'Provided as is, without warranty.', Third-Party Licenses")
+           "copyright line with the holder from README.md, 'Provided as is, without warranty.', Third-Party Licenses")

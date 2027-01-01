@@ -90,7 +90,7 @@ quality settings). Linux cannot record without ffmpeg.
 **Both systems**
 
 - **ffmpeg runs as its own process.** The app only shows a timer and stays small and idle.
-  ffmpeg is called as a separate program and not linked, so DyoSnap can stay MIT.
+  ffmpeg is called as a separate program and not linked, so it keeps its own license (LGPL).
 - **One encode path.** ffmpeg crops and encodes on both systems, so the recorder code is the
   same. Only the input and the encoder names differ.
 - **Stop with `q` on stdin.** ffmpeg then stops cleanly and finishes the MP4 file. After 8 s

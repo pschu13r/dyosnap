@@ -62,6 +62,6 @@
     <key>NSMicrophoneUsageDescription</key>
     <string>DyoSnap records your microphone only when you turn on sound for a screen recording.</string>
     <key>NSHumanReadableCopyright</key>
-    <string>MIT License</string>
+    <string>GPL-3.0-or-later</string>
 </dict>
 </plist>

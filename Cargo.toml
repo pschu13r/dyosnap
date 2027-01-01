@@ -2,7 +2,7 @@
 name = "dyosnap"
 version = "2.1.0"
 edition = "2024"
-license = "MIT"
+license = "GPL-3.0-or-later"
 publish = false
 description = "Screenshots and small videos, straight to the clipboard"
 repository = "https://github.com/pschu13r/dyosnap"
