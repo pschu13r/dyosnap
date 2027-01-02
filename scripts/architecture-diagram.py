@@ -106,10 +106,10 @@ line([(c[2], 565), (c[2], 658)], "edits shapes", c[2] + 10, 615, anchor="start")
 # Platform layer
 P.append('<rect x="80" y="850" width="1545" height="320" rx="10" fill="#C9DEF5" stroke="#5D82A8" stroke-width="1.5"/>')
 P.append('<text x="100" y="878" font-size="17" font-weight="700" fill="#0B2545">Platform layer</text>')
-P.append('<text x="232" y="878" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: Rust · platform/mod.rs]</text>')
+P.append('<text x="232" y="878" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: Rust · platform/mod.rs; the camera of all icons: platform/camera.rs]</text>')
 P.append('<text x="100" y="900" font-size="13.5" fill="#0B2545">The same functions on both systems: screenshots, clipboard, screens, tray, shortcuts, recording, opening files, notifications, launch at login. Picked with cfg(target_os) at compile time.</text>')
 
-mac = ["Tray & shortcuts: tray-icon, global-hotkey · Icon: camera.rs",
+mac = ["Tray & shortcuts: tray-icon, global-hotkey",
        "Screenshots: screencapture (child process)",
        "Area picker: in-process picture with ScreenCaptureKit",
        "Clipboard: NSPasteboard (objc2)",
@@ -118,7 +118,7 @@ mac = ["Tray & shortcuts: tray-icon, global-hotkey · Icon: camera.rs",
        "Recording: ffmpeg with AVFoundation, else screencapture -v",
        "Notifications: UserNotifications · Open files: open, open dialog in front",
        "Permissions: reads screen recording and microphone state, no prompt"]
-lin = ["Tray: ksni (StatusNotifierItem over D-Bus) · Icon: camera.rs",
+lin = ["Tray: ksni (StatusNotifierItem over D-Bus)",
        "Shortcuts, screencast: xdg-desktop-portal (ashpd)",
        "Screenshots: Screenshot portal · Area picker: frozen PipeWire picture",
        "Recording: PipeWire stream, fed to ffmpeg through a named pipe",
