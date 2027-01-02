@@ -520,7 +520,8 @@ def rec18(c):
     total = first + second
     c.ok("video holds both parts without the pause", abs(info["duration"] - total) <= LENGTH_TOLERANCE,
          "%.1f s for %.1f s of recording" % (info["duration"], total))
-    c.eyes("the video length matches the time on the pill before stop (within 1.5 s); it plays both parts")
+    c.eyes("the pill before stop shows a running time; the video plays both parts (the length is checked above; "
+           "the slow VM takes about 2 s from the picture to the stop, so the pill reads less than the video)")
 
 
 REC_KEYS = {"rec_pause": {"cmd": False, "alt": True, "ctrl": True, "shift": False, "code": "KeyP"},
