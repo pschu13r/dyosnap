@@ -8,7 +8,7 @@
 # for the player (audiotoolbox), mp4/mov/gif in and out, a handful of filters,
 # and local files only (no network).
 #
-# Result: build/ffmpeg/bin/ffmpeg (Apple Silicon, macOS 13 or later).
+# Result: build/ffmpeg/bin/ffmpeg (Apple Silicon, macOS 27 or later).
 # The source tarball stays in build/ so it can be passed on with the app (LGPL).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -54,8 +54,8 @@ echo "==> Configuring"
 ./configure \
     --prefix=/usr/local \
     --arch=arm64 --target-os=darwin --cc=clang \
-    --extra-cflags="-mmacosx-version-min=13.0" \
-    --extra-ldflags="-mmacosx-version-min=13.0" \
+    --extra-cflags="-mmacosx-version-min=27.0" \
+    --extra-ldflags="-mmacosx-version-min=27.0" \
     --disable-everything --disable-autodetect \
     --disable-doc --disable-ffplay --disable-ffprobe --disable-network \
     --disable-debug --enable-static --disable-shared \

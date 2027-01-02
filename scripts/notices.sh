@@ -77,7 +77,7 @@ TXT
 grep -E '^ +--' "$BUILDCONF" | sed 's/^ */    /'
 cat <<'TXT'
 
-  Built for macOS 13 or later on Apple Silicon (arm64), linked statically
+  Built for macOS 27 or later on Apple Silicon (arm64), linked statically
   against FFmpeg's own libraries and dynamically only against macOS system
   frameworks.
 

@@ -48,8 +48,8 @@ Build
     --arch=arm64
     --target-os=darwin
     --cc=clang
-    --extra-cflags='-mmacosx-version-min=13.0'
-    --extra-ldflags='-mmacosx-version-min=13.0'
+    --extra-cflags='-mmacosx-version-min=27.0'
+    --extra-ldflags='-mmacosx-version-min=27.0'
     --disable-everything
     --disable-autodetect
     --disable-doc
@@ -74,7 +74,7 @@ Build
     --enable-bsfs
     --enable-filter='buffer,buffersink,abuffer,abuffersink,format,aformat,null,anull,crop,scale,fps,split,palettegen,paletteuse,aresample,asetnsamples,apad,trim,atrim,setpts,asetpts,copy,acopy'
 
-  Built for macOS 13 or later on Apple Silicon (arm64), linked statically
+  Built for macOS 27 or later on Apple Silicon (arm64), linked statically
   against FFmpeg's own libraries and dynamically only against macOS system
   frameworks.
 
