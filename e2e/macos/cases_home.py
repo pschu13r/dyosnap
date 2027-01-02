@@ -74,7 +74,7 @@ def home03(c):
     tile(c, "tile_area")
     c.wait("area overlay", c.overlay, 25)
     c.ok("the start window closed before the drag", not start_window(c))
-    time.sleep(3)
+    c.settle_overlay()
     c.drag_overlay(*AREA)
     c.wait_window()
     c.wait("picture on the clipboard", c.clip_is_image, 15)

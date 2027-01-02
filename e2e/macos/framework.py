@@ -42,6 +42,10 @@ BLUE = (40, 90, 210)
 AREA = (260, 540, 760, 800)
 AREA_PIXELS = (1000, 520)
 
+# The VM has no GPU-backed OpenGL, a frame takes about 1.5 s, and for 6 to 10 s after the overlay
+# opens eframe runs frames back to back. A press in that time reaches egui together with its
+# release, so no drag is seen. Measured 2027-01-02; the app log has no per-frame line to wait for.
+OVERLAY_SETTLE = 10.5
 TRIES = 6  # for clicks and drags on the record overlay, which the VM loses often
 
 SNAP_NAME = r"Snap \d{4}-\d\d-\d\d \d\d-\d\d-\d\d"
@@ -346,9 +350,15 @@ class Case:
         """Press the shortcut and wait until the frozen screen is painted."""
         painted = self.log_count("frozen picture painted")
         self.key(combo)
+        opened = time.time()
         self.wait("overlay after %s" % combo,
                   lambda: self.overlay() and self.log_count("frozen picture painted") > painted, 25)
-        time.sleep(1.5)
+        self.settle_overlay(opened)
+
+    def settle_overlay(self, opened=None):
+        """Wait until the overlay has stopped drawing (OVERLAY_SETTLE s after it opened, now if
+        `opened` is not given). Press and click only after this."""
+        time.sleep(max(0.0, (opened or time.time()) + OVERLAY_SETTLE - time.time()))
 
     def open_record_overlay(self):
         self.open_overlay("cmd+3")
