@@ -1,7 +1,7 @@
-# cargo-deny: checks the crates in Cargo.lock. CI runs `cargo deny check` on every push and
-# pull request, and the advisories check every Monday (audit.yml).
-# It only sees Rust crates. FFmpeg is a separate program; scripts/build-ffmpeg.sh keeps it
-# free of GPL and nonfree parts.
+# cargo-deny checks the Rust crates in Cargo.lock for security advisories, licenses, banned
+# or duplicate crates and unknown sources. CI runs it on every push and pull request;
+# audit.yml also runs the advisories check every Monday. FFmpeg is not a crate and is not
+# checked here: scripts/build-ffmpeg.sh builds it without GPL or nonfree parts.
 
 [graph]
 # The platforms DyoSnap ships for. Crates only used on other platforms are skipped.

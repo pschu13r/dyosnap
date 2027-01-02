@@ -60,7 +60,7 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>DyoSnap records your microphone only when you turn on sound for a screen recording.</string>
+    <string>DyoSnap records sound only when you turn on your microphone for a screen recording.</string>
     <key>NSHumanReadableCopyright</key>
     <string>GPL-3.0-or-later</string>
 </dict>
