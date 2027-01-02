@@ -92,7 +92,7 @@ def pref01(c):
     for tab in ("screenshots", "video", "about", "general"):
         press(c, win, tab)
         c.ok("%s: tab chosen, same size and place" % tab,
-             tab_selected(c, win, tab) and bounds(c.settings_window()) == first)
+             c.until(lambda: tab_selected(c, win, tab), 6) and bounds(c.settings_window()) == first)
         c.move(20, 620)
         c.shot(tab)
     c.eyes("the title names the chosen tab; tabs General, Screenshots, Video, About")

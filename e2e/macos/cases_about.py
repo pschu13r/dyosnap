@@ -10,7 +10,7 @@ from framework import APP, case
 def about01(c):
     c.open()
     win = open_settings(c, "about")
-    c.ok("Settings opens on About", tab_selected(c, win, "about"))
+    c.ok("Settings opens on About", c.until(lambda: tab_selected(c, win, "about"), 6))
     version = c.vm.sh("%s/Contents/MacOS/dyosnap --version" % APP)
     c.ok("version of the build under test", re.fullmatch(r"DyoSnap \d+\.\d+\.\d+\S*", version) is not None,
          version)

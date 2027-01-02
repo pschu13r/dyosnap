@@ -14,6 +14,7 @@ VIDEO_SIZE = (2 * FRAME_SIZE[0], 2 * FRAME_SIZE[1])
 MOVE_AREA = (1060, 420, 1760, 760)
 # The hint's dark pill over the dimmed picture.
 HINT_GLASS = (44, 46, 53)
+LENGTH_TOLERANCE = 1.5  # seconds: two ffmpeg start-ups lose 0.7 s, the video ends at the stop click
 
 
 def park(c):
@@ -215,8 +216,9 @@ def rec02(c):
     begin = time.time()
     c.moving()
     time.sleep(10)
-    wall = time.time() - begin + 1
-    c.stop_recording()
+    c.bar_click("stop")
+    wall = time.time() - begin  # the video ends when the stop click reaches the app
+    c.after_recording()
     c.ok("video window", c.is_video_window(c.app_window()))
     c.shot("video window")
     path = c.wait_file(MOVIES, SNAP_NAME + r"\.mp4", 30)
@@ -224,7 +226,7 @@ def rec02(c):
     info = c.video(path)
     c.eq("codec", info["codec"], "h264")
     c.eq("fps", info["fps"], 15.0)
-    c.ok("length about 10 s", 9 <= info["duration"] <= wall + 2, "%.1f s" % info["duration"])
+    c.ok("length about 10 s, as long as the recording", abs(info["duration"] - wall) <= LENGTH_TOLERANCE, "%.1f s" % info["duration"])
     c.ok("no audio stream", info["audio"] is None, info["audio"])
     sized(c, info, VIDEO_SIZE)
     c.eyes("the size pill reads 2880 × 1800")
@@ -511,13 +513,14 @@ def rec18(c):
     time.sleep(5)
     c.move(20, 620)
     c.shot("before stop")
-    second = time.time() - resumed
-    c.stop_recording()
+    c.bar_click("stop")
+    second = time.time() - resumed  # up to the stop click reaching the app
+    c.after_recording()
     info = c.video(c.recorded_file())
     total = first + second
-    c.ok("video holds both parts without the pause", abs(info["duration"] - total) <= 3,
+    c.ok("video holds both parts without the pause", abs(info["duration"] - total) <= LENGTH_TOLERANCE,
          "%.1f s for %.1f s of recording" % (info["duration"], total))
-    c.eyes("the video length matches the time on the pill before stop (within 1 s); it plays both parts")
+    c.eyes("the video length matches the time on the pill before stop (within 1.5 s); it plays both parts")
 
 
 REC_KEYS = {"rec_pause": {"cmd": False, "alt": True, "ctrl": True, "shift": False, "code": "KeyP"},
