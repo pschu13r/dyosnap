@@ -313,11 +313,6 @@ pub(in crate::app::capture) fn overlay(
         );
     }
 
-    // macOS: the other screens' lines go when the mouse leaves; nothing else wakes a window
-    // the mouse is not on. Linux asks for that repaint when the pointer changes screens.
-    if cfg!(target_os = "macos") {
-        ctx.request_repaint_after(Duration::from_millis(16));
-    }
     let (enter, esc) = ctx.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
     // Esc closes an open menu first. Enter goes to the button the keyboard is on, if any; with
     // a menu open it never records.
