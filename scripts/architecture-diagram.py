@@ -78,8 +78,8 @@ xs = [80, 395, 710, 1025, 1340]
 w2 = 285
 c = [x + w2 / 2 for x in xs]
 box(xs[0], 435, w2, 130, "Capture flow", "Component: egui · app/capture/",
-    ["Screenshot jobs, record area,", "overlays, recording bar (recbar.rs);", "design: capture/look/ (+ mac/)."])
-box(xs[1], 435, w2, 130, "Files", "Component: Rust · app/files.rs, picture_scale.rs",
+    ["Screenshot jobs, record area,", "overlays, recording bar (recbar.rs,", "capture/mac/); design: capture/look/."])
+box(xs[1], 435, w2, 130, "Files", "Component: Rust · files.rs, last_edit.rs",
     ["Opens, saves and copies", "pictures and videos; keeps", "the last edit (local only)."])
 box(xs[2], 435, w2, 130, "Image editor", "Component: egui · editor.rs, vector_icons.rs",
     ["Canvas: draw, select, move,", "type text, crop. Top bar, tool",
@@ -109,16 +109,16 @@ P.append('<text x="100" y="878" font-size="17" font-weight="700" fill="#0B2545">
 P.append('<text x="232" y="878" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: Rust · platform/mod.rs]</text>')
 P.append('<text x="100" y="900" font-size="13.5" fill="#0B2545">The same functions on both systems: screenshots, clipboard, screens, tray, shortcuts, recording, opening files, notifications, launch at login. Picked with cfg(target_os) at compile time.</text>')
 
-mac = ["Tray & shortcuts: tray-icon, global-hotkey",
+mac = ["Tray & shortcuts: tray-icon, global-hotkey · Icon: camera.rs",
        "Screenshots: screencapture (child process)",
        "Area picker: in-process picture with ScreenCaptureKit",
        "Clipboard: NSPasteboard (objc2)",
        "Screens, mouse position: CoreGraphics",
-       "Editor and settings windows: title bar, resize (NSWindow)",
+       "Start, editor and settings windows: title bar, resize (NSWindow)",
        "Recording: ffmpeg with AVFoundation, else screencapture -v",
-       "Notifications: UserNotifications · Open files: open",
-       "Permissions: reads the Privacy & Security state, no prompt"]
-lin = ["Tray: ksni (StatusNotifierItem over D-Bus)",
+       "Notifications: UserNotifications · Open files: open, open dialog in front",
+       "Permissions: reads screen recording and microphone state, no prompt"]
+lin = ["Tray: ksni (StatusNotifierItem over D-Bus) · Icon: camera.rs",
        "Shortcuts, screencast: xdg-desktop-portal (ashpd)",
        "Screenshots: Screenshot portal · Area picker: frozen PipeWire picture",
        "Recording: PipeWire stream, fed to ffmpeg through a named pipe",

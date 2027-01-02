@@ -37,11 +37,11 @@
 <text x="222.5" y="463" text-anchor="middle" font-size="17" font-weight="700" fill="#0B2545">Capture flow</text>
 <text x="222.5" y="483" text-anchor="middle" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: egui · app/capture/]</text>
 <text x="222.5" y="507" text-anchor="middle" font-size="13.5" fill="#0B2545">Screenshot jobs, record area,</text>
-<text x="222.5" y="526" text-anchor="middle" font-size="13.5" fill="#0B2545">overlays, recording bar (recbar.rs);</text>
-<text x="222.5" y="545" text-anchor="middle" font-size="13.5" fill="#0B2545">design: capture/look/ (+ mac/).</text>
+<text x="222.5" y="526" text-anchor="middle" font-size="13.5" fill="#0B2545">overlays, recording bar (recbar.rs,</text>
+<text x="222.5" y="545" text-anchor="middle" font-size="13.5" fill="#0B2545">capture/mac/); design: capture/look/.</text>
 <rect x="395" y="435" width="285" height="130" rx="10" fill="#85BBF0" stroke="#5D82A8" stroke-width="1.5"/>
 <text x="537.5" y="463" text-anchor="middle" font-size="17" font-weight="700" fill="#0B2545">Files</text>
-<text x="537.5" y="483" text-anchor="middle" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: Rust · app/files.rs, picture_scale.rs]</text>
+<text x="537.5" y="483" text-anchor="middle" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: Rust · files.rs, last_edit.rs]</text>
 <text x="537.5" y="507" text-anchor="middle" font-size="13.5" fill="#0B2545">Opens, saves and copies</text>
 <text x="537.5" y="526" text-anchor="middle" font-size="13.5" fill="#0B2545">pictures and videos; keeps</text>
 <text x="537.5" y="545" text-anchor="middle" font-size="13.5" fill="#0B2545">the last edit (local only).</text>
@@ -87,19 +87,19 @@
 <rect x="100" y="915" width="745" height="240" rx="10" fill="#DCEBFA" stroke="#5D82A8" stroke-width="1.5"/>
 <text x="116" y="943" text-anchor="start" font-size="17" font-weight="700" fill="#0B2545">macOS implementation</text>
 <text x="116" y="963" text-anchor="start" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: Rust · platform/macos/]</text>
-<text x="116" y="987" text-anchor="start" font-size="13.5" fill="#0B2545">Tray &amp; shortcuts: tray-icon, global-hotkey</text>
+<text x="116" y="987" text-anchor="start" font-size="13.5" fill="#0B2545">Tray &amp; shortcuts: tray-icon, global-hotkey · Icon: camera.rs</text>
 <text x="116" y="1006" text-anchor="start" font-size="13.5" fill="#0B2545">Screenshots: screencapture (child process)</text>
 <text x="116" y="1025" text-anchor="start" font-size="13.5" fill="#0B2545">Area picker: in-process picture with ScreenCaptureKit</text>
 <text x="116" y="1044" text-anchor="start" font-size="13.5" fill="#0B2545">Clipboard: NSPasteboard (objc2)</text>
 <text x="116" y="1063" text-anchor="start" font-size="13.5" fill="#0B2545">Screens, mouse position: CoreGraphics</text>
-<text x="116" y="1082" text-anchor="start" font-size="13.5" fill="#0B2545">Editor and settings windows: title bar, resize (NSWindow)</text>
+<text x="116" y="1082" text-anchor="start" font-size="13.5" fill="#0B2545">Start, editor and settings windows: title bar, resize (NSWindow)</text>
 <text x="116" y="1101" text-anchor="start" font-size="13.5" fill="#0B2545">Recording: ffmpeg with AVFoundation, else screencapture -v</text>
-<text x="116" y="1120" text-anchor="start" font-size="13.5" fill="#0B2545">Notifications: UserNotifications · Open files: open</text>
-<text x="116" y="1139" text-anchor="start" font-size="13.5" fill="#0B2545">Permissions: reads the Privacy &amp; Security state, no prompt</text>
+<text x="116" y="1120" text-anchor="start" font-size="13.5" fill="#0B2545">Notifications: UserNotifications · Open files: open, open dialog in front</text>
+<text x="116" y="1139" text-anchor="start" font-size="13.5" fill="#0B2545">Permissions: reads screen recording and microphone state, no prompt</text>
 <rect x="860" y="915" width="745" height="240" rx="10" fill="#DCEBFA" stroke="#5D82A8" stroke-width="1.5"/>
 <text x="876" y="943" text-anchor="start" font-size="17" font-weight="700" fill="#0B2545">Linux implementation (Wayland only)</text>
 <text x="876" y="963" text-anchor="start" font-size="12.5" fill="#0B2545" opacity="0.85">[Component: Rust · platform/linux/]</text>
-<text x="876" y="987" text-anchor="start" font-size="13.5" fill="#0B2545">Tray: ksni (StatusNotifierItem over D-Bus)</text>
+<text x="876" y="987" text-anchor="start" font-size="13.5" fill="#0B2545">Tray: ksni (StatusNotifierItem over D-Bus) · Icon: camera.rs</text>
 <text x="876" y="1006" text-anchor="start" font-size="13.5" fill="#0B2545">Shortcuts, screencast: xdg-desktop-portal (ashpd)</text>
 <text x="876" y="1025" text-anchor="start" font-size="13.5" fill="#0B2545">Screenshots: Screenshot portal · Area picker: frozen PipeWire picture</text>
 <text x="876" y="1044" text-anchor="start" font-size="13.5" fill="#0B2545">Recording: PipeWire stream, fed to ffmpeg through a named pipe</text>
